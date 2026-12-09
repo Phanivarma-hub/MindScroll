@@ -311,3 +311,47 @@ Not performed. Testing is the user's responsibility.
 
 ### Security
 No behavior or security control changed; this is an import-only fix.
+
+---
+
+## Execution - 2026-12-09 (GitHub base app published)
+
+### Type
+UPDATE
+
+### Change
+The MindScroll base app has been published to the GitHub repository
+`Phanivarma-hub/MindScroll`. The local project folder was initialized as its own Git
+repository, the remote `origin` was added, and the application sources were committed on a
+`feat/base-app` branch. Pull request #1 was opened against `main`, merged successfully
+(merge commit `b549fc0`), and the merged feature branch was deleted from the remote. Build
+outputs, IDE state, `local.properties`, and keystore material were confirmed to be excluded
+before the commit.
+
+### Scope
+- Git repository initialized at the project root with `origin` pointing to
+  `https://github.com/Phanivarma-hub/MindScroll.git`.
+- Base app committed (83 files): `app/` sources, Gradle build files/wrapper, `README.md`,
+  `AGENTS.md`, `.opencode/agents/`, and `graphify-out/`.
+- Pull request #1 (`feat/base-app` to `main`) created and merged.
+- This ledger entry added on `main` after the merge.
+
+### Status
+Completed. The repository now contains the base app on `main`; the local working tree is
+clean and tracks `origin/main`.
+
+### Testing
+Not performed. Testing is the user's responsibility; no build, lint, test, or device run was
+executed as part of this repository setup.
+
+### Security
+The staged file list was scanned before committing: no keystore files, `google-services.json`,
+`.env` files, API keys, or tokens were present, and no match for common secret patterns was
+found in the committed sources. `local.properties` (SDK path) and all build artifacts remain
+gitignored. The GitHub token used for the pull request came from the local Git credential
+manager and was never written to the repository or logs.
+
+### Notes
+The published GitHub repository already contained an Android `.gitignore`; that file is the
+one now tracked on `main` and it covers Gradle, IDE, APK, and keystore artifacts. No source
+files were modified for the publish step.
