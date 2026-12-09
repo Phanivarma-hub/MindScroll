@@ -12,6 +12,7 @@ import com.dynobyte.mindscroll.data.ClickEvent
 import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.OcrSnapshot
 import com.dynobyte.mindscroll.data.PackageCount
+import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ScrollEvent
 import com.dynobyte.mindscroll.data.TextItem
@@ -50,7 +51,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
     val discoveryMode: StateFlow<Boolean> = AppPrefs.discoveryMode
-    val ocrIntervalSeconds: StateFlow<Int> = AppPrefs.ocrIntervalSeconds
     val verboseLogging: StateFlow<Boolean> = AppPrefs.verboseLogging
 
     val overlayAttached: StateFlow<Boolean> = HealthState.overlayAttached
@@ -62,6 +62,10 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _manualGroundTruth = MutableStateFlow(0)
     val manualGroundTruth: StateFlow<Int> = _manualGroundTruth.asStateFlow()
+
+    // Live Feed grouping toggle
+    private val _groupByReel = MutableStateFlow(false)
+    val groupByReel: StateFlow<Boolean> = _groupByReel.asStateFlow()
 
     fun setOverlayDetailed(detailed: Boolean) {
         AppPrefs.setOverlayDetailed(detailed)
@@ -95,6 +99,10 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         ReelTracker.resetSession()
     }
 
+    fun toggleGroupByReel() {
+        _groupByReel.value = !_groupByReel.value
+    }
+
     val watchedEnabled: StateFlow<Set<String>> = WatchedApps.enabled
     val customPackages: StateFlow<Set<String>> = WatchedApps.custom
 
@@ -112,31 +120,42 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     private val recentTexts = repository.observeRecentTextSnapshots(60)
     private val recentSessionRows = repository.observeRecentSessions(60)
     private val recentOcr = repository.observeRecentOcrSnapshots(60)
+    private val recentReels = repository.observeRecentReelViews(60)
 
     val tableCounts: StateFlow<TableCounts> = combine(
-        repository.observeScrollTotal(),
-        repository.observeClickTotal(),
-        repository.observeTextTotal(),
-        repository.observeSessionTotal(),
-        repository.observeOcrTotal()
-    ) { scrolls, clicks, texts, sessions, ocr ->
-        TableCounts(scrolls, clicks, texts, sessions, ocr)
+        combine(
+            repository.observeScrollTotal(),
+            repository.observeClickTotal(),
+            repository.observeTextTotal(),
+            repository.observeSessionTotal(),
+            repository.observeOcrTotal()
+        ) { scrolls, clicks, texts, sessions, ocr ->
+            TableCounts(scrolls, clicks, texts, sessions, ocr)
+        },
+        repository.observeReelCountSince(0) // total reel count
+    ) { partial, reels ->
+        partial.copy(reels = reels)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TableCounts())
 
     val liveFeed: StateFlow<List<FeedItem>> = combine(
-        recentScrolls,
-        recentClicks,
-        recentTexts,
-        recentSessionRows,
-        recentOcr
-    ) { scrolls, clicks, texts, sessions, ocr ->
-        buildList {
-            scrolls.forEach { add(it.toFeedItem()) }
-            clicks.forEach { add(it.toFeedItem()) }
-            texts.forEach { add(it.toFeedItem()) }
-            sessions.forEach { add(it.toFeedItem()) }
-            ocr.forEach { add(it.toFeedItem()) }
-        }
+        combine(
+            recentScrolls,
+            recentClicks,
+            recentTexts,
+            recentSessionRows,
+            recentOcr
+        ) { scrolls, clicks, texts, sessions, ocr ->
+            buildList {
+                scrolls.forEach { add(it.toFeedItem()) }
+                clicks.forEach { add(it.toFeedItem()) }
+                texts.forEach { add(it.toFeedItem()) }
+                sessions.forEach { add(it.toFeedItem()) }
+                ocr.forEach { add(it.toFeedItem()) }
+            }
+        },
+        recentReels
+    ) { base, reels ->
+        base + reels.map { it.toFeedItem() }
     }.combine(DebugLog.lines) { base, logLines ->
         val errors = logLines
             .filter { it.level == LogLevel.E }
@@ -164,7 +183,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             repository.observeTextCaptionCountsByPackage(since24h),
             repository.observeTextHashtagCountsByPackage(since24h),
             repository.observeEngagementClickCountsByPackage(since24h),
-            repository.observeOcrCountsByPackage(since24h)
+            repository.observeOcrCountsByPackage(since24h),
+            repository.observeReelCountsByPackage(since24h),
+            repository.observeOcrCheckpointCountsByPackage(since24h)
         )
     ) { arrays ->
         MatrixCounts(
@@ -174,7 +195,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             caption = arrays[3].toMap(),
             hashtags = arrays[4].toMap(),
             engagement = arrays[5].toMap(),
-            ocr = arrays[6].toMap()
+            ocr = arrays[6].toMap(),
+            reels = arrays[7].toMap(),
+            ocrCheckpoints = arrays[8].toMap()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MatrixCounts())
 
@@ -219,11 +242,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun setOverlayEnabled(enabled: Boolean) {
         AppPrefs.setOverlayEnabled(enabled)
         DebugLog.i("MS_UI", "Reel overlay ${if (enabled) "enabled" else "disabled"}")
-    }
-
-    fun setOcrIntervalSeconds(seconds: Int) {
-        AppPrefs.setOcrIntervalSeconds(seconds)
-        DebugLog.i("MS_UI", "OCR interval set to ${AppPrefs.ocrIntervalSeconds.value}s")
     }
 
     fun setVerboseLogging(enabled: Boolean) {
@@ -422,8 +440,25 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             summary = "OCR ${lineCount} lines ${processingMs}ms " +
                 "${bitmapWidth}x${bitmapHeight}",
             detail = "timestamp=$timestamp\npackage=$packageName\nlineCount=$lineCount\n" +
-                "processingMs=$processingMs\nbitmap=${bitmapWidth}x$bitmapHeight\n\n" +
+                "processingMs=$processingMs\nbitmap=${bitmapWidth}x$bitmapHeight\n" +
+                "reelId=${reelId ?: "-"}\ncheckpoint=${checkpointIndex ?: "-"}\n" +
+                "elapsedMs=${checkpointElapsedMs ?: "-"}\n\n" +
                 lines.joinToString("\n")
+        )
+    }
+
+    private fun ReelView.toFeedItem(): FeedItem {
+        return FeedItem(
+            id = "reel-$id",
+            type = FeedType.REEL,
+            timestamp = startEpoch,
+            packageName = packageName,
+            summary = "REEL @$author ${dwellClass} ${TimeFormat.formatDuration(dwellMs)} reelId=$reelId",
+            detail = "package=$packageName\nauthor=$author\nstart=${TimeFormat.formatDateTime(startEpoch)}\n" +
+                "end=${TimeFormat.formatDateTime(endEpoch)}\ndwellMs=$dwellMs\ndwellClass=$dwellClass\n" +
+                "reelKey=$reelKey\nlikeCount=${likeCountText ?: "-"}\nindex=$indexAtStart\n" +
+                "direction=$direction\ncommentsOpen=$commentsOpen\nengaged=$engaged\n" +
+                "reelSessionId=$reelSessionId\nreelId=$reelId"
         )
     }
 

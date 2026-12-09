@@ -27,8 +27,11 @@ abstract class MindScrollDao {
     @Insert
     abstract suspend fun insertReelViews(items: List<ReelView>)
 
-    @Query("UPDATE scroll_events SET countedAsReel = 1 WHERE packageName = :packageName AND rawScrollSeq = :rawScrollSeq")
-    abstract suspend fun markScrollCounted(packageName: String, rawScrollSeq: Long): Int
+    @Query("UPDATE scroll_events SET countedAsReel = 1, reelId = :reelId WHERE packageName = :packageName AND rawScrollSeq = :rawScrollSeq")
+    abstract suspend fun markScrollCounted(packageName: String, rawScrollSeq: Long, reelId: Long): Int
+
+    @Query("UPDATE scroll_events SET reelId = :reelId WHERE packageName = :packageName AND rawScrollSeq = :rawScrollSeq")
+    abstract suspend fun assignScrollReel(packageName: String, rawScrollSeq: Long, reelId: Long): Int
 
     @Query("SELECT * FROM reel_views ORDER BY startEpoch DESC LIMIT :limit")
     abstract fun observeRecentReelViews(limit: Int): Flow<List<ReelView>>
@@ -38,6 +41,9 @@ abstract class MindScrollDao {
 
     @Query("SELECT COUNT(*) FROM reel_views WHERE startEpoch >= :since")
     abstract fun observeReelCountSince(since: Long): Flow<Int>
+
+    @Query("SELECT packageName, COUNT(*) AS count FROM reel_views WHERE startEpoch >= :since GROUP BY packageName")
+    abstract fun observeReelCountsByPackage(since: Long): Flow<List<PackageCount>>
 
     @Query("SELECT * FROM scroll_events ORDER BY timestamp DESC LIMIT :limit")
     abstract fun observeRecentScrolls(limit: Int): Flow<List<ScrollEvent>>
@@ -113,6 +119,9 @@ abstract class MindScrollDao {
 
     @Query("SELECT packageName, COUNT(*) AS count FROM ocr_snapshots WHERE timestamp >= :since AND lineCount > 0 GROUP BY packageName")
     abstract fun observeOcrCountsByPackage(since: Long): Flow<List<PackageCount>>
+
+    @Query("SELECT packageName, COUNT(*) AS count FROM ocr_snapshots WHERE timestamp >= :since AND checkpointIndex IS NOT NULL GROUP BY packageName")
+    abstract fun observeOcrCheckpointCountsByPackage(since: Long): Flow<List<PackageCount>>
 
     @Query(
         """

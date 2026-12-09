@@ -30,6 +30,8 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.reels.OcrCheckpointScheduler
+import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.NotificationChannels
 import com.dynobyte.mindscroll.util.Permissions
@@ -56,13 +58,13 @@ class ScreenOcrService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var repository: Repository
+    private var ocrScheduler: OcrCheckpointScheduler? = null
 
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var recognizer: TextRecognizer? = null
-    private var captureJob: Job? = null
 
     @Volatile
     private var running = false
@@ -207,10 +209,14 @@ class ScreenOcrService : Service() {
             HealthState.setScreenCaptureRunning(true)
             DebugLog.i(
                 "MS_B",
-                "Projection started ${width}x$height dpi=$densityDpi " +
-                    "interval=${AppPrefs.ocrIntervalSeconds.value}s"
+                "Projection started ${width}x$height dpi=$densityDpi"
             )
-            startCaptureLoop()
+
+            // Initialize and register the checkpoint scheduler
+            val scheduler = OcrCheckpointScheduler(repository, this)
+            ocrScheduler = scheduler
+            ReelTracker.registerObserver(scheduler)
+            DebugLog.i("MS_B", "OcrCheckpointScheduler registered")
         } catch (t: Throwable) {
             Counters.recordError()
             DebugLog.e("MS_B", "Failed to start screen projection", t)
@@ -219,173 +225,129 @@ class ScreenOcrService : Service() {
         }
     }
 
-    private fun startCaptureLoop() {
-        captureJob = serviceScope.launch {
-            while (isActive && running) {
-                val interval = AppPrefs.ocrIntervalSeconds.value.coerceIn(2, 5)
-                delay(interval * 1_000L)
-                if (!running) break
-
-                if (!AppPrefs.collectionEnabled.value) {
-                    DebugLog.w("MS_B", "Collection OFF; stopping OCR service")
-                    stopSelf()
-                    break
-                }
-
-                if (!Permissions.isScreenOn(this@ScreenOcrService)) {
-                    Counters.recordOcrSkipped()
-                    DebugLog.v("MS_B", "OCR skip reason=screen-off")
-                    continue
-                }
-
-                val foreground = ForegroundTracker.current.value
-                if (foreground == null || !WatchedApps.isWatched(foreground.packageName)) {
-                    Counters.recordOcrSkipped()
-                    DebugLog.v(
-                        "MS_B",
-                        "OCR skip reason=foreground-not-watched " +
-                            "pkg=${foreground?.packageName ?: "unknown"}"
-                    )
-                    continue
-                }
-
-                if (processing) {
-                    Counters.recordOcrSkipped()
-                    DebugLog.v("MS_B", "OCR skip reason=previous-frame-in-flight")
-                    continue
-                }
-
-                processing = true
-                try {
-                    processLatestFrame(foreground.packageName)
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    Counters.recordError()
-                    DebugLog.e("MS_B", "OCR frame processing failed", t)
-                } finally {
-                    processing = false
-                }
-            }
-        }
-    }
-
-    private suspend fun processLatestFrame(packageName: String) {
-        val reader = imageReader ?: return
-        val image = try {
-            reader.acquireLatestImage()
-        } catch (t: Throwable) {
-            Counters.recordError()
-            DebugLog.e("MS_B", "acquireLatestImage failed", t)
-            null
-        } ?: run {
+    /**
+     * One-shot capture for OcrCheckpointScheduler.
+     * Returns (lines, processingMs, width, height) or null if capture skipped/failed.
+     */
+    suspend fun captureOneShot(packageName: String): CaptureResult? {
+        if (!running) return null
+        if (processing) {
             Counters.recordOcrSkipped()
-            DebugLog.v("MS_B", "OCR skip reason=no-image")
-            return
+            DebugLog.v("MS_B", "OCR one-shot skip reason=previous-frame-in-flight")
+            return null
+        }
+        if (!AppPrefs.collectionEnabled.value) {
+            DebugLog.w("MS_B", "Collection OFF; skipping one-shot")
+            return null
+        }
+        if (!Permissions.isScreenOn(this)) {
+            Counters.recordOcrSkipped()
+            DebugLog.v("MS_B", "OCR one-shot skip reason=screen-off")
+            return null
         }
 
-        var padded: Bitmap? = null
-        var cropped: Bitmap? = null
-        var content: Bitmap? = null
+        // Foreground check is done by scheduler before calling
 
-        try {
-            val width = image.width
-            val height = image.height
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-            buffer.rewind()
-            val pixelStride = plane.pixelStride
-            val rowStride = plane.rowStride
-            val rowPadding = rowStride - pixelStride * width
-            val paddedWidth = width + rowPadding / pixelStride
-
-            val paddedBitmap = Bitmap.createBitmap(
-                paddedWidth,
-                height,
-                Bitmap.Config.ARGB_8888
-            )
-            padded = paddedBitmap
-            paddedBitmap.copyPixelsFromBuffer(buffer)
-
-            val croppedBitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, width, height)
-            if (croppedBitmap !== paddedBitmap) {
-                paddedBitmap.recycle()
-            }
-            padded = null
-            cropped = croppedBitmap
-
-            val metricsHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
-            val scaleY = height.toFloat() / metricsHeight.toFloat()
-            val statusHeight = (systemBarHeight("status_bar_height") * scaleY).toInt()
-            val navHeight = (systemBarHeight("navigation_bar_height") * scaleY).toInt()
-            val maxBars = (height - 1).coerceAtLeast(0)
-            val top = statusHeight.coerceIn(0, maxBars)
-            val bottom = navHeight.coerceIn(0, maxBars - top)
-            val usableHeight = height - top - bottom
-            if (usableHeight <= 0) {
-                DebugLog.w("MS_B", "OCR skip reason=empty-crop top=$top bottom=$bottom h=$height")
-                return
+        processing = true
+        return try {
+            val reader = imageReader ?: return null
+            val image = try {
+                reader.acquireLatestImage()
+            } catch (t: Throwable) {
+                Counters.recordError()
+                DebugLog.e("MS_B", "acquireLatestImage failed", t)
+                null
+            } ?: run {
+                Counters.recordOcrSkipped()
+                DebugLog.v("MS_B", "OCR one-shot skip reason=no-image")
+                return null
             }
 
-            val contentBitmap = Bitmap.createBitmap(
-                croppedBitmap,
-                0,
-                top,
-                width,
-                usableHeight
-            )
-            if (contentBitmap !== croppedBitmap) {
-                croppedBitmap.recycle()
-            }
-            cropped = null
-            content = contentBitmap
+            var padded: Bitmap? = null
+            var cropped: Bitmap? = null
+            var content: Bitmap? = null
 
-            val textRecognizer = recognizer
-            if (textRecognizer == null) {
-                DebugLog.e("MS_B", "OCR skip reason=recognizer-null")
-                return
-            }
+            try {
+                val width = image.width
+                val height = image.height
+                val plane = image.planes[0]
+                val buffer = plane.buffer
+                buffer.rewind()
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * width
+                val paddedWidth = width + rowPadding / pixelStride
 
-            val started = SystemClock.elapsedRealtime()
-            val text = textRecognizer
-                .process(InputImage.fromBitmap(contentBitmap, 0))
-                .awaitResult()
-            val processingMs = SystemClock.elapsedRealtime() - started
-            val lines = text.textBlocks
-                .flatMap { it.lines }
-                .map { it.text.trim() }
-                .filter { it.isNotEmpty() }
-
-            val now = System.currentTimeMillis()
-            repository.insertOcr(
-                OcrSnapshot(
-                    timestamp = now,
-                    packageName = packageName,
-                    linesJson = JsonCodec.encodeLines(lines),
-                    lineCount = lines.size,
-                    processingMs = processingMs,
-                    bitmapWidth = width,
-                    bitmapHeight = height
+                val paddedBitmap = Bitmap.createBitmap(
+                    paddedWidth,
+                    height,
+                    Bitmap.Config.ARGB_8888
                 )
-            )
-            Counters.recordOcr(packageName, now)
-            HealthState.setLastOcrAt(now)
-            DebugLog.d(
-                "MS_B",
-                "OCR pkg=$packageName lines=${lines.size} ms=$processingMs " +
-                    "bitmap=${width}x$height"
-            )
-            if (lines.isEmpty()) {
-                DebugLog.w("MS_B", "OCR returned no text pkg=$packageName")
+                padded = paddedBitmap
+                paddedBitmap.copyPixelsFromBuffer(buffer)
+
+                val croppedBitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, width, height)
+                if (croppedBitmap !== paddedBitmap) {
+                    paddedBitmap.recycle()
+                }
+                padded = null
+                cropped = croppedBitmap
+
+                val metricsHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+                val scaleY = height.toFloat() / metricsHeight.toFloat()
+                val statusHeight = (systemBarHeight("status_bar_height") * scaleY).toInt()
+                val navHeight = (systemBarHeight("navigation_bar_height") * scaleY).toInt()
+                val maxBars = (height - 1).coerceAtLeast(0)
+                val top = statusHeight.coerceIn(0, maxBars)
+                val bottom = navHeight.coerceIn(0, maxBars - top)
+                val usableHeight = height - top - bottom
+                if (usableHeight <= 0) {
+                    DebugLog.w("MS_B", "OCR one-shot skip reason=empty-crop top=$top bottom=$bottom h=$height")
+                    return null
+                }
+
+                val contentBitmap = Bitmap.createBitmap(
+                    croppedBitmap,
+                    0,
+                    top,
+                    width,
+                    usableHeight
+                )
+                if (contentBitmap !== croppedBitmap) {
+                    croppedBitmap.recycle()
+                }
+                cropped = null
+                content = contentBitmap
+
+                val textRecognizer = recognizer
+                if (textRecognizer == null) {
+                    DebugLog.e("MS_B", "OCR one-shot skip reason=recognizer-null")
+                    return null
+                }
+
+                val started = SystemClock.elapsedRealtime()
+                val text = textRecognizer
+                    .process(InputImage.fromBitmap(contentBitmap, 0))
+                    .awaitResult()
+                val processingMs = SystemClock.elapsedRealtime() - started
+                val lines = text.textBlocks
+                    .flatMap { it.lines }
+                    .map { it.text.trim() }
+                    .filter { it.isNotEmpty() }
+
+                CaptureResult(lines, processingMs, width, height)
+            } finally {
+                content?.recycle()
+                cropped?.recycle()
+                padded?.recycle()
+                try {
+                    image.close()
+                } catch (_: Throwable) {
+                    // Image already closed.
+                }
             }
         } finally {
-            content?.recycle()
-            cropped?.recycle()
-            padded?.recycle()
-            try {
-                image.close()
-            } catch (_: Throwable) {
-                // Image already closed.
-            }
+            processing = false
         }
     }
 
@@ -402,8 +364,17 @@ class ScreenOcrService : Service() {
         if (cleanedUp) return
         cleanedUp = true
         running = false
-        captureJob?.cancel()
-        captureJob = null
+
+        // Shutdown the checkpoint scheduler. It is null when projection never started
+        // (for example a reused consent token), so never force-unwrap it here: an
+        // exception in cleanup() would crash the process that also hosts the
+        // accessibility service.
+        ocrScheduler?.let { scheduler ->
+            scheduler.shutdown()
+            ReelTracker.unregisterObserver(scheduler)
+            DebugLog.i("MS_B", "OcrCheckpointScheduler unregistered")
+        }
+        ocrScheduler = null
 
         try {
             virtualDisplay?.release()
@@ -457,11 +428,22 @@ class ScreenOcrService : Service() {
         addOnCanceledListener { continuation.cancel() }
     }
 
+    data class CaptureResult(
+        val lines: List<String>,
+        val processingMs: Long,
+        val bitmapWidth: Int,
+        val bitmapHeight: Int
+    )
+
     companion object {
         private const val NOTIFICATION_ID = 1002
         const val EXTRA_RESULT_CODE = "extra_result_code"
         const val EXTRA_RESULT_DATA = "extra_result_data"
         const val ACTION_STOP = "com.dynobyte.mindscroll.action.STOP_OCR"
+
+        @Volatile
+        var isRunning = false
+            private set
 
         fun start(context: Context, resultCode: Int, resultData: Intent): Boolean {
             return try {
@@ -471,6 +453,7 @@ class ScreenOcrService : Service() {
                         .putExtra(EXTRA_RESULT_CODE, resultCode)
                         .putExtra(EXTRA_RESULT_DATA, resultData)
                 )
+                isRunning = true
                 true
             } catch (t: Throwable) {
                 Counters.recordError()
@@ -481,6 +464,7 @@ class ScreenOcrService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, ScreenOcrService::class.java))
+            isRunning = false
         }
     }
 }

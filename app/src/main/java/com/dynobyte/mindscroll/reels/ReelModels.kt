@@ -4,15 +4,39 @@ enum class ReelMood { CALM, AMBER, RED }
 
 enum class ReelDirection { FORWARD, BACK }
 
+/**
+ * Observer interface for reel lifecycle events.
+ * Implemented by OcrCheckpointScheduler to drive checkpoint-based OCR.
+ */
+interface ReelLifecycleObserver {
+    fun onReelStarted(reel: CurrentReel)
+    fun onReelClosed(reel: CurrentReel, dwellMs: Long, reason: String)
+    fun onReelCommentsOpened(reel: CurrentReel)
+    fun onReelCommentsClosed(reel: CurrentReel)
+    fun updateStats(stats: ReelStats)
+
+    /** Called by ReelTracker.publishStats to get OCR scheduler state for inclusion in ReelStats. */
+    fun getNextCheckpointIndex(): Int? = null
+    fun getNextCheckpointAtElapsed(): Long? = null
+    fun isOcrAttached(): Boolean = false
+    fun getOcrSavedCount(): Int = 0
+    fun getOcrDedupedCount(): Int = 0
+    fun getOcrEmptyCount(): Int = 0
+    fun getOcrSkippedCount(): Int = 0
+}
+
 data class CurrentReel(
     val packageName: String,
     val key: String,
     val author: String,
     val startElapsed: Long,
     val startEpoch: Long,
-    val likeCountText: String,
+    /** Latest observed like-count text; updated in place when only the count jitters. */
+    var likeCountText: String,
     val indexAtStart: Int?,
     val direction: ReelDirection,
+    /** Unique reel ID assigned by ReelTracker. 0 for generic fallbacks. */
+    val reelId: Long = 0,
     var commentsOpen: Boolean = false,
     var engaged: Boolean = false
 )
@@ -36,7 +60,15 @@ data class ReelStats(
     val reelsPerMinute: Int = 0,
     val quickSkipStreak: Int = 0,
     val sessionElapsedMs: Long = 0L,
-    val mood: ReelMood = ReelMood.CALM
+    val mood: ReelMood = ReelMood.CALM,
+    val currentReelId: Long? = null,
+    val nextCheckpointIndex: Int? = null,
+    val nextCheckpointAtElapsed: Long? = null,
+    val ocrAttached: Boolean = false,
+    val ocrSavedCount: Int = 0,
+    val ocrDedupedCount: Int = 0,
+    val ocrEmptyCount: Int = 0,
+    val ocrSkippedCount: Int = 0
 )
 
 object DwellClasses {

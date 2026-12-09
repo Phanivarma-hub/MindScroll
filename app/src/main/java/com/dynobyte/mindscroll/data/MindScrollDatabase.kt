@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         OcrSnapshot::class,
         ReelView::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MindScrollDatabase : RoomDatabase() {
@@ -32,9 +32,9 @@ abstract class MindScrollDatabase : RoomDatabase() {
                     "mindscroll.db"
                 )
                     // Version 2 changes every stored timestamp to epoch ms and adds
-                    // reel_views. Old rows used AccessibilityEvent.eventTime (uptime),
-                    // which cannot be translated after the fact, so this upgrade
-                    // intentionally clears all local data. Exports keep working.
+                    // reel_views. Version 3 adds reel correlation and OCR checkpoint
+                    // columns. Existing rows cannot be linked retroactively, so both
+                    // upgrades intentionally clear all local data. Exports keep working.
                     // Feasibility prototype: schema changes intentionally reset local data.
                     .fallbackToDestructiveMigration()
                     .build()

@@ -69,6 +69,8 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                             HeaderCell("Tag", 48.dp)
                             HeaderCell("Engage", 64.dp)
                             HeaderCell("OCR", 48.dp)
+                            HeaderCell("Reels", 48.dp)
+                            HeaderCell("OCR ckpt", 58.dp)
                         }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                         if (packages.isEmpty()) {
@@ -99,6 +101,8 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                                 MatrixCell(matrix.hashtags[packageName] ?: 0, 48.dp)
                                 MatrixCell(matrix.engagement[packageName] ?: 0, 64.dp)
                                 MatrixCell(matrix.ocr[packageName] ?: 0, 48.dp)
+                                MatrixCell(matrix.reels[packageName] ?: 0, 48.dp)
+                                MatrixCell(matrix.ocrCheckpoints[packageName] ?: 0, 58.dp)
                             }
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
@@ -116,6 +120,8 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                     Bullet("Caption = snapshot whose longest text passed 15 chars.")
                     Bullet("Tag = snapshot containing a hashtag; Engage = like/comment/share-style clicks.")
                     Bullet("OCR = at least one OCR snapshot with a non-empty line.")
+                    Bullet("Reels = at least one confirmed reel view (Instagram).")
+                    Bullet("OCR ckpt = at least one OCR checkpoint snapshot (lines > 0).")
                 }
             }
 

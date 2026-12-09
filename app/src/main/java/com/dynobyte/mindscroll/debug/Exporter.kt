@@ -67,13 +67,14 @@ object Exporter {
                 scrollFile,
                 listOf(
                     "id", "timestamp", "packageName", "gapMs", "scrollDeltaY",
-                    "fromIndex", "toIndex", "itemCount", "countedAsReel", "rawScrollSeq"
+                    "fromIndex", "toIndex", "itemCount", "countedAsReel", "rawScrollSeq",
+                    "reelId"
                 ),
                 all.scrollEvents.map {
                     listOf(
                         it.id, it.timestamp, it.packageName, it.gapMs, it.scrollDeltaY,
                         it.fromIndex, it.toIndex, it.itemCount, it.countedAsReel,
-                        it.rawScrollSeq
+                        it.rawScrollSeq, it.reelId
                     )
                 }
             )
@@ -83,12 +84,12 @@ object Exporter {
                 clickFile,
                 listOf(
                     "id", "timestamp", "packageName", "contentDescription", "text",
-                    "viewId", "isEngagement"
+                    "viewId", "isEngagement", "reelId"
                 ),
                 all.clickEvents.map {
                     listOf(
                         it.id, it.timestamp, it.packageName, it.contentDescription,
-                        it.text, it.viewId, it.isEngagement
+                        it.text, it.viewId, it.isEngagement, it.reelId
                     )
                 }
             )
@@ -98,12 +99,12 @@ object Exporter {
                 textFile,
                 listOf(
                     "id", "timestamp", "packageName", "itemCount", "hash",
-                    "hashtags", "caption", "itemsJson"
+                    "hashtags", "caption", "itemsJson", "reelId"
                 ),
                 all.textSnapshots.map {
                     listOf(
                         it.id, it.timestamp, it.packageName, it.itemCount, it.hash,
-                        it.hashtags, it.caption, it.itemsJson
+                        it.hashtags, it.caption, it.itemsJson, it.reelId
                     )
                 }
             )
@@ -125,12 +126,14 @@ object Exporter {
                 ocrFile,
                 listOf(
                     "id", "timestamp", "packageName", "lineCount", "processingMs",
-                    "bitmapWidth", "bitmapHeight", "linesJson"
+                    "bitmapWidth", "bitmapHeight", "linesJson",
+                    "reelId", "checkpointIndex", "checkpointElapsedMs"
                 ),
                 all.ocrSnapshots.map {
                     listOf(
                         it.id, it.timestamp, it.packageName, it.lineCount,
-                        it.processingMs, it.bitmapWidth, it.bitmapHeight, it.linesJson
+                        it.processingMs, it.bitmapWidth, it.bitmapHeight, it.linesJson,
+                        it.reelId, it.checkpointIndex, it.checkpointElapsedMs
                     )
                 }
             )
@@ -141,14 +144,14 @@ object Exporter {
                 listOf(
                     "id", "packageName", "reelKey", "author", "startEpoch", "endEpoch",
                     "dwellMs", "dwellClass", "likeCountText", "indexAtStart", "direction",
-                    "commentsOpen", "engaged", "reelSessionId"
+                    "commentsOpen", "engaged", "reelSessionId", "reelId"
                 ),
                 all.reelViews.map {
                     listOf(
                         it.id, it.packageName, it.reelKey, it.author, it.startEpoch,
                         it.endEpoch, it.dwellMs, it.dwellClass, it.likeCountText,
                         it.indexAtStart, it.direction, it.commentsOpen, it.engaged,
-                        it.reelSessionId
+                        it.reelSessionId, it.reelId
                     )
                 }
             )

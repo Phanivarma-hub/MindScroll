@@ -69,7 +69,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val consentGiven by viewModel.consentGiven.collectAsStateWithLifecycle()
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
-    val ocrInterval by viewModel.ocrIntervalSeconds.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
     val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
     val counters by viewModel.counters.collectAsStateWithLifecycle()
@@ -225,6 +224,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     MetricChip("text", counters.textTotal.toString())
                     MetricChip("sessions", counters.sessionTotal.toString())
                     MetricChip("OCR", counters.ocrTotal.toString())
+                    MetricChip("reels", counters.ocrCheckpoints.toString())
                 }
             }
 
@@ -350,7 +350,8 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     Text(
                         "Dropped=${counters.dropped} · throttled=${counters.throttled} · " +
                             "deduped=${counters.deduped} · errors=${counters.errors} · " +
-                            "OCR skipped=${counters.ocrSkipped}",
+                            "OCR skipped=${counters.ocrSkipped} · OCR deduped=${counters.ocrDeduped} · " +
+                            "OCR empty=${counters.ocrEmpty} · OCR checkpoints=${counters.ocrCheckpoints}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -454,7 +455,8 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     value = reelsStats.currentAuthor?.let { author ->
                         "@$author" +
                             (reelsStats.currentIndex?.let { " · index $it" } ?: "") +
-                            (if (reelsStats.commentsOpen) " · comments open" else "")
+                            (if (reelsStats.commentsOpen) " · comments open" else "") +
+                            (reelsStats.currentReelId?.let { " · reelId $it" } ?: "")
                     } ?: "none confirmed yet"
                 )
                 StatusRow(
@@ -474,6 +476,39 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                             "${reelsStats.forwardCount} fwd / ${reelsStats.backCount} back"
                     } ?: "none"
                 )
+            }
+
+            SectionCard("Capture pipeline") {
+                if (reelsStats.inReelsMode && reelsStats.currentReelId != null) {
+                    StatusRow(
+                        status = RowStatus.OK,
+                        title = "Active reel",
+                        value = "reelId=${reelsStats.currentReelId} · @${reelsStats.currentAuthor ?: "-"}"
+                    )
+                    StatusRow(
+                        status = RowStatus.OK,
+                        title = "Next OCR checkpoint",
+                        value = reelsStats.nextCheckpointIndex?.let { idx ->
+                            "checkpoint $idx at ${TimeFormat.relative(reelsStats.nextCheckpointAtElapsed ?: 0L)}"
+                        } ?: "none scheduled"
+                    )
+                    StatusRow(
+                        status = if (reelsStats.ocrAttached) RowStatus.OK else RowStatus.WARN,
+                        title = "OCR scheduler",
+                        value = if (reelsStats.ocrAttached) "attached" else "not attached (start OCR on Status)"
+                    )
+                    StatusRow(
+                        status = RowStatus.OK,
+                        title = "OCR outcomes",
+                        value = "saved=${reelsStats.ocrSavedCount} deduped=${reelsStats.ocrDedupedCount} empty=${reelsStats.ocrEmptyCount} skipped=${reelsStats.ocrSkippedCount}"
+                    )
+                } else {
+                    Text(
+                        "No active reel. OCR checkpoints run only during confirmed reel sessions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             SectionCard("Reel overlay") {
@@ -563,21 +598,13 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
             SectionCard("Screen capture OCR (Collector B)") {
                 Text(
                     "Half-resolution frames are read in memory and OCR'd on-device. " +
-                        "No image is persisted. Android shows a capture consent dialog each start.",
+                        "No image is persisted. Android shows a capture consent dialog each start." +
+                        "\n\nOCR now runs on a checkpoint schedule tied to reel sessions: " +
+                        "~600 ms, 15 s, 35 s, then every 20 s (max 10 checkpoints per reel). " +
+                        "Start OCR here, then open a watched short-form app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Text("Interval", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(2, 3, 5).forEach { seconds ->
-                        FilterChip(
-                            selected = ocrInterval == seconds,
-                            onClick = { viewModel.setOcrIntervalSeconds(seconds) },
-                            label = { Text("${seconds}s") }
-                        )
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

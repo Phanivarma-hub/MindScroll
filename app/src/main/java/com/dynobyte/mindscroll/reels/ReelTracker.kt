@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
 import com.dynobyte.mindscroll.util.AppPrefs
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,11 @@ private const val DWELL_HISTORY_SIZE = 10
 private const val AMBER_REELS_PER_MIN = 6
 private const val RED_REELS_PER_MIN = 10
 private const val RED_STREAK = 3
+
+// A Like moves the like count by one. A change of at most this many likes keeps the reel.
+private const val LIKE_JITTER_TOLERANCE = 1L
+
+private val LIKE_COUNT_DIGITS = Regex("\\d+")
 
 private val ENGAGEMENT_REGEX =
     Regex("(like|comment|share|save|repost|follow|subscribe)", RegexOption.IGNORE_CASE)
@@ -81,12 +87,21 @@ object ReelTracker {
     private val _screenOn = MutableStateFlow(true)
     val screenOn: StateFlow<Boolean> = _screenOn.asStateFlow()
 
+    /** Monotonically increasing unique reel ID for correlation. */
+    private var nextReelId = 1L
+
     private var current: CurrentReel? = null
     private var pending: PendingCandidate? = null
     private var lastStatsPackage: String? = null
     private val lastSeqByPackage = HashMap<String, Long>()
     private val lastIndexByPackage = HashMap<String, Int>()
     private val lastCreditedSeqByPackage = HashMap<String, Long>()
+
+    /** The reel currently being watched, or null when no reel is confirmed. */
+    val currentReel: CurrentReel? get() = current
+
+    /** Observers for reel lifecycle (e.g., OCR checkpoint scheduler). */
+    private val lifecycleObservers = mutableListOf<ReelLifecycleObserver>()
 
     private var pendingScrollCheck: Runnable? = null
     private var pendingStabilityCheck: Runnable? = null
@@ -267,6 +282,18 @@ object ReelTracker {
         }
     }
 
+    /** Register a reel lifecycle observer (e.g., OCR checkpoint scheduler). */
+    fun registerObserver(observer: ReelLifecycleObserver) {
+        if (observer !in lifecycleObservers) {
+            lifecycleObservers.add(observer)
+        }
+    }
+
+    /** Unregister a reel lifecycle observer. */
+    fun unregisterObserver(observer: ReelLifecycleObserver) {
+        lifecycleObservers.remove(observer)
+    }
+
     private fun detachInternal(notifySessionEnd: Boolean) {
         closeCurrent("detach")
         if (notifySessionEnd && sessionActive) {
@@ -283,6 +310,9 @@ object ReelTracker {
         pendingWindowCheck = null
         service = null
         repository = null
+        // Observers own their own lifetime: ScrollWatcherService and ScreenOcrService
+        // unregister themselves. Clearing the list here silently dropped the OCR
+        // scheduler every time the accessibility service reconnected.
         publishStats()
     }
 
@@ -373,15 +403,26 @@ object ReelTracker {
             }
 
             val commentsOpen = hasVisibleNode(root, fingerprint.commentsOpenId)
+            val activeReel = current
             if (commentsOpen) {
-                current?.let { reel ->
+                activeReel?.let { reel ->
                     if (!reel.commentsOpen) {
                         reel.commentsOpen = true
-                        DebugLog.i(TAG, "REEL_REJECT reason=comments-open key=${reel.key}")
+                        DebugLog.i(TAG, "REEL_COMMENTS_OPEN key=${reel.key}")
+                        lifecycleObservers.forEach { it.onReelCommentsOpened(reel) }
                         publishStats()
                     }
                 }
                 return
+            }
+            // Comments closed: if we were tracking comments open, notify observers
+            activeReel?.let { reel ->
+                if (reel.commentsOpen) {
+                    reel.commentsOpen = false
+                    DebugLog.i(TAG, "REEL_COMMENTS_CLOSED key=${reel.key}")
+                    lifecycleObservers.forEach { it.onReelCommentsClosed(reel) }
+                    publishStats()
+                }
             }
 
             val modeVisible = fingerprint.modeIds.all { hasVisibleNode(root, it) }
@@ -475,6 +516,7 @@ object ReelTracker {
     ) {
         val active = current
         if (active == null) {
+            val reelId = nextReelId++
             current = CurrentReel(
                 packageName = packageName,
                 key = key,
@@ -483,19 +525,28 @@ object ReelTracker {
                 startEpoch = nowEpoch,
                 likeCountText = likeCountText,
                 indexAtStart = toIndex,
-                direction = ReelDirection.FORWARD
+                direction = ReelDirection.FORWARD,
+                reelId = reelId
             )
             pending = null
             if (toIndex != null) lastIndexByPackage[packageName] = toIndex
             countConfirmed(ReelDirection.FORWARD, nowElapsed)
-            markCounted(packageName, rawScrollSeq)
+            markCounted(packageName, rawScrollSeq, reelId)
             DebugLog.i(TAG, "REEL_ENTER key=$key idx=${toIndex ?: "-"}")
             DebugLog.i(TAG, "REEL_CONFIRMED key=$key idx=${toIndex ?: "-"} dir=FORWARD")
             publishStats()
+            // Notify observers (e.g., OCR checkpoint scheduler)
+            lifecycleObservers.forEach { it.onReelStarted(current!!) }
             return
         }
 
-        val keyChanged = key != active.key
+        // The user's own Like (or another user's) moves the like count by one and changes
+        // the key. That must not split the reel into a new one.
+        val likeJitter = key != active.key && isLikeCountJitter(active, author, likeCountText)
+        if (likeJitter) {
+            active.likeCountText = likeCountText
+        }
+        val keyChanged = key != active.key && !likeJitter
         val indexChanged = toIndex != null &&
             active.indexAtStart != null &&
             toIndex != active.indexAtStart
@@ -554,6 +605,7 @@ object ReelTracker {
         }
 
         closeCurrentAt(candidate.firstSeenElapsed, "new-reel")
+        val newReelId = nextReelId++
         current = CurrentReel(
             packageName = previous.packageName,
             key = candidate.key,
@@ -562,7 +614,8 @@ object ReelTracker {
             startEpoch = candidate.firstSeenEpoch,
             likeCountText = candidate.likeCountText,
             indexAtStart = candidate.index ?: previous.indexAtStart,
-            direction = direction
+            direction = direction,
+            reelId = newReelId
         )
         pending = null
         pendingStabilityCheck?.let { handler.removeCallbacks(it) }
@@ -571,12 +624,14 @@ object ReelTracker {
             lastIndexByPackage[previous.packageName] = candidate.index
         }
         countConfirmed(direction, candidate.firstSeenElapsed)
-        markCounted(previous.packageName, candidate.firstSeenRawSeq)
+        markCounted(previous.packageName, candidate.firstSeenRawSeq, newReelId)
         DebugLog.i(
             TAG,
             "REEL_CONFIRMED key=${candidate.key} idx=${candidate.index ?: "-"} dir=$direction"
         )
         publishStats()
+        // Notify observers (e.g., OCR checkpoint scheduler)
+        lifecycleObservers.forEach { it.onReelStarted(current!!) }
     }
 
     private fun countConfirmed(direction: ReelDirection, atElapsed: Long) {
@@ -632,7 +687,8 @@ object ReelTracker {
                 direction = reel.direction.name,
                 commentsOpen = reel.commentsOpen,
                 engaged = reel.engaged,
-                reelSessionId = sessionId ?: reel.startEpoch
+                reelSessionId = sessionId ?: reel.startEpoch,
+                reelId = reel.reelId
             )
         )
         DebugLog.i(
@@ -640,6 +696,8 @@ object ReelTracker {
             "REEL_CLOSE key=${reel.key} dwell=${dwell}ms class=$dwellClass " +
                 "reason=$reason comments=${reel.commentsOpen} engaged=${reel.engaged}"
         )
+        // Notify observers (e.g., OCR checkpoint scheduler)
+        lifecycleObservers.forEach { it.onReelClosed(reel, dwell, reason) }
         publishStats()
     }
 
@@ -691,13 +749,13 @@ object ReelTracker {
         pendingWindowCheck = null
     }
 
-    private fun markCounted(packageName: String, rawScrollSeq: Long?) {
+    private fun markCounted(packageName: String, rawScrollSeq: Long?, reelId: Long) {
         if (rawScrollSeq == null || rawScrollSeq <= 0L) return
         // One raw scroll must never be credited twice, even when several window
         // re-checks observe the transition before the next swipe.
         if (lastCreditedSeqByPackage[packageName] == rawScrollSeq) return
         lastCreditedSeqByPackage[packageName] = rawScrollSeq
-        repository?.markScrollCounted(packageName, rawScrollSeq)
+        repository?.markScrollCounted(packageName, rawScrollSeq, reelId)
     }
 
     private fun publishStats() {
@@ -731,6 +789,28 @@ object ReelTracker {
         } else {
             0L
         }
+
+        // Aggregate OCR stats from all observers (only OcrCheckpointScheduler implements non-defaults)
+        var ocrAttached = false
+        var ocrSavedCount = 0
+        var ocrDedupedCount = 0
+        var ocrEmptyCount = 0
+        var ocrSkippedCount = 0
+        var nextCheckpointIdx: Int? = null
+        var nextCheckpointAtElapsed: Long? = null
+
+        lifecycleObservers.forEach { observer ->
+            if (observer.isOcrAttached()) {
+                ocrAttached = true
+                ocrSavedCount += observer.getOcrSavedCount()
+                ocrDedupedCount += observer.getOcrDedupedCount()
+                ocrEmptyCount += observer.getOcrEmptyCount()
+                ocrSkippedCount += observer.getOcrSkippedCount()
+                nextCheckpointIdx = observer.getNextCheckpointIndex()
+                nextCheckpointAtElapsed = observer.getNextCheckpointAtElapsed()
+            }
+        }
+
         _stats.value = ReelStats(
             inReelsMode = _inReelsMode.value,
             packageName = _reelsPackage.value ?: lastStatsPackage,
@@ -750,8 +830,18 @@ object ReelTracker {
             reelsPerMinute = reelsPerMinute,
             quickSkipStreak = quickSkipStreak,
             sessionElapsedMs = elapsed,
-            mood = mood
+            mood = mood,
+            currentReelId = activeCurrent?.reelId?.takeIf { it > 0 },
+            nextCheckpointIndex = nextCheckpointIdx,
+            nextCheckpointAtElapsed = nextCheckpointAtElapsed,
+            ocrAttached = ocrAttached,
+            ocrSavedCount = ocrSavedCount,
+            ocrDedupedCount = ocrDedupedCount,
+            ocrEmptyCount = ocrEmptyCount,
+            ocrSkippedCount = ocrSkippedCount
         )
+        // Notify observers of updated stats
+        lifecycleObservers.forEach { it.updateStats(_stats.value) }
     }
 
     private fun pruneConfirmed() {
@@ -768,6 +858,20 @@ object ReelTracker {
         dwellMs <= ENGAGED_MAX_MS -> DwellClasses.ENGAGED
         else -> DwellClasses.LINGER
     }
+
+    private fun isLikeCountJitter(
+        active: CurrentReel,
+        author: String,
+        likeCountText: String
+    ): Boolean {
+        if (author != active.author) return false
+        val previous = likeCountValue(active.likeCountText) ?: return false
+        val current = likeCountValue(likeCountText) ?: return false
+        return abs(current - previous) <= LIKE_JITTER_TOLERANCE
+    }
+
+    private fun likeCountValue(text: String): Long? =
+        LIKE_COUNT_DIGITS.find(text.replace(",", ""))?.value?.toLongOrNull()
 
     private fun hasVisibleNode(root: AccessibilityNodeInfo, viewId: String): Boolean {
         if (viewId.isBlank()) return false

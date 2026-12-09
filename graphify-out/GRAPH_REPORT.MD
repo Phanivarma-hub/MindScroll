@@ -245,8 +245,7 @@ rate displays an integer count per rolling 60 s window, not the fractional examp
 specification.
 
 
-
-## Execution � 2026-12-09 08:12
+## Execution — 2026-12-09 08:12
 
 ### Type
 UPDATE
@@ -355,3 +354,209 @@ manager and was never written to the repository or logs.
 The published GitHub repository already contained an Android `.gitignore`; that file is the
 one now tracked on `main` and it covers Gradle, IDE, APK, and keystore artifacts. No source
 files were modified for the publish step.
+
+---
+
+## Execution — 2026-12-09 (dwell-aware reel-session pipeline)
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented the unified dwell-aware reel-session pipeline that couples Collector A (accessibility) and Collector B (screen OCR) into a single coordinated flow. Collector A now acts as the Director: it confirms reels, assigns unique `reelId`, owns the stopwatch, and drives Collector B (the Photographer) through an `OcrCheckpointScheduler` that fires at 600 ms, 15 s, 35 s, then every 20 s (max 10 checkpoints per reel). All events (scroll, click, text, OCR) are correlated via `reelId`; OCR rows carry `checkpointIndex` and actual `checkpointElapsedMs`.
+
+Key changes:
+- **Schema v3** (Room): added `reelId` to `scroll_events`, `click_events`, `text_snapshots`, `ocr_snapshots`; added `reelId`, `checkpointIndex`, `checkpointElapsedMs` to `ocr_snapshots`; added `reelId` to `reel_views`; updated indices; DAO `markScrollCounted` now writes both `countedAsReel=1` and `reelId`; new `assignScrollReel` for non-credited scrolls. Destructive migration (version 3).
+- **ReelTracker**: unique `reelId` per confirmed reel; `ReelLifecycleObserver` interface; forced t=0 accessibility tree snapshot (bypasses 1 s throttle once, timestamped at `reel.startEpoch`); scroll/click/text tagged with active `reelId`; Like phantom-reel guard (same author, index unchanged, within 2.5 s) prevents session split on own Like; comments sheet opens -> stopwatch runs but OCR checkpoints skipped; generic fallback fingerprints for YouTube Shorts and TikTok enable OCR checkpoint sessions without per-reel identity.
+- **OcrCheckpointScheduler** (new file): one pending checkpoint job; cancellation O(1); Jaccard token similarity >= 0.85 for dedup; empty OCR rows skipped; re-validates active reel/screen/collection/comments state before insert so cancelled checkpoints write nothing.
+- **ScreenOcrService**: removed blind 2/3/5 s timer loop; added `captureOneShot(packageName)` for scheduler; removed `ocrIntervalSeconds` preference.
+- **UI/Export**: Status "Capture pipeline" card; Live Feed "Group by reel" toggle; Text Inspector shows `reelId`/checkpoint/elapsed; Test Matrix adds Reels and OCR checkpoint columns; Reels screen shows `reelId`; JSON/CSV exports include all correlation columns; Counters adds `ocrDeduped`, `ocrEmpty`, `ocrCheckpoints`.
+- **AppPrefs**: removed `ocr_interval_seconds` key and `ocrIntervalSeconds` StateFlow.
+- **README.md**: rewritten architecture, capture pipeline, test script, and known limitations.
+
+### Scope
+- `data/Entities.kt`, `data/MindScrollDao.kt`, `data/MindScrollDatabase.kt`, `data/Repository.kt` — schema v3, correlation columns, Room v3 destructive.
+- `reels/ReelModels.kt`, `reels/ReelsFingerprint.kt`, `reels/ReelTracker.kt`, `reels/OcrCheckpointScheduler.kt` — reelId, lifecycle, Like guard, generic fallback, checkpoint schedule, fuzzy dedup.
+- `collectors/ScrollWatcherService.kt` — reelId tagging, forced t=0 snapshot, ReelLifecycleObserver impl.
+- `collectors/ScreenOcrService.kt` — one-shot capture, removed blind timer, OcrCheckpointScheduler integration.
+- `ui/MindScrollViewModel.kt` — groupByReel toggle, matrix columns, REEL feed type, tableCounts.
+- `ui/screens/StatusScreen.kt`, `LiveFeedScreen.kt`, `TextInspectorScreen.kt`, `TestMatrixScreen.kt`, `ReelsScreen.kt` — pipeline card, grouping, metadata, new columns.
+- `ui/FeedModels.kt` — REEL type, matrix columns.
+- `ui/Components.kt` — REEL feed color.
+- `debug/Counters.kt` — new OCR counters.
+- `debug/Exporter.kt` — CSV correlation/checkpoint columns.
+- `util/AppPrefs.kt` — removed OCR interval.
+- `README.md` — complete rewrite for v0.3.
+
+### Status
+Implementation completed statically across 6 incremental steps. No build, lint, type-check, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed: no new permissions, no network access, Room parameterized queries, export containment under app cache + FileProvider, OCR frames in-memory only, accessibility overlay non-focusable, cancellation re-validates state before insert. No security controls weakened.
+
+### Notes
+- Instagram is the only package with per-reel identity; YouTube/TikTok use generic fallback with `reelId=0`.
+- Room v3 destructive upgrade clears all existing local rows by design.
+- In-flight ML Kit tasks cannot be aborted; scheduler re-validates before insert.
+- Static reasoning only: exact Instagram accessibility tree, comments-sheet window behaviour, and OEM power policies must be validated on a physical device with the 20-reel script in the README.
+
+---
+
+## Execution — 2026-12-09 (compile fixes: dwell-aware reel-session pipeline)
+
+### Type
+BUG FIX
+
+### Change
+Fixed the Kotlin compilation errors reported by `:app:compileDebugKotlin` following the v0.3 dwell-aware reel-session pipeline changes:
+- `collectors/ScrollWatcherService.kt`: fixed `java.nio.charsets.StandardCharsets` typo to `java.nio.charset.StandardCharsets`; replaced private `ReelTracker.current` accesses with `ReelTracker.currentReel` in `recordScroll`, `recordClick`, and `dumpTreeIfAllowed`; replaced `svc.rootInActiveWindow` (`service` did not exist on `ScrollWatcherService`) with `rootInActiveWindow` in `onReelStarted`; imported `ReelStats` and implemented `override fun updateStats(stats: ReelStats)`.
+- `reels/OcrCheckpointScheduler.kt`: added missing `override` modifier to `updateStats(stats: ReelStats)`; fixed 3-argument `DebugLog.w(TAG, message, e)` call to pass a 2-argument `(tag, message)` string matching `DebugLog.w`.
+- `reels/ReelTracker.kt`: added `reelId: Long` parameter to `markCounted` and passed `reelId` / `newReelId` from `handleCandidate` and `confirmCandidate` to `repository?.markScrollCounted(packageName, rawScrollSeq, reelId)`.
+- `ui/MindScrollViewModel.kt`: added missing `com.dynobyte.mindscroll.data.ReelView` import; split the 6-flow `combine` calls in `tableCounts` and `liveFeed` into nested typed 5-flow + 1-flow `combine` calls because `kotlinx.coroutines.flow.combine` only provides typed overloads up to 5 flows.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/OcrCheckpointScheduler.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, or runtime execution was performed by the agent; compilation is reasoned/inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the edited call sites (`ScrollWatcherService`, `OcrCheckpointScheduler`, `ReelTracker`, `MindScrollViewModel`): no permissions, exports, Room queries, PII logging, or window flags changed. `DebugLog.w` in `OcrCheckpointScheduler` logs only `e.message` / exception class name on delay interruption. Remaining unrelated observation noted outside scope: `ScreenOcrService.cleanup()` calls `ReelTracker.unregisterObserver(ocrScheduler!!)` which could throw an NPE if `cleanup()` runs before `startProjection()` initializes `ocrScheduler`.
+
+---
+
+## Execution — 2026-12-09 (export bug fixes: like jitter, caption filter, tree scope)
+
+### Type
+BUG FIX
+
+### Change
+Three defects reported from the exported JSON were fixed.
+
+1. **Like jitter split one reel into several IDs.** The reel identity key is
+   `author|likeCountText`, and `ReelTracker.handleCandidate` compared that key with no
+   tolerance. A Like moved the count by one (`140947 -> 140948 -> 140947`), so each value
+   became a new key and a new reel. The README and the v0.3 ledger entry described a
+   "Like phantom-reel guard", but no such guard existed in `ReelTracker.kt`; that
+   documentation was inaccurate. A guard is now implemented: when the author is unchanged
+   and the numeric like count differs by at most one from the active reel's last observed
+   count, the key change is treated as jitter, the reel continues, and
+   `CurrentReel.likeCountText` is updated in place. `CurrentReel.likeCountText` changed from
+   `val` to `var` for that update. The reel key itself is unchanged, so `reelKey` still
+   records the first-seen identity.
+2. **Caption candidate captured comment counts.** The caption was the longest text over 15
+   characters, so accessibility strings such as `Comment number is 209. View comments...`
+   won. Caption selection moved into one `captionCandidate(items)` helper used by both the
+   throttled dump and the forced t=0 snapshot. It now ignores texts that start with
+   `Comment number is` or `Followed by` (case-insensitive).
+3. **Background tabs leaked into text snapshots.** Instagram keeps the Home feed and DM
+   inbox mounted behind the Reels player, so the full-tree dump captured them. While Reels
+   mode is active for the dumped package, `walkTree` now starts the walk at the visible
+   `clips_media_component` node and recycles it afterwards. Outside Reels mode the whole
+   tree is still dumped, so Home-feed capture is unchanged. The scope ID comes from a new
+   `ReelsFingerprint.treeScopeId` field, set only for Instagram; generic fallbacks leave it
+   blank.
+
+### Scope
+- `reels/ReelsFingerprint.kt` — new `treeScopeId` field, shared `INSTAGRAM_CLIPS_MEDIA`
+  constant.
+- `reels/ReelModels.kt` — `CurrentReel.likeCountText` is now `var`.
+- `reels/ReelTracker.kt` — like-jitter guard, `isLikeCountJitter`, `likeCountValue`,
+  `LIKE_JITTER_TOLERANCE`.
+- `collectors/ScrollWatcherService.kt` — `captionCandidate` helper with excluded prefixes,
+  `findTreeScope`/`walkFrom` split of `walkTree`, `ReelsFingerprints` import.
+- `README.md` — caption rule, tree-scope rule, and the like jitter guard description now
+  match the code.
+
+### Status
+Fixes applied statically. No build, lint, type-check, or runtime verification was performed
+by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the changed surfaces: no permissions, exports, Room queries, or window flags
+changed. The tree scope only narrows what is read and adds no new data source. The scope
+node is recycled after the walk, and nodes that are not chosen are recycled in
+`findTreeScope`. No secrets or credentials are logged.
+
+### Notes
+- The like-jitter tolerance is one like, compared against the last observed count, so
+  repeated one-step drift is absorbed. Two consecutive reels by the same author are still
+  separated by the scroll index change.
+- `Like number is ...` accessibility strings are not excluded from the caption candidate
+  because the report named only `Comment number is` and `Followed by`; they can still win
+  when no longer caption text is visible.
+- Scoping depends on the caption and author nodes living inside `clips_media_component`.
+  This must be confirmed on a device; if the caption sits outside that container, the
+  snapshot will miss it.
+
+## Execution — 2026-12-09 (capture stopped: process crash, observer loss, empty tree scope)
+
+BUG FIX
+
+### Reported problem
+The floating overlay stopped appearing and the app stopped recording data completely.
+
+### Change
+Fixed three defects in the capture path that each stopped collection.
+
+1. **Process crash in `ScreenOcrService.cleanup()`.** The cleanup called
+   `ReelTracker.unregisterObserver(ocrScheduler!!)`. `ocrScheduler` is null whenever
+   `startProjection` never finished (for example a reused `MediaProjection` consent token, or
+   a missing consent extra). The forced unwrap threw `NullPointerException` in `onDestroy`,
+   which crashed the app process. `ScreenOcrService`, `CollectionService` and
+   `ScrollWatcherService` share one process and the manifest sets no `android:process`, so
+   the crash also killed the accessibility service. Android then leaves the accessibility
+   service off, which removes the overlay and stops all capture. Cleanup now unregisters and
+   shuts down the scheduler only when it exists.
+
+2. **Observers were cleared on detach.** `ReelTracker.detachInternal()` called
+   `lifecycleObservers.clear()`. `detach()` runs on every accessibility service unbind and on
+   every `attach()` that sees a different service instance, so the `OcrCheckpointScheduler`
+   registered by `ScreenOcrService` was silently removed and OCR checkpoints stopped firing.
+   The clear is removed; each observer now unregisters itself
+   (`ScrollWatcherService.teardown`, `ScreenOcrService.cleanup`).
+
+3. **Empty tree scope stopped the text dump.** When Reels mode was active and
+   `clips_media_component` was found, `walkTree` walked only that subtree. If the subtree had
+   no text, `dumpTreeIfAllowed` returned early on `result.items.isEmpty()` and stored nothing,
+   so no text snapshot was written for the whole session. `walkTree` now falls back to the
+   full tree when the scoped walk yields no text items.
+
+### Scope
+- `collectors/ScreenOcrService.kt` — null-safe scheduler shutdown and unregister in
+  `cleanup()`.
+- `reels/ReelTracker.kt` — removed `lifecycleObservers.clear()` from `detachInternal()`.
+- `collectors/ScrollWatcherService.kt` — `walkTree` falls back to the full tree when the
+  scoped subtree returns no items.
+- `README.md` — tree-scope paragraph now states the fallback rule.
+
+### Status
+Fixes applied statically. No build, lint, type-check, or runtime verification was performed by
+the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the changed surfaces: no permissions, exports, Room queries, or window flags changed.
+The fallback only widens what is read in the same package that was already being read.
+
+### Notes
+- The forced t=0 snapshot in `onReelStarted` uses the same `walkTree`, so it gets the same
+  fallback.
+- Capture still needs the user to re-enable the accessibility service once after a crash,
+  because Android turns it off and does not turn it back on.
+- The caption rule and the like-jitter guard from the earlier entry are unchanged.

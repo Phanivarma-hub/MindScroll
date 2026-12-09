@@ -22,7 +22,10 @@ data class CounterSnapshot(
     val throttled: Long = 0,
     val deduped: Long = 0,
     val errors: Long = 0,
-    val ocrSkipped: Long = 0
+    val ocrSkipped: Long = 0,
+    val ocrDeduped: Long = 0,
+    val ocrEmpty: Long = 0,
+    val ocrCheckpoints: Long = 0
 )
 
 object Counters {
@@ -50,6 +53,9 @@ object Counters {
     private var deduped = 0L
     private var errors = 0L
     private var ocrSkipped = 0L
+    private var ocrDeduped = 0L
+    private var ocrEmpty = 0L
+    private var ocrCheckpoints = 0L
 
     fun recordScroll(packageName: String, timestamp: Long) {
         synchronized(lock) {
@@ -96,6 +102,13 @@ object Counters {
         }
     }
 
+    fun recordOcrCheckpoint() {
+        synchronized(lock) {
+            ocrCheckpoints++
+            emitLocked()
+        }
+    }
+
     fun recordDropped(count: Int = 1) {
         synchronized(lock) {
             dropped += count
@@ -131,6 +144,20 @@ object Counters {
         }
     }
 
+    fun recordOcrDeduped() {
+        synchronized(lock) {
+            ocrDeduped++
+            emitLocked()
+        }
+    }
+
+    fun recordOcrEmpty() {
+        synchronized(lock) {
+            ocrEmpty++
+            emitLocked()
+        }
+    }
+
     fun refresh() {
         synchronized(lock) {
             emitLocked()
@@ -156,6 +183,9 @@ object Counters {
             deduped = 0
             errors = 0
             ocrSkipped = 0
+            ocrDeduped = 0
+            ocrEmpty = 0
+            ocrCheckpoints = 0
             _state.value = CounterSnapshot()
         }
     }
@@ -193,7 +223,10 @@ object Counters {
             throttled = throttled,
             deduped = deduped,
             errors = errors,
-            ocrSkipped = ocrSkipped
+            ocrSkipped = ocrSkipped,
+            ocrDeduped = ocrDeduped,
+            ocrEmpty = ocrEmpty,
+            ocrCheckpoints = ocrCheckpoints
         )
     }
 

@@ -8,7 +8,7 @@ import com.google.gson.reflect.TypeToken
 
 @Entity(
     tableName = "scroll_events",
-    indices = [Index("timestamp"), Index("packageName")]
+    indices = [Index("timestamp"), Index("packageName"), Index("reelId")]
 )
 data class ScrollEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -20,12 +20,18 @@ data class ScrollEvent(
     val toIndex: Int?,
     val itemCount: Int?,
     val countedAsReel: Boolean = false,
-    val rawScrollSeq: Long = 0
+    val rawScrollSeq: Long = 0,
+    val reelId: Long? = null
 )
 
 @Entity(
     tableName = "reel_views",
-    indices = [Index("startEpoch"), Index("packageName"), Index("reelSessionId")]
+    indices = [
+        Index("startEpoch"),
+        Index("packageName"),
+        Index("reelSessionId"),
+        Index("reelId")
+    ]
 )
 data class ReelView(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -41,12 +47,13 @@ data class ReelView(
     val direction: String,
     val commentsOpen: Boolean,
     val engaged: Boolean,
-    val reelSessionId: Long
+    val reelSessionId: Long,
+    val reelId: Long = 0
 )
 
 @Entity(
     tableName = "click_events",
-    indices = [Index("timestamp"), Index("packageName")]
+    indices = [Index("timestamp"), Index("packageName"), Index("reelId")]
 )
 data class ClickEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -55,12 +62,13 @@ data class ClickEvent(
     val contentDescription: String?,
     val text: String?,
     val viewId: String?,
-    val isEngagement: Boolean
+    val isEngagement: Boolean,
+    val reelId: Long? = null
 )
 
 @Entity(
     tableName = "text_snapshots",
-    indices = [Index("timestamp"), Index("packageName")]
+    indices = [Index("timestamp"), Index("packageName"), Index("reelId")]
 )
 data class TextSnapshot(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -70,7 +78,8 @@ data class TextSnapshot(
     val itemCount: Int,
     val hash: String,
     val hashtags: String,
-    val caption: String?
+    val caption: String?,
+    val reelId: Long? = null
 )
 
 @Entity(
@@ -88,7 +97,7 @@ data class AppSession(
 
 @Entity(
     tableName = "ocr_snapshots",
-    indices = [Index("timestamp"), Index("packageName")]
+    indices = [Index("timestamp"), Index("packageName"), Index("reelId")]
 )
 data class OcrSnapshot(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -98,7 +107,10 @@ data class OcrSnapshot(
     val lineCount: Int,
     val processingMs: Long,
     val bitmapWidth: Int,
-    val bitmapHeight: Int
+    val bitmapHeight: Int,
+    val reelId: Long? = null,
+    val checkpointIndex: Int? = null,
+    val checkpointElapsedMs: Long? = null
 )
 
 data class TextItem(

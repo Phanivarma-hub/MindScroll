@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.ui.CodeText
 import com.dynobyte.mindscroll.ui.EmptyState
 import com.dynobyte.mindscroll.ui.FeedItem
@@ -45,12 +46,53 @@ import com.dynobyte.mindscroll.util.TimeFormat
 fun LiveFeedScreen(viewModel: MindScrollViewModel) {
     val feed by viewModel.liveFeed.collectAsStateWithLifecycle()
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
+    val groupByReel by viewModel.groupByReel.collectAsStateWithLifecycle()
 
     var filter by remember { mutableStateOf<FeedType?>(null) }
     var expandedId by remember { mutableStateOf<String?>(null) }
 
     val filtered = remember(feed, filter) {
         if (filter == null) feed else feed.filter { it.type == filter }
+    }
+
+    // Group by reel: collect REEL items and their associated events
+    val groupedFeed = remember(filtered, groupByReel) {
+        if (!groupByReel) {
+            filtered
+        } else {
+            buildList {
+                val reels = filtered.filter { it.type == FeedType.REEL }.toList()
+                val otherEvents = filtered.filter { it.type != FeedType.REEL }.toMutableList()
+
+                // For each reel, find associated events (same package, timestamp within reel window)
+                reels.forEach { reelItem ->
+                    add(reelItem)
+                    val reelId = reelItem.detail
+                        .lineSequence()
+                        .find { it.startsWith("reelId=") }
+                        ?.substringAfter("reelId=")
+                        ?.takeIf { it != "-" }
+                    val reelStart = reelItem.timestamp
+                    val reelEnd = reelItem.detail
+                        .lineSequence()
+                        .find { it.startsWith("end=") }
+                        ?.substringAfter("end=")
+                        ?.toLongOrNull() ?: (reelStart + 3600_000)
+
+                    val associated = otherEvents.filter { event ->
+                        event.packageName == reelItem.packageName &&
+                            event.timestamp >= reelStart &&
+                            event.timestamp <= reelEnd
+                    }.sortedBy { it.timestamp }
+
+                    associated.forEach { add(it) }
+                    otherEvents.removeAll(associated)
+                }
+
+                // Add remaining unassociated events
+                otherEvents.forEach { add(it) }
+            }
+        }
     }
 
     ScreenScaffold(title = "Live Feed", tracking = collectionEnabled) {
@@ -78,9 +120,14 @@ fun LiveFeedScreen(viewModel: MindScrollViewModel) {
                         label = { Text(type.name) }
                     )
                 }
+                FilterChip(
+                    selected = groupByReel,
+                    onClick = { viewModel.toggleGroupByReel() },
+                    label = { Text(if (groupByReel) "Group by reel" else "Flat") }
+                )
             }
 
-            if (filtered.isEmpty()) {
+            if (groupedFeed.isEmpty()) {
                 EmptyState(
                     if (collectionEnabled) {
                         "No events match this filter yet. Use a watched app, or tap " +
@@ -95,7 +142,7 @@ fun LiveFeedScreen(viewModel: MindScrollViewModel) {
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filtered, key = { it.id }) { item ->
+                    items(groupedFeed, key = { it.id }) { item ->
                         FeedCard(
                             item = item,
                             expanded = expandedId == item.id,

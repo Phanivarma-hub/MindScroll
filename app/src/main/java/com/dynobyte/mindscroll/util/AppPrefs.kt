@@ -17,7 +17,6 @@ object AppPrefs {
     private const val KEY_OVERLAY_X = "overlay_x"
     private const val KEY_OVERLAY_Y = "overlay_y"
     private const val KEY_DISCOVERY = "discovery_mode"
-    private const val KEY_OCR_INTERVAL = "ocr_interval_seconds"
     private const val KEY_VERBOSE = "verbose_logging"
 
     private lateinit var prefs: SharedPreferences
@@ -43,9 +42,6 @@ object AppPrefs {
     private val _discoveryMode = MutableStateFlow(false)
     val discoveryMode: StateFlow<Boolean> = _discoveryMode.asStateFlow()
 
-    private val _ocrIntervalSeconds = MutableStateFlow(3)
-    val ocrIntervalSeconds: StateFlow<Int> = _ocrIntervalSeconds.asStateFlow()
-
     private val _verboseLogging = MutableStateFlow(false)
     val verboseLogging: StateFlow<Boolean> = _verboseLogging.asStateFlow()
 
@@ -59,7 +55,6 @@ object AppPrefs {
         _overlayUseSystemWindow.value = prefs.getBoolean(KEY_OVERLAY_USE_SYSTEM, false)
         _overlayShowAlways.value = prefs.getBoolean(KEY_OVERLAY_SHOW_ALWAYS, false)
         _discoveryMode.value = prefs.getBoolean(KEY_DISCOVERY, false)
-        _ocrIntervalSeconds.value = normalizeInterval(prefs.getInt(KEY_OCR_INTERVAL, 3))
         _verboseLogging.value = prefs.getBoolean(KEY_VERBOSE, false)
     }
 
@@ -109,16 +104,8 @@ object AppPrefs {
             .apply()
     }
 
-    fun setOcrIntervalSeconds(value: Int) {
-        val normalized = normalizeInterval(value)
-        _ocrIntervalSeconds.value = normalized
-        prefs.edit().putInt(KEY_OCR_INTERVAL, normalized).apply()
-    }
-
     fun setVerboseLogging(value: Boolean) {
         _verboseLogging.value = value
         prefs.edit().putBoolean(KEY_VERBOSE, value).apply()
     }
-
-    private fun normalizeInterval(value: Int): Int = if (value in listOf(2, 3, 5)) value else 3
 }

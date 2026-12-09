@@ -196,6 +196,7 @@ fun feedColor(type: FeedType): Color = when (type) {
     FeedType.TEXT -> MaterialTheme.colorScheme.tertiary
     FeedType.SESSION -> StatusAmber
     FeedType.OCR -> MaterialTheme.colorScheme.secondary
+    FeedType.REEL -> StatusGreen
     FeedType.ERROR -> StatusRed
 }
 

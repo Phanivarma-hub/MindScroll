@@ -145,7 +145,8 @@ fun TextInspectorScreen(viewModel: MindScrollViewModel) {
                         SnapshotMeta(
                             timestamp = snapshot.timestamp,
                             primary = "${snapshot.itemCount} text items",
-                            secondary = "hash ${snapshot.hash.take(16)}…"
+                            secondary = "hash ${snapshot.hash.take(16)}…" +
+                                (snapshot.reelId?.let { " · reelId $it" } ?: "")
                         )
                         if (snapshot.hashtags.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
@@ -212,7 +213,10 @@ fun TextInspectorScreen(viewModel: MindScrollViewModel) {
                         SnapshotMeta(
                             timestamp = snapshot.timestamp,
                             primary = "${snapshot.lineCount} lines · " +
-                                "${snapshot.processingMs} ms",
+                                "${snapshot.processingMs} ms" +
+                                (snapshot.reelId?.let { " · reelId $it" } ?: "") +
+                                (snapshot.checkpointIndex?.let { " · checkpoint $it" } ?: "") +
+                                (snapshot.checkpointElapsedMs?.let { " · ${it}ms from reel start" } ?: ""),
                             secondary = "bitmap ${snapshot.bitmapWidth}×${snapshot.bitmapHeight}"
                         )
                     }

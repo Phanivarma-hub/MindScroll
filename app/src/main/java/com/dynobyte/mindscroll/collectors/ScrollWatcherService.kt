@@ -24,9 +24,14 @@ import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.overlay.ReelOverlayController
+import com.dynobyte.mindscroll.reels.CurrentReel
+import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
+import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
+import com.dynobyte.mindscroll.reels.ReelsFingerprints
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.Permissions
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.HashMap
@@ -34,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "MS_R"
 
-class ScrollWatcherService : AccessibilityService() {
+class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     private data class TreeResult(
         val items: List<TextItem>,
@@ -55,6 +60,9 @@ class ScrollWatcherService : AccessibilityService() {
     private val rawScrollSeq = AtomicLong(System.currentTimeMillis())
     private var discoveryScheduled = false
     private var receiverRegistered = false
+
+    // Track if we've already emitted the forced t=0 snapshot for the current reel
+    private var forcedTSnapshotForReelId: Long? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -78,6 +86,7 @@ class ScrollWatcherService : AccessibilityService() {
         refreshImePackages()
         HealthState.setAccessibilityConnected(true)
         ReelTracker.attach(this, repository)
+        ReelTracker.registerObserver(this)
         // The receiver only reports future transitions; seed the current screen state.
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (power.isInteractive) {
@@ -121,6 +130,7 @@ class ScrollWatcherService : AccessibilityService() {
         unregisterScreenReceiver()
         overlayController?.detach()
         overlayController = null
+        ReelTracker.unregisterObserver(this)
         ReelTracker.detach()
     }
 
@@ -220,6 +230,9 @@ class ScrollWatcherService : AccessibilityService() {
         val itemCount = event.itemCount.takeIf { it >= 0 }
         val seq = rawScrollSeq.incrementAndGet()
 
+        // Attach current reelId if we're in an active confirmed reel
+        val reelId = ReelTracker.currentReel?.reelId?.takeIf { it > 0 }
+
         repository.insertScroll(
             ScrollEvent(
                 timestamp = timestamp,
@@ -230,7 +243,8 @@ class ScrollWatcherService : AccessibilityService() {
                 toIndex = toIndex,
                 itemCount = itemCount,
                 countedAsReel = false,
-                rawScrollSeq = seq
+                rawScrollSeq = seq,
+                reelId = reelId
             )
         )
         Counters.recordScroll(packageName, timestamp)
@@ -244,7 +258,7 @@ class ScrollWatcherService : AccessibilityService() {
             "MS_A",
             "SCROLL pkg=$packageName gap=${gapMs ?: "-"} delta=${deltaY ?: "-"} " +
                 "from=${fromIndex ?: "-"} to=${toIndex ?: "-"} count=${itemCount ?: "-"} " +
-                "seq=$seq"
+                "seq=$seq reelId=${reelId ?: "-"}"
         )
     }
 
@@ -264,6 +278,9 @@ class ScrollWatcherService : AccessibilityService() {
         val searchable = listOfNotNull(description, text).joinToString(" ")
         val isEngagement = ENGAGEMENT_REGEX.containsMatchIn(searchable)
 
+        // Attach current reelId if we're in an active confirmed reel
+        val reelId = ReelTracker.currentReel?.reelId?.takeIf { it > 0 }
+
         repository.insertClick(
             ClickEvent(
                 timestamp = timestamp,
@@ -271,7 +288,8 @@ class ScrollWatcherService : AccessibilityService() {
                 contentDescription = description,
                 text = text,
                 viewId = viewId,
-                isEngagement = isEngagement
+                isEngagement = isEngagement,
+                reelId = reelId
             )
         )
         Counters.recordClick(packageName, timestamp)
@@ -285,7 +303,7 @@ class ScrollWatcherService : AccessibilityService() {
         DebugLog.d(
             "MS_A",
             "CLICK pkg=$packageName engagement=$isEngagement " +
-                "viewId=${viewId ?: "-"} text=${(text ?: description ?: "").take(120)}"
+                "viewId=${viewId ?: "-"} text=${(text ?: description ?: "").take(120)} reelId=${reelId ?: "-"}"
         )
     }
 
@@ -353,10 +371,10 @@ class ScrollWatcherService : AccessibilityService() {
             .flatMap { item -> HASHTAG_REGEX.findAll(item.text).map { it.value }.toList() }
             .distinct()
             .joinToString(" ")
-        val caption = result.items
-            .map { it.text }
-            .filter { it.length > 15 }
-            .maxByOrNull { it.length }
+        val caption = captionCandidate(result.items)
+
+        // Attach current reelId if we're in an active confirmed reel
+        val reelId = ReelTracker.currentReel?.reelId?.takeIf { it > 0 }
 
         repository.insertText(
             TextSnapshot(
@@ -366,15 +384,82 @@ class ScrollWatcherService : AccessibilityService() {
                 itemCount = result.items.size,
                 hash = result.hash,
                 hashtags = hashtags,
-                caption = caption
+                caption = caption,
+                reelId = reelId
             )
         )
         Counters.recordText(packageName, timestamp)
         DebugLog.d(
             "MS_A",
             "TEXT stored pkg=$packageName items=${result.items.size} " +
-                "hashtags=${hashtags.ifBlank { "-" }} caption=${caption?.take(80) ?: "-"}"
+                "hashtags=${hashtags.ifBlank { "-" }} caption=${caption?.take(80) ?: "-"} reelId=${reelId ?: "-"}"
         )
+    }
+
+    // ReelLifecycleObserver implementation
+    override fun onReelStarted(reel: CurrentReel) {
+        // Force a t=0 accessibility text snapshot, bypassing the 1 s throttle once per reel
+        if (forcedTSnapshotForReelId != reel.reelId) {
+            forcedTSnapshotForReelId = reel.reelId
+            val root = try {
+                rootInActiveWindow
+            } catch (_: Throwable) {
+                null
+            }
+            if (root != null) {
+                try {
+                    val result = walkTree(root, reel.packageName)
+                    if (result.items.isNotEmpty()) {
+                        val hashtags = result.items
+                            .flatMap { item -> HASHTAG_REGEX.findAll(item.text).map { it.value }.toList() }
+                            .distinct()
+                            .joinToString(" ")
+                        val caption = captionCandidate(result.items)
+
+                        repository.insertText(
+                            TextSnapshot(
+                                timestamp = reel.startEpoch, // timestamped at reel start
+                                packageName = reel.packageName,
+                                itemsJson = JsonCodec.encodeTextItems(result.items),
+                                itemCount = result.items.size,
+                                hash = result.hash,
+                                hashtags = hashtags,
+                                caption = caption,
+                                reelId = reel.reelId
+                            )
+                        )
+                        Counters.recordText(reel.packageName, reel.startEpoch)
+                        DebugLog.i(TAG, "REEL_T0_SNAPSHOT reelId=${reel.reelId} items=${result.items.size}")
+                    }
+                } catch (t: Throwable) {
+                    DebugLog.e(TAG, "Failed forced t=0 snapshot", t)
+                } finally {
+                    try {
+                        root.recycle()
+                    } catch (_: Throwable) {
+                        // Already recycled.
+                    }
+                }
+            }
+        }
+        DebugLog.i(TAG, "REEL_STARTED reelId=${reel.reelId} author=${reel.author}")
+    }
+
+    override fun onReelClosed(reel: CurrentReel, dwellMs: Long, reason: String) {
+        forcedTSnapshotForReelId = null
+        DebugLog.i(TAG, "REEL_CLOSED reelId=${reel.reelId} dwell=${dwellMs}ms reason=$reason")
+    }
+
+    override fun onReelCommentsOpened(reel: CurrentReel) {
+        DebugLog.i(TAG, "REEL_COMMENTS_OPENED reelId=${reel.reelId}")
+    }
+
+    override fun onReelCommentsClosed(reel: CurrentReel) {
+        DebugLog.i(TAG, "REEL_COMMENTS_CLOSED reelId=${reel.reelId}")
+    }
+
+    override fun updateStats(stats: ReelStats) {
+        // No-op: overlay and UI observe ReelTracker.stats directly.
     }
 
     private fun scheduleDiscovery() {
@@ -491,10 +576,65 @@ class ScrollWatcherService : AccessibilityService() {
     }
 
     private fun walkTree(root: AccessibilityNodeInfo, packageName: String): TreeResult {
+        // Instagram keeps the Home feed and the DM inbox mounted behind the Reels player.
+        // While Reels mode is active, walk only the clips media component so those
+        // background windows do not leak into the snapshot.
+        val scope = findTreeScope(root, packageName)
+        if (scope == null) return walkFrom(root, packageName)
+        val scoped = try {
+            walkFrom(scope, packageName)
+        } finally {
+            try {
+                scope.recycle()
+            } catch (_: Throwable) {
+                // Already recycled.
+            }
+        }
+        // If the scoped container holds no text at all, fall back to the whole tree.
+        // A layout change must never stop text capture completely.
+        return if (scoped.items.isEmpty()) walkFrom(root, packageName) else scoped
+    }
+
+    private fun findTreeScope(
+        root: AccessibilityNodeInfo,
+        packageName: String
+    ): AccessibilityNodeInfo? {
+        if (!ReelTracker.inReelsMode.value) return null
+        if (ReelTracker.reelsPackage.value != packageName) return null
+        val scopeId = ReelsFingerprints.forPackage(packageName)?.treeScopeId.orEmpty()
+        if (scopeId.isBlank()) return null
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId(scopeId)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        var chosen: AccessibilityNodeInfo? = null
+        for (node in nodes) {
+            if (chosen == null) {
+                val visible = try {
+                    node.isVisibleToUser
+                } catch (_: Throwable) {
+                    false
+                }
+                if (visible) {
+                    chosen = node
+                    continue
+                }
+            }
+            try {
+                node.recycle()
+            } catch (_: Throwable) {
+                // Already recycled.
+            }
+        }
+        return chosen
+    }
+
+    private fun walkFrom(start: AccessibilityNodeInfo, packageName: String): TreeResult {
         val items = ArrayList<TextItem>(64)
         val seen = HashSet<String>()
         val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
-        queue.addLast(root to 0)
+        queue.addLast(start to 0)
         var visited = 0
 
         while (queue.isNotEmpty() && visited < MAX_NODES) {
@@ -545,7 +685,7 @@ class ScrollWatcherService : AccessibilityService() {
                 Counters.recordError()
                 DebugLog.e("MS_A", "Node read failed pkg=$packageName", t)
             } finally {
-                if (node !== root) {
+                if (node !== start) {
                     try {
                         node.recycle()
                     } catch (_: Throwable) {
@@ -557,7 +697,7 @@ class ScrollWatcherService : AccessibilityService() {
 
         while (queue.isNotEmpty()) {
             val (node, _) = queue.removeFirst()
-            if (node !== root) {
+            if (node !== start) {
                 try {
                     node.recycle()
                 } catch (_: Throwable) {
@@ -571,6 +711,21 @@ class ScrollWatcherService : AccessibilityService() {
         )
         return TreeResult(items, visited, hash)
     }
+
+    /**
+     * The caption candidate is the longest text longer than 15 characters, ignoring
+     * accessibility strings that describe counts or follow state instead of content.
+     */
+    private fun captionCandidate(items: List<TextItem>): String? =
+        items
+            .map { it.text }
+            .filter { it.length > CAPTION_MIN_CHARS }
+            .filterNot { text ->
+                CAPTION_EXCLUDED_PREFIXES.any { prefix ->
+                    text.startsWith(prefix, ignoreCase = true)
+                }
+            }
+            .maxByOrNull { it.length }
 
     private fun refreshImePackages() {
         imePackages = try {
@@ -601,13 +756,15 @@ class ScrollWatcherService : AccessibilityService() {
 
     private fun sha256(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(input.toByteArray(Charsets.UTF_8))
+            .digest(input.toByteArray(StandardCharsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     companion object {
         private const val MAX_DEPTH = 40
         private const val MAX_NODES = 600
+        private const val CAPTION_MIN_CHARS = 15
+        private val CAPTION_EXCLUDED_PREFIXES = listOf("Comment number is", "Followed by")
         private const val DUMP_THROTTLE_MS = 1000L
         private const val DISCOVERY_INTERVAL_MS = 2_000L
         private const val DISCOVERY_MAX_DEPTH = 30

@@ -193,7 +193,7 @@ private fun ReelRow(reel: ReelView) {
             }
             Spacer(Modifier.width(4.dp))
             Text(
-                "${reel.direction} · ${TimeFormat.formatClock(reel.startEpoch)}",
+                "${reel.direction} · ${TimeFormat.formatClock(reel.startEpoch)} · reelId=${reel.reelId}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -212,7 +212,7 @@ private fun ReelRow(reel: ReelView) {
         )
         Text(
             "start=${reel.startEpoch} end=${reel.endEpoch} dwell=${reel.dwellMs}ms " +
-                "session=${reel.reelSessionId}",
+                "session=${reel.reelSessionId} reelId=${reel.reelId}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontFamily = FontFamily.Monospace

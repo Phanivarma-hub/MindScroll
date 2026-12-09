@@ -28,7 +28,16 @@ class Repository private constructor(context: Context) {
         data class Session(val event: AppSession) : DbWrite
         data class Ocr(val event: OcrSnapshot) : DbWrite
         data class Reel(val event: ReelView) : DbWrite
-        data class MarkScrollCounted(val packageName: String, val rawScrollSeq: Long) : DbWrite
+        data class MarkScrollCounted(
+            val packageName: String,
+            val rawScrollSeq: Long,
+            val reelId: Long
+        ) : DbWrite
+        data class AssignScrollReel(
+            val packageName: String,
+            val rawScrollSeq: Long,
+            val reelId: Long
+        ) : DbWrite
     }
 
     init {
@@ -49,8 +58,11 @@ class Repository private constructor(context: Context) {
 
     fun insertReel(event: ReelView) = enqueue(DbWrite.Reel(event))
 
-    fun markScrollCounted(packageName: String, rawScrollSeq: Long) =
-        enqueue(DbWrite.MarkScrollCounted(packageName, rawScrollSeq))
+    fun markScrollCounted(packageName: String, rawScrollSeq: Long, reelId: Long) =
+        enqueue(DbWrite.MarkScrollCounted(packageName, rawScrollSeq, reelId))
+
+    fun assignScrollReel(packageName: String, rawScrollSeq: Long, reelId: Long) =
+        enqueue(DbWrite.AssignScrollReel(packageName, rawScrollSeq, reelId))
 
     fun observeRecentScrolls(limit: Int = 120): Flow<List<ScrollEvent>> =
         dao.observeRecentScrolls(limit)
@@ -126,6 +138,12 @@ class Repository private constructor(context: Context) {
     fun observeOcrCountsByPackage(since: Long): Flow<List<PackageCount>> =
         dao.observeOcrCountsByPackage(since)
 
+    fun observeReelCountsByPackage(since: Long): Flow<List<PackageCount>> =
+        dao.observeReelCountsByPackage(since)
+
+    fun observeOcrCheckpointCountsByPackage(since: Long): Flow<List<PackageCount>> =
+        dao.observeOcrCheckpointCountsByPackage(since)
+
     fun observeAnyEventCountsByPackage(since: Long): Flow<List<PackageCount>> =
         dao.observeAnyEventCountsByPackage(since)
 
@@ -182,6 +200,7 @@ class Repository private constructor(context: Context) {
         val ocr = batch.filterIsInstance<DbWrite.Ocr>().map { it.event }
         val reels = batch.filterIsInstance<DbWrite.Reel>().map { it.event }
         val marks = batch.filterIsInstance<DbWrite.MarkScrollCounted>()
+        val assigns = batch.filterIsInstance<DbWrite.AssignScrollReel>()
 
         var inserted = 0
         inserted += insertSafely("scroll", scrolls.size) { dao.insertScrollEvents(scrolls) }
@@ -192,7 +211,12 @@ class Repository private constructor(context: Context) {
         inserted += insertSafely("reel", reels.size) { dao.insertReelViews(reels) }
         marks.forEach { mark ->
             inserted += insertSafely("mark-scroll", 1) {
-                dao.markScrollCounted(mark.packageName, mark.rawScrollSeq)
+                dao.markScrollCounted(mark.packageName, mark.rawScrollSeq, mark.reelId)
+            }
+        }
+        assigns.forEach { assign ->
+            inserted += insertSafely("assign-scroll", 1) {
+                dao.assignScrollReel(assign.packageName, assign.rawScrollSeq, assign.reelId)
             }
         }
 
