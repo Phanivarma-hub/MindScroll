@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">MindScroll Base</string>
+    <string name="accessibility_service_label">MindScroll Base collector</string>
+    <string name="accessibility_service_description">Captures scroll, click, and visible text events from the apps you explicitly watch. Data stays on this device and is kept for 24 hours. Password fields, keyboard windows, and MindScroll itself are skipped.</string>
+
+    <string name="collection_channel_name">Collection monitor</string>
+    <string name="collection_channel_description">Persistent live counters while collection is enabled.</string>
+    <string name="screen_capture_channel_name">Screen capture OCR</string>
+    <string name="screen_capture_channel_description">Shown while optional on-device OCR screen capture is running.</string>
+
+    <string name="notification_collection_title">MindScroll Base is collecting</string>
+    <string name="notification_collection_text">Starting collectors…</string>
+    <string name="notification_ocr_title">Screen capture OCR is running</string>
+    <string name="notification_ocr_text">Recognized text is processed on-device and never saved as an image.</string>
+    <string name="notification_stop">Stop</string>
+</resources>
