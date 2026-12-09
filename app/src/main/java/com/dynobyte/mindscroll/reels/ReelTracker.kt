@@ -1,0 +1,883 @@
+package com.dynobyte.mindscroll.reels
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import com.dynobyte.mindscroll.data.Repository
+import com.dynobyte.mindscroll.data.ReelView
+import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.util.AppPrefs
+import kotlin.math.abs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+private const val TAG = "MS_R"
+
+// Dwell thresholds in milliseconds. Tune these here.
+private const val SKIP_MAX_MS = 2_000L
+private const val GLANCE_MAX_MS = 5_000L
+private const val WATCH_MAX_MS = 15_000L
+private const val ENGAGED_MAX_MS = 60_000L
+
+private const val QUICK_SKIP_MAX_MS = 3_000L
+private const val CANDIDATE_STABLE_MS = 250L
+private const val SCROLL_CHECK_DELAY_MS = 300L
+private const val STABILITY_CHECK_DELAY_MS = 260L
+private const val WINDOW_CHECK_DELAY_MS = 280L
+private const val SESSION_GAP_MS = 60_000L
+private const val METRIC_WINDOW_MS = 60_000L
+private const val DWELL_HISTORY_SIZE = 10
+private const val AMBER_REELS_PER_MIN = 6
+private const val RED_REELS_PER_MIN = 10
+private const val RED_STREAK = 3
+
+private val ENGAGEMENT_REGEX =
+    Regex("(like|comment|share|save|repost|follow|subscribe)", RegexOption.IGNORE_CASE)
+
+/**
+ * Process-wide reels state machine. The accessibility service drives it; the debug UI
+ * and the floating overlay observe its StateFlows.
+ */
+object ReelTracker {
+
+    private data class AuthorCandidate(val text: String, val distance: Int)
+
+    private data class NodeTextCandidate(val text: String, val distance: Int)
+
+    private data class PendingCandidate(
+        val identity: String,
+        val key: String,
+        val author: String,
+        val likeCountText: String,
+        val firstSeenElapsed: Long,
+        val firstSeenEpoch: Long,
+        val firstSeenRawSeq: Long?,
+        val index: Int?,
+        var checks: Int = 1,
+        var autoChecks: Int = 0
+    )
+
+    private var service: AccessibilityService? = null
+    private var repository: Repository? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val _inReelsMode = MutableStateFlow(false)
+    val inReelsMode: StateFlow<Boolean> = _inReelsMode.asStateFlow()
+
+    private val _reelsPackage = MutableStateFlow<String?>(null)
+    val reelsPackage: StateFlow<String?> = _reelsPackage.asStateFlow()
+
+    private val _stats = MutableStateFlow(ReelStats())
+    val stats: StateFlow<ReelStats> = _stats.asStateFlow()
+
+    /** Last observed foreground package among watched apps + MindScroll itself. */
+    private val _foregroundPackage = MutableStateFlow<String?>(null)
+    val foregroundPackage: StateFlow<String?> = _foregroundPackage.asStateFlow()
+
+    private val _screenOn = MutableStateFlow(true)
+    val screenOn: StateFlow<Boolean> = _screenOn.asStateFlow()
+
+    private var current: CurrentReel? = null
+    private var pending: PendingCandidate? = null
+    private var lastStatsPackage: String? = null
+    private val lastSeqByPackage = HashMap<String, Long>()
+    private val lastIndexByPackage = HashMap<String, Int>()
+    private val lastCreditedSeqByPackage = HashMap<String, Long>()
+
+    private var pendingScrollCheck: Runnable? = null
+    private var pendingStabilityCheck: Runnable? = null
+    private var pendingWindowCheck: Runnable? = null
+    private var sessionEndCheck: Runnable? = null
+
+    private var sessionId: Long? = null
+    private var sessionActive = false
+    private var sessionCount = 0
+    private var sessionForward = 0
+    private var sessionBack = 0
+    private var sessionRawScrolls = 0
+    private var sessionStartElapsed = 0L
+    private var lastModeOffElapsed: Long? = null
+
+    private val confirmedElapsed = ArrayDeque<Long>()
+    private val dwellHistory = ArrayDeque<Long>()
+    private var lastDwellMs: Long? = null
+    private var lastDwellClass: String? = null
+    private var quickSkipStreak = 0
+
+    fun attach(accessibilityService: AccessibilityService, repo: Repository) {
+        if (service != null && service !== accessibilityService) {
+            detachInternal(notifySessionEnd = true)
+        }
+        service = accessibilityService
+        repository = repo
+        DebugLog.i(TAG, "ATTACH package=${accessibilityService.packageName}")
+    }
+
+    fun detach() {
+        detachInternal(notifySessionEnd = true)
+    }
+
+    fun onScroll(
+        packageName: String,
+        toIndex: Int?,
+        rawScrollSeq: Long,
+        eventElapsed: Long
+    ) {
+        val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return
+        if (!fingerprint.hasDetection) return
+        if (!AppPrefs.collectionEnabled.value) {
+            onCollectionDisabled()
+            return
+        }
+
+        if (toIndex != null) {
+            lastIndexByPackage[packageName] = toIndex
+        }
+        lastSeqByPackage[packageName] = rawScrollSeq
+
+        if (_inReelsMode.value && _reelsPackage.value == packageName) {
+            sessionRawScrolls++
+        }
+
+        evaluate(packageName, toIndex, rawScrollSeq, eventElapsed, System.currentTimeMillis(), "scroll")
+        scheduleScrollRecheck(packageName, toIndex, rawScrollSeq)
+        publishStats()
+    }
+
+    fun onWindowChanged(packageName: String) {
+        val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return
+        if (!fingerprint.hasDetection) return
+        if (pendingWindowCheck != null) return
+
+        // A window re-check may only credit a scroll from the active reels session,
+        // and never one that was already credited. Entering Reels from the feed tab
+        // (window state change, no swipe) must not mark the last feed scroll as a reel.
+        val pendingSeq = lastSeqByPackage[packageName]?.takeIf { seq ->
+            _inReelsMode.value &&
+                _reelsPackage.value == packageName &&
+                seq != lastCreditedSeqByPackage[packageName]
+        }
+
+        val runnable = Runnable {
+            pendingWindowCheck = null
+            evaluate(
+                packageName,
+                lastIndexByPackage[packageName],
+                pendingSeq,
+                SystemClock.elapsedRealtime(),
+                System.currentTimeMillis(),
+                "window-change"
+            )
+        }
+        pendingWindowCheck = runnable
+        handler.postDelayed(runnable, WINDOW_CHECK_DELAY_MS)
+    }
+
+    fun onClick(
+        packageName: String,
+        viewId: String?,
+        text: String?,
+        contentDescription: String?,
+        timestampEpoch: Long
+    ) {
+        val reel = current ?: return
+        if (packageName != reel.packageName) return
+        if (_reelsPackage.value != packageName) return
+        if (timestampEpoch < reel.startEpoch) return
+
+        val searchable = listOfNotNull(viewId, text, contentDescription).joinToString(" ")
+        if (searchable.isBlank() || !ENGAGEMENT_REGEX.containsMatchIn(searchable)) return
+
+        if (!reel.engaged) {
+            reel.engaged = true
+            DebugLog.i(TAG, "REEL_ENGAGED key=${reel.key} author=${reel.author}")
+            publishStats()
+        }
+    }
+
+    fun onForegroundChanged(packageName: String?) {
+        _foregroundPackage.value = packageName
+        publishStats()
+        if (!_inReelsMode.value) return
+        if (packageName == null || packageName != _reelsPackage.value) {
+            exitMode("foreground-change", SystemClock.elapsedRealtime())
+        }
+    }
+
+    fun onScreenOff() {
+        _screenOn.value = false
+        closeCurrent("screen-off")
+        exitMode("screen-off")
+        cancelPendingChecks()
+        publishStats()
+    }
+
+    fun onScreenOn() {
+        _screenOn.value = true
+    }
+
+    fun onCollectionDisabled() {
+        closeCurrent("collection-off")
+        exitMode("collection-off")
+        cancelPendingChecks()
+        publishStats()
+    }
+
+    fun resetSession() {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowEpoch = System.currentTimeMillis()
+        cancelSessionEndCheck()
+        // Close the in-flight reel against the old session before starting the new one;
+        // this keeps startEpoch >= reelSessionId for every stored row.
+        closeCurrentAt(nowElapsed, "session-reset")
+        sessionId = nowEpoch
+        sessionActive = true
+        sessionCount = 0
+        sessionForward = 0
+        sessionBack = 0
+        sessionRawScrolls = 0
+        sessionStartElapsed = nowElapsed
+        confirmedElapsed.clear()
+        dwellHistory.clear()
+        lastDwellMs = null
+        lastDwellClass = null
+        quickSkipStreak = 0
+        DebugLog.i(TAG, "SESSION_START id=$sessionId reason=manual-reset")
+        if (!_inReelsMode.value) {
+            // A reset outside Reels mode still expires like any other idle session.
+            lastModeOffElapsed = nowElapsed
+            scheduleSessionEnd()
+        }
+        publishStats()
+    }
+
+    fun tick() {
+        // Collection can be switched off without any further accessibility event;
+        // the 2 s tick closes Reels mode and lets the overlay hide.
+        if (!AppPrefs.collectionEnabled.value && _inReelsMode.value) {
+            onCollectionDisabled()
+            return
+        }
+        if (sessionActive || _inReelsMode.value) {
+            publishStats()
+        }
+    }
+
+    private fun detachInternal(notifySessionEnd: Boolean) {
+        closeCurrent("detach")
+        if (notifySessionEnd && sessionActive) {
+            DebugLog.i(TAG, "SESSION_END id=$sessionId reason=detach")
+        }
+        sessionActive = false
+        _inReelsMode.value = false
+        _reelsPackage.value = null
+        current = null
+        pending = null
+        cancelPendingChecks()
+        handler.removeCallbacksAndMessages(null)
+        sessionEndCheck = null
+        pendingWindowCheck = null
+        service = null
+        repository = null
+        publishStats()
+    }
+
+    private fun scheduleScrollRecheck(
+        packageName: String,
+        toIndex: Int?,
+        rawScrollSeq: Long
+    ) {
+        pendingScrollCheck?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable {
+            pendingScrollCheck = null
+            evaluate(
+                packageName,
+                toIndex,
+                rawScrollSeq,
+                SystemClock.elapsedRealtime(),
+                System.currentTimeMillis(),
+                "scroll-delayed"
+            )
+        }
+        pendingScrollCheck = runnable
+        handler.postDelayed(runnable, SCROLL_CHECK_DELAY_MS)
+    }
+
+    private fun maybeScheduleStabilityCheck(
+        packageName: String,
+        toIndex: Int?,
+        rawScrollSeq: Long
+    ) {
+        val activePending = pending ?: return
+        if (activePending.checks != 1 || activePending.autoChecks >= 2) return
+        activePending.autoChecks++
+        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable {
+            pendingStabilityCheck = null
+            evaluate(
+                packageName,
+                toIndex,
+                rawScrollSeq,
+                SystemClock.elapsedRealtime(),
+                System.currentTimeMillis(),
+                "stability"
+            )
+        }
+        pendingStabilityCheck = runnable
+        handler.postDelayed(runnable, STABILITY_CHECK_DELAY_MS)
+    }
+
+    private fun evaluate(
+        packageName: String,
+        toIndex: Int?,
+        rawScrollSeq: Long?,
+        nowElapsed: Long,
+        nowEpoch: Long,
+        trigger: String
+    ) {
+        val svc = service ?: return
+        val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return
+        if (!fingerprint.hasDetection) return
+        if (!_screenOn.value) return
+        if (!AppPrefs.collectionEnabled.value) return
+
+        val root = try {
+            svc.rootInActiveWindow
+        } catch (_: Throwable) {
+            null
+        }
+        if (root == null) {
+            DebugLog.d(TAG, "REEL_REJECT reason=no-root trigger=$trigger pkg=$packageName")
+            return
+        }
+
+        try {
+            val rootPackage = try {
+                root.packageName?.toString()
+            } catch (_: Throwable) {
+                null
+            }
+            if (rootPackage == null || rootPackage != packageName) {
+                // Do not close a valid reel because the active window is transiently the
+                // IME, our own overlay, or a system dialog.
+                DebugLog.d(
+                    TAG,
+                    "REEL_REJECT reason=wrong-root trigger=$trigger pkg=$packageName " +
+                        "root=${rootPackage ?: "-"}"
+                )
+                return
+            }
+
+            val commentsOpen = hasVisibleNode(root, fingerprint.commentsOpenId)
+            if (commentsOpen) {
+                current?.let { reel ->
+                    if (!reel.commentsOpen) {
+                        reel.commentsOpen = true
+                        DebugLog.i(TAG, "REEL_REJECT reason=comments-open key=${reel.key}")
+                        publishStats()
+                    }
+                }
+                return
+            }
+
+            val modeVisible = fingerprint.modeIds.all { hasVisibleNode(root, it) }
+            if (!modeVisible) {
+                if (_inReelsMode.value && _reelsPackage.value == packageName) {
+                    exitMode("mode-ids-missing")
+                } else {
+                    DebugLog.d(
+                        TAG,
+                        "REEL_REJECT reason=not-in-reels trigger=$trigger pkg=$packageName"
+                    )
+                }
+                return
+            }
+
+            enterModeIfNeeded(packageName, nowElapsed, nowEpoch, trigger)
+
+            val author = findCenterAuthor(root, fingerprint.authorId)
+            if (author == null) {
+                DebugLog.d(TAG, "REEL_REJECT reason=not-in-reels trigger=$trigger missing-author")
+                return
+            }
+            val likeText = findCenterText(root, fingerprint.likeCountId).orEmpty()
+            val key = "${author.text}|$likeText"
+            handleCandidate(
+                packageName = packageName,
+                key = key,
+                author = author.text,
+                likeCountText = likeText,
+                toIndex = toIndex,
+                rawScrollSeq = rawScrollSeq,
+                nowElapsed = nowElapsed,
+                nowEpoch = nowEpoch
+            )
+        } finally {
+            recycle(root)
+        }
+    }
+
+    private fun enterModeIfNeeded(
+        packageName: String,
+        nowElapsed: Long,
+        nowEpoch: Long,
+        trigger: String
+    ) {
+        if (_inReelsMode.value && _reelsPackage.value == packageName) return
+
+        if (_inReelsMode.value) {
+            exitMode("package-change")
+        }
+
+        _inReelsMode.value = true
+        _reelsPackage.value = packageName
+        lastStatsPackage = packageName
+        cancelSessionEndCheck()
+        lastModeOffElapsed = null
+
+        if (!sessionActive) {
+            startSession(nowElapsed, nowEpoch)
+        }
+
+        DebugLog.i(TAG, "MODE_ON pkg=$packageName trigger=$trigger")
+        publishStats()
+    }
+
+    private fun startSession(nowElapsed: Long, nowEpoch: Long) {
+        sessionId = nowEpoch
+        sessionActive = true
+        sessionCount = 0
+        sessionForward = 0
+        sessionBack = 0
+        sessionRawScrolls = 0
+        sessionStartElapsed = nowElapsed
+        confirmedElapsed.clear()
+        dwellHistory.clear()
+        lastDwellMs = null
+        lastDwellClass = null
+        quickSkipStreak = 0
+        DebugLog.i(TAG, "SESSION_START id=$sessionId")
+    }
+
+    private fun handleCandidate(
+        packageName: String,
+        key: String,
+        author: String,
+        likeCountText: String,
+        toIndex: Int?,
+        rawScrollSeq: Long?,
+        nowElapsed: Long,
+        nowEpoch: Long
+    ) {
+        val active = current
+        if (active == null) {
+            current = CurrentReel(
+                packageName = packageName,
+                key = key,
+                author = author,
+                startElapsed = nowElapsed,
+                startEpoch = nowEpoch,
+                likeCountText = likeCountText,
+                indexAtStart = toIndex,
+                direction = ReelDirection.FORWARD
+            )
+            pending = null
+            if (toIndex != null) lastIndexByPackage[packageName] = toIndex
+            countConfirmed(ReelDirection.FORWARD, nowElapsed)
+            markCounted(packageName, rawScrollSeq)
+            DebugLog.i(TAG, "REEL_ENTER key=$key idx=${toIndex ?: "-"}")
+            DebugLog.i(TAG, "REEL_CONFIRMED key=$key idx=${toIndex ?: "-"} dir=FORWARD")
+            publishStats()
+            return
+        }
+
+        val keyChanged = key != active.key
+        val indexChanged = toIndex != null &&
+            active.indexAtStart != null &&
+            toIndex != active.indexAtStart
+
+        if (!keyChanged && !indexChanged) {
+            if (pending != null) {
+                DebugLog.d(TAG, "REEL_REJECT reason=same-key key=$key")
+                pending = null
+            }
+            return
+        }
+
+        val identity = if (keyChanged) {
+            "$key@${toIndex ?: "-"}"
+        } else {
+            "$key@$toIndex"
+        }
+        val existing = pending
+        if (existing == null || existing.identity != identity) {
+            if (existing != null) {
+                DebugLog.d(TAG, "REEL_REJECT reason=not-stable key=${existing.key}")
+            }
+            pending = PendingCandidate(
+                identity = identity,
+                key = key,
+                author = author,
+                likeCountText = likeCountText,
+                firstSeenElapsed = nowElapsed,
+                firstSeenEpoch = nowEpoch,
+                firstSeenRawSeq = rawScrollSeq,
+                index = toIndex
+            )
+            maybeScheduleStabilityCheck(packageName, toIndex, rawScrollSeq ?: 0L)
+            return
+        }
+
+        existing.checks++
+        val stableFor = nowElapsed - existing.firstSeenElapsed
+        if (existing.checks < 2 && stableFor < CANDIDATE_STABLE_MS) {
+            return
+        }
+
+        confirmCandidate(existing)
+    }
+
+    private fun confirmCandidate(candidate: PendingCandidate) {
+        val previous = current ?: return
+        val direction = if (
+            candidate.index != null &&
+            previous.indexAtStart != null &&
+            candidate.index < previous.indexAtStart
+        ) {
+            ReelDirection.BACK
+        } else {
+            ReelDirection.FORWARD
+        }
+
+        closeCurrentAt(candidate.firstSeenElapsed, "new-reel")
+        current = CurrentReel(
+            packageName = previous.packageName,
+            key = candidate.key,
+            author = candidate.author,
+            startElapsed = candidate.firstSeenElapsed,
+            startEpoch = candidate.firstSeenEpoch,
+            likeCountText = candidate.likeCountText,
+            indexAtStart = candidate.index ?: previous.indexAtStart,
+            direction = direction
+        )
+        pending = null
+        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
+        pendingStabilityCheck = null
+        if (candidate.index != null) {
+            lastIndexByPackage[previous.packageName] = candidate.index
+        }
+        countConfirmed(direction, candidate.firstSeenElapsed)
+        markCounted(previous.packageName, candidate.firstSeenRawSeq)
+        DebugLog.i(
+            TAG,
+            "REEL_CONFIRMED key=${candidate.key} idx=${candidate.index ?: "-"} dir=$direction"
+        )
+        publishStats()
+    }
+
+    private fun countConfirmed(direction: ReelDirection, atElapsed: Long) {
+        if (!sessionActive) {
+            startSession(atElapsed, System.currentTimeMillis())
+        }
+        sessionCount++
+        when (direction) {
+            ReelDirection.FORWARD -> sessionForward++
+            ReelDirection.BACK -> sessionBack++
+        }
+        confirmedElapsed.addLast(atElapsed)
+        pruneConfirmed()
+    }
+
+    private fun closeCurrent(reason: String) {
+        closeCurrentAt(SystemClock.elapsedRealtime(), reason)
+    }
+
+    private fun closeCurrentAt(endElapsed: Long, reason: String) {
+        val reel = current ?: return
+        current = null
+        pending = null
+        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
+        pendingStabilityCheck = null
+
+        val dwell = (endElapsed - reel.startElapsed).coerceAtLeast(0L)
+        val dwellClass = classifyDwell(dwell)
+        val endEpoch = reel.startEpoch + dwell
+        lastDwellMs = dwell
+        lastDwellClass = dwellClass
+        dwellHistory.addLast(dwell)
+        while (dwellHistory.size > DWELL_HISTORY_SIZE) {
+            dwellHistory.removeFirst()
+        }
+        if (dwell < QUICK_SKIP_MAX_MS) {
+            quickSkipStreak++
+        } else {
+            quickSkipStreak = 0
+        }
+
+        repository?.insertReel(
+            ReelView(
+                packageName = reel.packageName,
+                reelKey = reel.key,
+                author = reel.author,
+                startEpoch = reel.startEpoch,
+                endEpoch = endEpoch,
+                dwellMs = dwell,
+                dwellClass = dwellClass,
+                likeCountText = reel.likeCountText.ifBlank { null },
+                indexAtStart = reel.indexAtStart,
+                direction = reel.direction.name,
+                commentsOpen = reel.commentsOpen,
+                engaged = reel.engaged,
+                reelSessionId = sessionId ?: reel.startEpoch
+            )
+        )
+        DebugLog.i(
+            TAG,
+            "REEL_CLOSE key=${reel.key} dwell=${dwell}ms class=$dwellClass " +
+                "reason=$reason comments=${reel.commentsOpen} engaged=${reel.engaged}"
+        )
+        publishStats()
+    }
+
+    private fun exitMode(reason: String, endElapsed: Long = SystemClock.elapsedRealtime()) {
+        if (!_inReelsMode.value) return
+        closeCurrentAt(endElapsed, reason)
+        _inReelsMode.value = false
+        _reelsPackage.value = null
+        lastModeOffElapsed = SystemClock.elapsedRealtime()
+        cancelPendingChecks()
+        DebugLog.i(TAG, "MODE_OFF reason=$reason")
+        if (sessionActive) {
+            scheduleSessionEnd()
+        }
+        publishStats()
+    }
+
+    private fun scheduleSessionEnd() {
+        cancelSessionEndCheck()
+        val runnable = Runnable {
+            sessionEndCheck = null
+            val offElapsed = lastModeOffElapsed
+            if (
+                !_inReelsMode.value &&
+                sessionActive &&
+                offElapsed != null &&
+                SystemClock.elapsedRealtime() - offElapsed >= SESSION_GAP_MS
+            ) {
+                sessionActive = false
+                DebugLog.i(TAG, "SESSION_END id=$sessionId count=$sessionCount")
+                publishStats()
+            }
+        }
+        sessionEndCheck = runnable
+        handler.postDelayed(runnable, SESSION_GAP_MS + 100L)
+    }
+
+    private fun cancelSessionEndCheck() {
+        sessionEndCheck?.let { handler.removeCallbacks(it) }
+        sessionEndCheck = null
+    }
+
+    private fun cancelPendingChecks() {
+        pendingScrollCheck?.let { handler.removeCallbacks(it) }
+        pendingScrollCheck = null
+        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
+        pendingStabilityCheck = null
+        pendingWindowCheck?.let { handler.removeCallbacks(it) }
+        pendingWindowCheck = null
+    }
+
+    private fun markCounted(packageName: String, rawScrollSeq: Long?) {
+        if (rawScrollSeq == null || rawScrollSeq <= 0L) return
+        // One raw scroll must never be credited twice, even when several window
+        // re-checks observe the transition before the next swipe.
+        if (lastCreditedSeqByPackage[packageName] == rawScrollSeq) return
+        lastCreditedSeqByPackage[packageName] = rawScrollSeq
+        repository?.markScrollCounted(packageName, rawScrollSeq)
+    }
+
+    private fun publishStats() {
+        pruneConfirmed()
+        val average = if (dwellHistory.isEmpty()) {
+            null
+        } else {
+            dwellHistory.average().toLong()
+        }
+        val median = if (dwellHistory.isEmpty()) {
+            null
+        } else {
+            val sorted = dwellHistory.sorted()
+            val middle = sorted.size / 2
+            if (sorted.size % 2 == 0) {
+                (sorted[middle - 1] + sorted[middle]) / 2
+            } else {
+                sorted[middle]
+            }
+        }
+        val reelsPerMinute = confirmedElapsed.size
+        val mood = when {
+            quickSkipStreak >= RED_STREAK || reelsPerMinute >= RED_REELS_PER_MIN ->
+                ReelMood.RED
+            reelsPerMinute >= AMBER_REELS_PER_MIN -> ReelMood.AMBER
+            else -> ReelMood.CALM
+        }
+        val activeCurrent = current
+        val elapsed = if (sessionActive) {
+            (SystemClock.elapsedRealtime() - sessionStartElapsed).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        _stats.value = ReelStats(
+            inReelsMode = _inReelsMode.value,
+            packageName = _reelsPackage.value ?: lastStatsPackage,
+            sessionId = sessionId,
+            sessionActive = sessionActive,
+            sessionCount = sessionCount,
+            sessionRawScrolls = sessionRawScrolls,
+            forwardCount = sessionForward,
+            backCount = sessionBack,
+            currentAuthor = activeCurrent?.author,
+            currentIndex = activeCurrent?.indexAtStart,
+            commentsOpen = activeCurrent?.commentsOpen ?: false,
+            lastDwellMs = lastDwellMs,
+            lastDwellClass = lastDwellClass,
+            averageDwellMs = average,
+            medianDwellMs = median,
+            reelsPerMinute = reelsPerMinute,
+            quickSkipStreak = quickSkipStreak,
+            sessionElapsedMs = elapsed,
+            mood = mood
+        )
+    }
+
+    private fun pruneConfirmed() {
+        val cutoff = SystemClock.elapsedRealtime() - METRIC_WINDOW_MS
+        while (confirmedElapsed.isNotEmpty() && confirmedElapsed.first() < cutoff) {
+            confirmedElapsed.removeFirst()
+        }
+    }
+
+    private fun classifyDwell(dwellMs: Long): String = when {
+        dwellMs < SKIP_MAX_MS -> DwellClasses.SKIP
+        dwellMs < GLANCE_MAX_MS -> DwellClasses.GLANCE
+        dwellMs < WATCH_MAX_MS -> DwellClasses.WATCH
+        dwellMs <= ENGAGED_MAX_MS -> DwellClasses.ENGAGED
+        else -> DwellClasses.LINGER
+    }
+
+    private fun hasVisibleNode(root: AccessibilityNodeInfo, viewId: String): Boolean {
+        if (viewId.isBlank()) return false
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId(viewId)
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        var visible = false
+        try {
+            for (node in nodes) {
+                try {
+                    if (node.isVisibleToUser) {
+                        visible = true
+                        break
+                    }
+                } catch (_: Throwable) {
+                    // Ignore a node that detached mid-read.
+                }
+            }
+        } finally {
+            nodes.forEach { recycle(it) }
+        }
+        return visible
+    }
+
+    private fun findCenterAuthor(root: AccessibilityNodeInfo, viewId: String): AuthorCandidate? {
+        if (viewId.isBlank()) return null
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId(viewId)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val centerY = screenCenterY()
+        var best: AuthorCandidate? = null
+        try {
+            for (node in nodes) {
+                try {
+                    if (!node.isVisibleToUser) continue
+                    val text = node.text?.toString()?.trim().orEmpty()
+                    if (text.isBlank()) continue
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    if (rect.width() <= 0 || rect.height() <= 0) continue
+                    val distance = if (centerY in rect.top..rect.bottom) {
+                        0
+                    } else {
+                        abs(rect.centerY() - centerY)
+                    }
+                    val currentBest = best
+                    if (currentBest == null || distance < currentBest.distance) {
+                        best = AuthorCandidate(text, distance)
+                    }
+                } catch (_: Throwable) {
+                    // Ignore a node that detached mid-read.
+                }
+            }
+        } finally {
+            nodes.forEach { recycle(it) }
+        }
+        return best
+    }
+
+    private fun findCenterText(root: AccessibilityNodeInfo, viewId: String): String? {
+        if (viewId.isBlank()) return null
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId(viewId)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val centerY = screenCenterY()
+        var best: NodeTextCandidate? = null
+        try {
+            for (node in nodes) {
+                try {
+                    if (!node.isVisibleToUser) continue
+                    val text = node.text?.toString()?.trim().orEmpty()
+                    if (text.isBlank()) continue
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    if (rect.width() <= 0 || rect.height() <= 0) continue
+                    val distance = if (centerY in rect.top..rect.bottom) {
+                        0
+                    } else {
+                        abs(rect.centerY() - centerY)
+                    }
+                    val currentBest = best
+                    if (currentBest == null || distance < currentBest.distance) {
+                        best = NodeTextCandidate(text, distance)
+                    }
+                } catch (_: Throwable) {
+                    // Ignore a node that detached mid-read.
+                }
+            }
+        } finally {
+            nodes.forEach { recycle(it) }
+        }
+        return best?.text
+    }
+
+    private fun screenCenterY(): Int {
+        val height = service?.resources?.displayMetrics?.heightPixels ?: 0
+        return height / 2
+    }
+
+    private fun recycle(node: AccessibilityNodeInfo?) {
+        try {
+            node?.recycle()
+        } catch (_: Throwable) {
+            // Already recycled or the platform ignores recycle().
+        }
+    }
+}

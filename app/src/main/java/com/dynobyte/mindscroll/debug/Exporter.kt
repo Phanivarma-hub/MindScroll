@@ -1,0 +1,239 @@
+package com.dynobyte.mindscroll.debug
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.dynobyte.mindscroll.BuildConfig
+import com.dynobyte.mindscroll.data.AllData
+import com.dynobyte.mindscroll.data.Repository
+import com.dynobyte.mindscroll.data.WatchedApps
+import com.dynobyte.mindscroll.util.TimeFormat
+import com.google.gson.GsonBuilder
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class ExportBundle(
+    val exportedAt: Long,
+    val appVersion: String,
+    val packageName: String,
+    val watchedApps: List<String>,
+    val scrollEvents: List<com.dynobyte.mindscroll.data.ScrollEvent>,
+    val clickEvents: List<com.dynobyte.mindscroll.data.ClickEvent>,
+    val textSnapshots: List<com.dynobyte.mindscroll.data.TextSnapshot>,
+    val appSessions: List<com.dynobyte.mindscroll.data.AppSession>,
+    val ocrSnapshots: List<com.dynobyte.mindscroll.data.OcrSnapshot>,
+    val reelViews: List<com.dynobyte.mindscroll.data.ReelView>,
+    val logs: List<LogLine>
+)
+
+object Exporter {
+    private val gson = GsonBuilder().setPrettyPrinting().create()
+
+    suspend fun exportJson(context: Context, repository: Repository): File =
+        withContext(Dispatchers.IO) {
+            val all = repository.snapshotAll()
+            val bundle = ExportBundle(
+                exportedAt = System.currentTimeMillis(),
+                appVersion = BuildConfig.VERSION_NAME,
+                packageName = BuildConfig.APPLICATION_ID,
+                watchedApps = WatchedApps.enabled.value.toList(),
+                scrollEvents = all.scrollEvents,
+                clickEvents = all.clickEvents,
+                textSnapshots = all.textSnapshots,
+                appSessions = all.appSessions,
+                ocrSnapshots = all.ocrSnapshots,
+                reelViews = all.reelViews,
+                logs = DebugLog.lines.value
+            )
+            val file = File(
+                exportsDir(context),
+                "mindscroll_export_${TimeFormat.exportStamp()}.json"
+            )
+            file.writeText(gson.toJson(bundle))
+            DebugLog.i("MS_UI", "Exported JSON: ${file.absolutePath}")
+            file
+        }
+
+    suspend fun exportCsv(context: Context, repository: Repository): List<File> =
+        withContext(Dispatchers.IO) {
+            val all = repository.snapshotAll()
+            val dir = File(exportsDir(context), "csv_${TimeFormat.exportStamp()}")
+            dir.mkdirs()
+
+            val scrollFile = File(dir, "scroll_events.csv")
+            writeCsv(
+                scrollFile,
+                listOf(
+                    "id", "timestamp", "packageName", "gapMs", "scrollDeltaY",
+                    "fromIndex", "toIndex", "itemCount", "countedAsReel", "rawScrollSeq"
+                ),
+                all.scrollEvents.map {
+                    listOf(
+                        it.id, it.timestamp, it.packageName, it.gapMs, it.scrollDeltaY,
+                        it.fromIndex, it.toIndex, it.itemCount, it.countedAsReel,
+                        it.rawScrollSeq
+                    )
+                }
+            )
+
+            val clickFile = File(dir, "click_events.csv")
+            writeCsv(
+                clickFile,
+                listOf(
+                    "id", "timestamp", "packageName", "contentDescription", "text",
+                    "viewId", "isEngagement"
+                ),
+                all.clickEvents.map {
+                    listOf(
+                        it.id, it.timestamp, it.packageName, it.contentDescription,
+                        it.text, it.viewId, it.isEngagement
+                    )
+                }
+            )
+
+            val textFile = File(dir, "text_snapshots.csv")
+            writeCsv(
+                textFile,
+                listOf(
+                    "id", "timestamp", "packageName", "itemCount", "hash",
+                    "hashtags", "caption", "itemsJson"
+                ),
+                all.textSnapshots.map {
+                    listOf(
+                        it.id, it.timestamp, it.packageName, it.itemCount, it.hash,
+                        it.hashtags, it.caption, it.itemsJson
+                    )
+                }
+            )
+
+            val sessionFile = File(dir, "app_sessions.csv")
+            writeCsv(
+                sessionFile,
+                listOf("id", "packageName", "startTime", "endTime", "durationMs", "isWatched"),
+                all.appSessions.map {
+                    listOf(
+                        it.id, it.packageName, it.startTime, it.endTime,
+                        it.durationMs, it.isWatched
+                    )
+                }
+            )
+
+            val ocrFile = File(dir, "ocr_snapshots.csv")
+            writeCsv(
+                ocrFile,
+                listOf(
+                    "id", "timestamp", "packageName", "lineCount", "processingMs",
+                    "bitmapWidth", "bitmapHeight", "linesJson"
+                ),
+                all.ocrSnapshots.map {
+                    listOf(
+                        it.id, it.timestamp, it.packageName, it.lineCount,
+                        it.processingMs, it.bitmapWidth, it.bitmapHeight, it.linesJson
+                    )
+                }
+            )
+
+            val reelFile = File(dir, "reel_views.csv")
+            writeCsv(
+                reelFile,
+                listOf(
+                    "id", "packageName", "reelKey", "author", "startEpoch", "endEpoch",
+                    "dwellMs", "dwellClass", "likeCountText", "indexAtStart", "direction",
+                    "commentsOpen", "engaged", "reelSessionId"
+                ),
+                all.reelViews.map {
+                    listOf(
+                        it.id, it.packageName, it.reelKey, it.author, it.startEpoch,
+                        it.endEpoch, it.dwellMs, it.dwellClass, it.likeCountText,
+                        it.indexAtStart, it.direction, it.commentsOpen, it.engaged,
+                        it.reelSessionId
+                    )
+                }
+            )
+
+            val logsFile = File(dir, "logs.csv")
+            writeCsv(
+                logsFile,
+                listOf("timestamp", "level", "tag", "message"),
+                DebugLog.lines.value.map {
+                    listOf(
+                        TimeFormat.formatClock(it.timestamp),
+                        it.level.name,
+                        it.tag,
+                        it.message
+                    )
+                }
+            )
+
+            val files = listOf(
+                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile, logsFile
+            )
+            DebugLog.i("MS_UI", "Exported CSV files to ${dir.absolutePath}")
+            files
+        }
+
+    suspend fun writeLogsTxt(context: Context): File = withContext(Dispatchers.IO) {
+        val file = File(
+            exportsDir(context),
+            "mindscroll_logs_${TimeFormat.exportStamp()}.txt"
+        )
+        file.writeText(DebugLog.asText())
+        DebugLog.i("MS_UI", "Wrote logs: ${file.absolutePath}")
+        file
+    }
+
+    fun shareIntent(context: Context, files: List<File>, mimeType: String): Intent {
+        val uris = files.map {
+            FileProvider.getUriForFile(
+                context,
+                "${BuildConfig.APPLICATION_ID}.fileprovider",
+                it
+            )
+        }
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = mimeType
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
+            }
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return intent
+    }
+
+    private fun exportsDir(context: Context): File {
+        val dir = File(context.cacheDir, "exports")
+        dir.mkdirs()
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        dir.listFiles()?.forEach { child ->
+            if (child.lastModified() < cutoff) {
+                child.deleteRecursively()
+            }
+        }
+        return dir
+    }
+
+    private fun writeCsv(file: File, header: List<String>, rows: List<List<Any?>>) {
+        file.bufferedWriter().use { writer ->
+            writer.appendLine(header.joinToString(","))
+            rows.forEach { row ->
+                writer.appendLine(row.joinToString(",") { csv(it) })
+            }
+        }
+    }
+
+    private fun csv(value: Any?): String {
+        val text = value?.toString() ?: ""
+        return if (text.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+            "\"${text.replace("\"", "\"\"")}\""
+        } else {
+            text
+        }
+    }
+}
