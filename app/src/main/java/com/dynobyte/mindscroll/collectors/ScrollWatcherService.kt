@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +24,7 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.overlay.ExitMomentOverlayHost
 import com.dynobyte.mindscroll.overlay.ReelOverlayController
 import com.dynobyte.mindscroll.reels.CurrentReel
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
@@ -53,6 +55,8 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     private var imePackages: Set<String> = emptySet()
     private var lastImeRefresh = 0L
+    private var homePackages: Set<String> = emptySet()
+    private var lastHomeRefresh = 0L
     private lateinit var repository: Repository
     private var overlayController: ReelOverlayController? = null
 
@@ -84,6 +88,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         super.onServiceConnected()
         repository = Repository.get(this)
         refreshImePackages()
+        refreshHomePackages()
         HealthState.setAccessibilityConnected(true)
         ReelTracker.attach(this, repository)
         ReelTracker.registerObserver(this)
@@ -96,6 +101,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         }
         overlayController?.detach()
         overlayController = ReelOverlayController(this).also { it.attach() }
+        ExitMomentOverlayHost.detach()
         registerScreenReceiver()
         scheduleDiscovery()
         DebugLog.i("MS_A", "Accessibility service connected")
@@ -130,6 +136,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         unregisterScreenReceiver()
         overlayController?.detach()
         overlayController = null
+        ExitMomentOverlayHost.detach()
         ReelTracker.unregisterObserver(this)
         ReelTracker.detach()
     }
@@ -168,8 +175,6 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     }
 
     private fun handleEvent(event: AccessibilityEvent) {
-        if (!AppPrefs.collectionEnabled.value) return
-
         val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         if (packageName == this.packageName) return
         if (isIme(packageName)) return
@@ -179,18 +184,39 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         val timestamp = System.currentTimeMillis()
 
         val watched = WatchedApps.isWatched(packageName)
+        val homeLauncher = isHomeLauncher(packageName)
         val foregroundEvent = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
-            // A watched app that keeps emitting content changes is still the active app;
-            // this also seeds the foreground after the service reconnects.
-            (watched && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            // A watched app or home launcher emitting content changes confirms foreground state.
+            ((watched || homeLauncher) && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         if (foregroundEvent && !isSystemUiPackage(packageName)) {
+            val previousPkg = ForegroundTracker.current.value?.packageName
             ForegroundTracker.update(packageName, timestamp)
             // Any real foreground app change matters: an unwatched app also ends Reels
             // mode and should hide the overlay even though its events are not captured.
             ReelTracker.onForegroundChanged(packageName)
+
+            val selfClosedRecently = ExitMomentOverlayHost.wasMindScrollClosedRecently()
+            val exitedTrackedOrSelf = previousPkg != null &&
+                !isHomeLauncher(previousPkg) &&
+                (previousPkg == this.packageName || WatchedApps.isWatched(previousPkg))
+
+            if (homeLauncher && (exitedTrackedOrSelf || selfClosedRecently)) {
+                val sourcePkg = when {
+                    selfClosedRecently -> this.packageName
+                    previousPkg != null -> previousPkg
+                    else -> this.packageName
+                }
+                ExitMomentOverlayHost.maybeShowFromService(
+                    context = this,
+                    exitedPackage = sourcePkg,
+                    useAccessibilityWindow = true
+                )
+            }
         }
+
+        if (!AppPrefs.collectionEnabled.value) return
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
@@ -743,6 +769,33 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             refreshImePackages()
         }
         return imePackages.contains(packageName)
+    }
+
+    private fun refreshHomePackages() {
+        homePackages = try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolvedDefault = packageManager
+                .resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo
+                ?.packageName
+            val queried = packageManager.queryIntentActivities(homeIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+            buildSet {
+                if (!resolvedDefault.isNullOrBlank()) add(resolvedDefault)
+                addAll(queried)
+            }
+        } catch (t: Throwable) {
+            DebugLog.e("MS_A", "Failed to query home launcher packages", t)
+            emptySet()
+        }
+        lastHomeRefresh = SystemClock.elapsedRealtime()
+    }
+
+    private fun isHomeLauncher(packageName: String): Boolean {
+        if (homePackages.isEmpty() || SystemClock.elapsedRealtime() - lastHomeRefresh > 60_000L) {
+            refreshHomePackages()
+        }
+        return homePackages.contains(packageName)
     }
 
     /**

@@ -26,6 +26,10 @@
         <package android:name="com.ss.android.ugc.trill" />
         <package android:name="com.twitter.android" />
         <package android:name="com.android.chrome" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application
@@ -80,6 +84,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local-only collection monitor, live counters notification, and optional debug overlay" />
         </service>
+
+        <receiver
+            android:name=".interventions.InterventionActionReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

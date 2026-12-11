@@ -560,3 +560,1104 @@ The fallback only widens what is read in the same package that was already being
 - Capture still needs the user to re-enable the accessibility service once after a crash,
   because Android turns it off and does not turn it back on.
 - The caption rule and the like-jitter guard from the earlier entry are unchanged.
+
+---
+
+## Execution — 2026-12-11 12:00
+
+### Type
+UPDATE
+
+### Change
+Created `docs/accomplishments.md` inside a new `docs/` folder to track stage-by-stage accomplishments across the adapted Kotlin / Jetpack Compose development plan, initialized with entries for Stage 0 (Planning & Architecture Alignment) and Stage 1.1 (Inspection of existing data, export, and permission contracts).
+
+### Scope
+- `docs/accomplishments.md` (new file)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed. No application source files, Gradle build files, or runtime logic were modified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the new markdown file: contains only architectural/contract summaries derived from project files; no secrets, credentials, or sensitive user data were included.
+
+### Notes
+This ledger entry preserves all prior entries unchanged. Future completed stages (1.2 onward) should append their accomplishments to `docs/accomplishments.md`.
+
+---
+
+## Execution — 2026-12-11 12:04
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented Stage 1.2 (UI-facing read facade) so upcoming consumer UI screens can read aggregated usage, reel, session-detail, and capture-readiness state without coupling to Room DAO internals or modifying collectors, Room v3 schema, or JSON/CSV exports.
+
+- Added parameterized read-only queries (`observeSessionById`, `observeReelsSince`, `observeReelsInWindow`, `observeScrollCountInWindow`, `observeEngagementClickCountInWindow`) to `MindScrollDao` and `Repository`.
+- Created `DashboardModels.kt` (`AppUsageSummary`, `SessionOverview`, `TodayDashboardSnapshot`, `SessionDetailData`, `CaptureReadiness`).
+- Created `MindScrollReadRepository` interface and `LocalMindScrollReadRepository` implementation (`MindScrollReadRepository.kt`) with refreshable day-start rollover handling, per-package max effective duration calculation separating closed `AppSession` rows from live `UsageCollector.todayForegroundTotals`, and O(N) session-to-reel grouping.
+- Updated `docs/accomplishments.md` with Stage 1.2 completion details.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt` (new file)
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt` (new file)
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, type-check, or runtime verification was performed by the agent; compilation and runtime behavior are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the added Room queries and read facade: all DAO queries use Room bind parameters, `UsageCollector.todayForegroundTotals` runs on `Dispatchers.IO` and remains gated by `Permissions.usageAccessGranted`, no new permissions or network capabilities were added, no sensitive snapshot/OCR text is surfaced in the dashboard summary models, and `Exporter` / collector write paths were left unchanged. Remaining risk: static review only until compiled and tested on device.
+
+### Notes
+- `TodayDashboardSnapshot.isRetentionWindowLimited` defaults to `true` because `Repository.retentionLoop()` still purges raw tables after 24 hours.
+- Existing `MindScrollViewModel` debug flows were left untouched per scope discipline (`since24h`/`todayStart` remain static there and were not modified).
+
+---
+
+## Execution — 2026-12-11 12:06
+
+### Type
+UPDATE
+
+### Change
+Restructured `docs/accomplishments.md` so each stage records dedicated **What Was Seen (Observed)**, **What Was Done**, **Files Touched**, and **Verification Status** subsections for Stage 0, Stage 1.1, and Stage 1.2.
+
+### Scope
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed. No application source files were modified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Documentation-only change; no secrets, credentials, or user data included.
+
+### Notes
+All future stages will continue appending to `docs/accomplishments.md` using this format alongside the `GRAPH_REPORT.MD` ledger.
+
+---
+
+## Execution — 2026-12-11 12:09
+
+### Type
+UPDATE
+
+### Change
+Implemented Stage 2.1 (MindScroll color, typography, spacing, and shape tokens), replacing the starter Material 3 purple/dynamic theme with MindScroll's fixed dark-charcoal identity.
+
+- Updated `ui/theme/Color.kt` with `#10110F` background, `#191A17` surface, `#24251F` elevated surface, `#36372F` border, `#F3F0E7` / `#A4A398` text, and `#F2B56B` / `#F28F9B` / `#C6E477` accents, while mapping `StatusGreen`/`StatusAmber`/`StatusRed`/`StatusGrey` to high-contrast MindScroll tokens so existing debug screens stay intact.
+- Expanded `ui/theme/Type.kt` to a full Material 3 typography scale ready for Plus Jakarta Sans / Inter `.ttf` fonts in `res/font/`.
+- Created `ui/theme/Spacing.kt` (`MindScrollSpacing`, `MindScrollRadii`, `MindScrollShapes`).
+- Updated `ui/theme/Theme.kt` (`MindScrollTheme`) to apply the fixed dark-charcoal scheme (`surfaceTint = Color.Transparent`, no `dynamicColor`) and `LocalMindScrollColors` / `MindScrollThemeTokens`.
+- Updated `res/values/themes.xml` and `MainActivity.kt` (`SystemBarStyle.dark`) for dark window background and system bar icon contrast.
+- Updated `docs/accomplishments.md` with Stage 2.1 observations and changes.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Color.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Type.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Spacing.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Theme.kt`
+- `app/src/main/res/values/themes.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, preview, or device execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Theme/UI-only change; no permissions, data collection, Room queries, or exports changed. Remaining risk: compile and visual rendering remain unverified until built/run by the user.
+
+### Notes
+- `MindScrollHeadingFont` and `MindScrollBodyFont` currently use `FontFamily.SansSerif` until `Plus Jakarta Sans` and `Inter` `.ttf` assets are added to `res/font/`.
+- `res/values/colors.xml` starter entries remain unused and untouched to stay within scope.
+
+---
+
+## Execution — 2026-12-11 12:30
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented Stage 2.2 (Shared design-system components, Mindy 2D mascot placeholder, and reduced-motion utilities) under `ui/designsystem/`:
+
+- Created `MindScrollMotion.kt` (`MindScrollDurations`, `rememberReducedMotion()`, `Modifier.mindScrollPressScale()`).
+- Created `MindScrollComponents.kt` (`MindScrollCard`, `MindScrollPrimaryButton`, `MindScrollSecondaryButton`, `MindScrollChip`, `MindScrollProgressBar`, `MindScrollScoreRing`, `MindScrollStateCard`, `MindScrollConfirmDialog`).
+- Created `MindyMascot.kt` (`MindyExpression` covering all 10 moods, `MindyMascot` Canvas placeholder styled after `ic_brain_calm.xml`, and `MindyMessageCard`).
+- Kept `ui/Components.kt` and all 7 existing debug screens untouched; updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollMotion.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt` (new)
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, Compose preview, or device execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+UI-only components; no permissions, storage, Room queries, collectors, or export logic changed. `rememberReducedMotion()` reads only `Settings.Global.ANIMATOR_DURATION_SCALE` with a safe fallback. Remaining risk: compile and visual rendering remain unverified until built/run by the user.
+
+### Notes
+- `MindyMascot` uses `Path.quadraticBezierTo` for compatibility with Compose BOM `2024.06.00` (Compose UI 1.6.x).
+- Final Mindy artwork or Rive assets can replace the `Canvas` body inside `MindyMascot` without changing its public signature.
+
+---
+
+## Execution — 2026-12-11 12:38
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented Stage 3.1 (4-tab main navigation shell, consumer placeholder screens, and Profile → Developer Diagnostics routing), completing Sprint 1:
+
+- Exposed `todayDashboard`, `captureReadiness`, and `refreshConsumerSignals()` on `MindScrollViewModel` backed by `LocalMindScrollReadRepository`, keeping all existing debug flows untouched.
+- Added `HomeScreen.kt`, `TrendsScreen.kt`, `GoalsScreen.kt`, and `ProfileScreen.kt` using the Stage 2.1 dark-charcoal theme, Stage 2.2 components (`MindyMascot`, `MindyMessageCard`, `MindScrollCard`, `MindScrollScoreRing`, `MindScrollStateCard`), real Stage 1.2 today usage/readiness data, and honest prototype/empty states.
+- Updated `MindScrollRoot.kt` to host the 4-tab `NavigationBar` (`home`, `trends`, `goals`, `profile`) and nested `dev/*` routes for all 7 existing debug screens (`Status`, `Reels`, `Live Feed`, `Text Inspector`, `Sessions`, `Test Matrix`, `Logs & Export`) paired with a compact `DevDiagnosticsBar` when inside diagnostics.
+- Updated `docs/accomplishments.md` with Stage 3.1 observations and changes.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+UI and navigation routing only; no permissions, data collection, Room schema, or `Exporter` logic changed. Developer diagnostics remain local-only under `Profile`. Remaining risk: compile and runtime navigation behavior remain unverified until built/run by the user.
+
+### Notes
+- `OnboardingScreen` remains the initial pre-consent gate until Stage 3.2–3.11 expands onboarding into the multi-step flow.
+- Main navigation icons use `material-icons-core` (`Home`, `DateRange`, `CheckCircle`, `Person`) with no added dependencies.
+
+---
+
+## Execution — 2026-12-11 12:43
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented Stage 3.2 (11-step onboarding & personalization flow) while preserving all existing privacy guardrails, collectors, Room v3 schema, and JSON/CSV exports:
+
+- Extended `AppPrefs.kt` with persisted onboarding step progress and local personalization preferences (display name capped at 32 chars, daily habit estimate, content interests, scroll times, bedtime hour 0..23, alternative activities, reminder personality/frequency, and preferred language).
+- Rebuilt `OnboardingScreen.kt` into an 11-step `AnimatedContent` flow respecting `rememberReducedMotion()`, with `MindScrollProgressBar`, skippable optional steps, Mindy reactions per selection, `WatchedApps` integration, pre-Settings permission explanations (`Accessibility`, `Usage Access`, `Notifications`) refreshing on `ON_RESUME`, and the required local-only consent checkbox on step 10.
+- Exposed onboarding preference flows/setters and non-destructive `replayOnboarding()` on `MindScrollViewModel.kt`, updated `MindScrollRoot.kt`, and added a replay action on `ProfileScreen.kt`.
+- Updated `docs/accomplishments.md` with Stage 3.2 observations and changes.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed preference storage and permission flows: display name input is trimmed and bounded to 32 characters; bedtime hour and onboarding step are clamped; personal preferences are never logged to `DebugLog`; `OnboardingScreen` does not request `SYSTEM_ALERT_WINDOW`, `MediaProjection`, or `INTERNET`; collection still starts OFF until explicitly enabled by the user. Remaining risk: compile and runtime Settings return behavior remain unverified until built/run by the user.
+
+### Notes
+- `Replay Onboarding` on `ProfileScreen` resets `onboardingStep` to 0 and clears `consentGiven` without deleting Room data or resetting `collectionEnabled`.
+- Custom package input in step 4 reuses `WatchedApps.isValidPackageName` via `MindScrollViewModel.addCustomPackage`.
+
+---
+
+## Execution — 2026-12-11 13:14
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented Stage 4 (Phase 4 Home Dashboard) driven strictly by real `Repository` / `UsageStats` / `AppPrefs` data and honest empty or prototype states for unimplemented metrics:
+
+- Added `LateNightSummary` to `DashboardModels.kt` and `computeLateNightSummary(...)` to `MindScrollReadRepository.kt`, combining `AppPrefs.bedtimeHour` via nested typed `combine` flows to compute late-night `AppSession` overlap and `ReelView` counts.
+- Expanded `HomeScreen.kt` with time-of-day personalized greeting, reactive `MindyMessageCard`, real today activity + per-app breakdown bars, prototype Mindless Scroll Score ring (`Phase 11`), real late-night usage card, 7-day preview card (today's real bar + 24h retention notice), Phase 12 topic unavailable notice, and factual daily insight card.
+- Added an `ON_RESUME` `LifecycleEventObserver` in `MindScrollRoot.kt` to refresh `todayDashboard` and `captureReadiness` whenever MindScroll returns to foreground.
+- Updated `docs/accomplishments.md` with Stage 4 observations and changes.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed UI and read-facade additions: no permissions, collectors, Room schema, or `Exporter` logic changed. Daily insights and late-night calculations use aggregated durations/counts and user-configured local preferences without exposing raw `TextSnapshot` or `OcrSnapshot` content. Remaining risk: compile and runtime behavior remain unverified until built/tested by the user.
+
+### Notes
+- Multi-day bars (prior 6 days) and topic breakdowns intentionally display empty/unavailable notices rather than synthetic mock numbers, honoring the 24h raw retention limit until Phase 9 and Phase 12.
+
+---
+
+## Execution — 2026-12-11 13:05
+
+### Type
+NEW FEATURE
+
+### Change
+The Phase 1.3 multi-day retention design and the remaining Phase 4 Home Dashboard sections have been added.
+
+- Stage 1.3 (design only): documented a non-destructive Room v4 `daily_summary` entity keyed by `(dayStartMs, packageName)`, a rollup-before-purge step in `Repository.retentionLoop()`, idempotent upserts, local-calendar-day boundaries, late-night duration capture, clear/reset coverage, and the future JSON/CSV export additions. No schema, migration, collector, or export code was changed in this step.
+- Stage 4: added `LateNightSummary` to `data/DashboardModels.kt`, `observeLateNightSummary()` to `MindScrollReadRepository`/`LocalMindScrollReadRepository` with pure `lateNightWindow(...)` and `buildLateNightSummary(...)` helpers (bedtime hour through 06:00, closed sessions only), and a `lateNightSummary` StateFlow on `MindScrollViewModel`.
+- Rebuilt `HomeScreen.kt` in the planned order: time-of-day greeting with the saved nickname, reactive Mindy banner, daily usage card with top-three app rows (time, reels, scrolls), untouched MSS prototype ring, real late-night overlap card with an empty state that names the active window, pending 7-day trend card that names the 24-hour retention limit, pending topic distribution card, and a factual daily insight card.
+- Updated `docs/accomplishments.md` with Stage 1.3 (design) and Stage 4 entries.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and design completed statically. No Gradle build, lint, Compose preview, or device execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the added read paths: all new queries reuse existing Room flow methods with no string-built SQL; late-night aggregation reads only package names, session times, durations, and reel counts; no snapshot text, OCR lines, or captions are surfaced; no permissions, collectors, services, or exports changed; no network access was added. Remaining risk: compile correctness and rendering are unverified until built and run by the user.
+
+### Notes
+- Late-night windows use closed `AppSession` rows only, so a still-open session is not counted until it closes.
+- Bedtimes outside 18..23 and 0..5 fall back to midnight for the window computation.
+- The greeting hour is captured when the Home screen composes; it refreshes on tab/navigation recomposition.
+- Weekly/monthly trends and the 7-day chart stay unavailable until the Stage 1.3 `daily_summary` work is implemented in Phase 9.
+
+---
+
+## Execution — 2026-12-11 13:40
+
+### Type
+DOCS
+
+### Change
+Added a manual test checklist to `docs/accomplishments.md` so every completed stage says what the user must test on the device.
+
+- Removed a duplicated, mislabelled `Stage 2.1 — MindScroll Color & Typography (Pending)` block that repeated the Stage 1.2 text.
+- Added **Manual Test Checklist (Run After Each Stage)** with build step, per-stage manual steps (Stages 0, 1.1, 1.2, 2.1, 2.2, 3.1, 3.2, 1.3, 4), and overall checks.
+- Linked the Stage 4 verification status to the checklist.
+
+### Scope
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Documentation only. No Kotlin, Room, resource, or Gradle file changed.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No code changed. No data, permission, network, or export behavior changed.
+
+---
+
+## Execution — 2026-12-11 13:50
+
+### Type
+DOCS
+
+### Change
+The 14-phase development plan has been added to the project as `docs/phases.md`, with a status label on every stage.
+
+- Created `docs/phases.md` containing Phases 1 to 14, their sub-stages (1.1-1.3, 2.1-2.4, 3.1-3.11, 4, 5 to 8, 9 to 14), and an explicit status for each: DONE, DESIGN, TODO, or BLOCKED.
+- Recorded 2.3 (Mindy mascot) and 2.4 (motion and accessibility) as DONE, since they were built inside Stage 2.2.
+- Added a Stage entry to `docs/accomplishments.md` for the new plan file. Existing stage entries were not changed.
+
+### Scope
+- `docs/phases.md` (new)
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Documentation only. No Kotlin, Room, resource, or Gradle file changed.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No code changed. No data, permission, network, or export behavior changed.
+
+---
+
+## Execution — 2026-12-11 13:55
+
+### Type
+NEW FEATURE (with Stage 4 reconciliation)
+
+### Change
+Reconciled the `LateNightSummary` contract across `DashboardModels.kt`, `MindScrollReadRepository.kt`, and `HomeScreen.kt` (removing the duplicate `LateNightSummary` declaration introduced during mid-turn context overlap), and implemented **Phase 5 — Trends & Session Details**:
+
+- Exposed `recentSessionOverviews` and `sessionDetail(sessionId)` on `MindScrollViewModel.kt` via `MindScrollReadRepository`.
+- Built `TrendsScreen.kt` with `Daily` / `Weekly` / `Monthly` selector chips, today's totals, animated 3-hour time-of-day bar chart (respecting `rememberReducedMotion()`), app-wise breakdown, real `LateNightPatternCard`, Phase 11 MSS notice, honest Phase 9 unavailable states for Weekly/Monthly, clickable 24h session history rows, and direct `Export JSON` / `Export CSV` buttons reusing `Exporter.shareIntent`.
+- Created `SessionDetailScreen.kt` showing session header metrics (duration, correlated reels, scroll count, engagement clicks) and correlated `ReelView` rows colored by `DwellClasses`.
+- Added `session_detail/{sessionId}` (`NavType.LongType`) route to `MindScrollRoot.kt` with double-tap-safe back navigation.
+- Marked Phase 5 as `DONE` in `docs/phases.md` and updated `docs/accomplishments.md` with Stage 5 details and manual test checklist.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/SessionDetailScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed new Trends and Session Detail screens: `SessionDetailScreen` reads only parameterized Room window queries (`MindScrollReadRepository.observeSessionDetail`) and displays author/dwell metrics without exposing raw `TextSnapshot` or `OcrSnapshot` content; `TrendsScreen` exports reuse existing `Exporter` and `FileProvider` with `FLAG_GRANT_READ_URI_PERMISSION`; `CancellationException` is rethrown in export coroutines; no new permissions or network access were added. Remaining risk: compile and runtime behavior remain unverified until built/tested by the user.
+
+### Notes
+- Weekly and Monthly tabs intentionally display Phase 9 unavailable notices rather than synthetic data until `daily_summary` (Stage 1.3) is implemented.
+- Prior `GRAPH_REPORT.MD` entries were preserved untouched.
+
+---
+
+## Execution — 2026-12-11 14:02
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 6 — Goals, Preferences & Profile**:
+
+- Extended `AppPrefs.kt` and `MindScrollViewModel.kt` with `dailyUsageTargetMinutes` (default `90`, clamped `15..480`), `humorEnabled` (default `true`), and bounded `addAlternativeActivity(activity)` validation.
+- Implemented `GoalsScreen.kt` with non-punitive daily target overview (`MindyMessageCard`), adjustable usage target (`30m`–`180m` presets + `-15m`/`+15m` steppers), bedtime target selector (`9:00 PM`–`2:00 AM`), interactive `WatchedApps` toggle & custom package add/remove, redirection activity chips + custom activity entry, and Mindy tone/frequency/language/humor controls.
+- Upgraded `ProfileScreen.kt` with inline nickname editing, preferences summary, `Collection enabled` switch, direct Android Settings permission shortcuts (`Accessibility`, `Usage access`, `Notifications`, `Battery unrestricted`), `Replay Onboarding`, and all 7 untouched **Developer Diagnostics** entries.
+- Updated `MindScrollRoot.kt`, marked Phase 6 `DONE` in `docs/phases.md`, and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed preference validation and Settings launches: `dailyUsageTargetMinutes` is clamped (`15..480`), `userDisplayName` is capped at 32 chars, custom redirections are trimmed/capped at 40 chars and 20 items, custom packages reuse `WatchedApps.isValidPackageName` and block MindScroll's own package, personal preferences are never logged, and Android Settings launches go through `Permissions.safeStart`. Remaining risk: compile and runtime behavior remain unverified until built/tested by the user.
+
+### Notes
+- No punitive streak mechanics or app-blocking lockouts were introduced, preserving Phase 6 product guidance.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:09
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 7 — Exit Moments** with 100% offline curated regional content and preference-aware selection:
+
+- Created `ExitMomentLibrary.kt` (`ExitMomentKind`, `ExitMomentMood`, `ExitMomentItem`, `ExitMomentSelector`) providing original curated memes, quotes, and dynamic saved-redirection cards across `English`, `English + Hinglish`, `Hindi`, `Telugu`, and `Tamil`, filtering by language, `humorEnabled`, `reminderPersonality`, and avoiding consecutive repeat IDs.
+- Added `exitMomentsEnabled`, `exitMomentFrequency`, `exitMomentsMutedUntilMs`, and `exitMomentsDismissedCount` to `AppPrefs.kt` and `MindScrollViewModel.kt`.
+- Created `ExitMomentsScreen.kt` with reveal-animated card transitions respecting `rememberReducedMotion()`, Mindy mood rendering, break-completion/next-card actions, live language switcher, and frequency/24h mute controls.
+- Wired `"exit_moments"` into `MindScrollRoot.kt` and added an `"Open Exit Moment"` entry card to `HomeScreen.kt`.
+- Marked Phase 7 `DONE` in `docs/phases.md` and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/ExitMomentLibrary.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ExitMomentsScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed offline content library and dismissal controls: all curated content is bundled locally with zero network requests or LLM dependencies; no copyrighted external media is bundled; `ExitMomentLibrary` contains no Android/UI dependencies; mute timestamps and dismiss counts are clamped `>= 0`. Remaining risk: compile and runtime rendering remain unverified until built/tested by the user.
+
+### Notes
+- Automatic post-session triggers for Exit Moments integrate with Live Interventions in Phase 8.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:15
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented the Profile **Log out & full local wipe** feature per user specification:
+
+- Added `AppPrefs.resetAll()` (clears `mindscroll_prefs` and resets all preference `StateFlow`s to defaults, setting `consentGiven = false` last), `WatchedApps.resetToDefaults()`, and `Exporter.clearExports(context)` (removes cached files under `cacheDir/exports` on `Dispatchers.IO`).
+- Added `logoutInProgress` and `logoutAndClearLocalData()` to `MindScrollViewModel.kt`, sharing `wipeLocalStoreAndLogs()` with `clearAllData()`. Stops `CollectionService` and `ScreenOcrService`, resets `ReelTracker` session state, clears Room tables, cached exports, counters, and `DebugLog`, resets `WatchedApps` and `AppPrefs`, and refreshes `MindScrollReadRepository`.
+- Added the **Log out & reset** card with a destructive `MindScrollConfirmDialog` confirmation to `ProfileScreen.kt`.
+- Updated `docs/accomplishments.md` with the feature record and manual test steps.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/WatchedApps.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed wipe and teardown flow: destructive action requires explicit confirmation via `MindScrollConfirmDialog`; duplicate concurrent logouts are blocked by `logoutInProgress`; active capture services stop before wiping tables; temporary JSON/CSV/log files in `cacheDir/exports` are deleted alongside Room rows and `SharedPreferences` so no prior-session export residue remains on disk; `consentGiven` is cleared last to avoid partial-reset navigation states. Remaining risk: Android OS permissions (`Accessibility`, `Usage Access`, `Notifications`) are system-level grants and cannot be revoked programmatically by the app.
+
+### Notes
+- Android Accessibility / Usage Access / Notification permissions remain managed in Android System Settings even after local app logout.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:25
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 8 — Live Interventions** with Room-backed nudge history, rate limits, quiet hours, notification actions, and in-app controls:
+
+- Added `NudgeEvent` (`nudge_history` table) in `Entities.kt`, parameterized queries + 24h retention/clear support in `MindScrollDao.kt` and `Repository.kt`, and non-destructive `MIGRATION_3_4` in `MindScrollDatabase.kt` (Room v3 → v4).
+- Added 8 intervention preferences (`interventionsEnabled`, `nudgeThresholdMinutes`, `nudgeCooldownMinutes`, `quietHoursEnabled`, `quietHoursStartHour`, `quietHoursEndHour`, `nudgeSnoozedUntilMs`, `lastNudgeTriggeredAtMs`) to `AppPrefs.kt` and `AppPrefs.resetAll()`.
+- Created `InterventionPolicy.kt` (quiet hours, frequency-scaled cooldowns, daily caps, session-duration & rapid-reel-pace triggers, non-shaming copy), `InterventionCoordinator.kt` (AtomicBoolean-guarded evaluation + local notifications on `INTERVENTIONS_CHANNEL_ID`), and `InterventionActionReceiver.kt` (`exported="false"`, `goAsync()` Snooze/Dismiss notification actions).
+- Exposed `UsageCollector.activeSessionSnapshot()`, evaluated `InterventionCoordinator` from `CollectionService.tickerLoop()`, and added `EXTRA_OPEN_ROUTE` allow-listed intent routing in `MainActivity.kt`.
+- Built `InterventionsScreen.kt`, added `LiveNudgeCard` + `"Nudge Controls"` entry on `HomeScreen.kt`, wired `"interventions"` into `MindScrollRoot.kt` and `MindScrollViewModel.kt`, marked Phase 8 `DONE` in `docs/phases.md`, and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/Entities.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDatabase.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/util/NotificationChannels.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/UsageCollector.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/CollectionService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/interventions/InterventionPolicy.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/interventions/InterventionCoordinator.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/interventions/InterventionActionReceiver.kt` (new)
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/InterventionsScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, Room migration test, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed new receiver, Intent extras, Room migration, and notification posting: `InterventionActionReceiver` is declared `android:exported="false"` in `AndroidManifest.xml` and validates `nudgeId > 0L`; `MainActivity.extractRequestedRoute` allow-lists only `ROUTE_INTERVENTIONS`; notification posting is gated by `Permissions.notificationsGranted` and catches `SecurityException`; no `SYSTEM_ALERT_WINDOW` or `INTERNET` permission was added; `MIGRATION_3_4` uses static DDL and preserves existing Room v3 rows. Remaining risk: Room migration schema exactness and live service triggers remain unverified until built and run by the user.
+
+### Notes
+- `Exporter` JSON/CSV schemas were kept unchanged for backward compatibility; `nudge_history` follows the 24-hour purge and logout wipe rules.
+- Note for Phase 9: `daily_summary` will now become Room v4 → v5 (`MIGRATION_4_5`) since `nudge_history` used `MIGRATION_3_4`.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:35
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 9 — Session Data Validation & Multi-day Storage** (fulfilling the Stage 1.3 `daily_summary` design as Room v4 → v5):
+
+- Created `SessionValidator.kt` (package check, positive epoch check, 12-hour max single-session cap) and applied validation + future-timestamp filtering in `UsageCollector.kt`.
+- Added foreground-safe `CollectionService` restart recovery in `MainActivity.onResume()` when `AppPrefs.collectionEnabled` is `true` after process kill.
+- Added `DailySummary` (`daily_summary`, composite PK `(dayStartMs, packageName)`) in `Entities.kt`, bumped `MindScrollDatabase.kt` to version 5 with non-destructive `MIGRATION_4_5`, created `DailySummaryRollup.kt`, and replaced `Repository.retentionLoop()`'s raw delete with an atomic `@Transaction` `MindScrollDao.rollupAndPurgeOlderThan(...)` (plus `clearDailySummaries()` inside `clearAll()`).
+- Updated `Exporter.kt` (`ExportBundle.dailySummaries` + `daily_summary.csv`) while preserving all prior JSON/CSV fields and filenames.
+- Added `DailyTrendPoint`, `MultiDayTrendsSnapshot`, and `observeMultiDayTrends()` in `DashboardModels.kt`, `MindScrollReadRepository.kt`, and `MindScrollViewModel.kt`, wiring real multi-day charts/totals into `HomeScreen.kt` (`SevenDayPreviewCard`) and `TrendsScreen.kt` (`Weekly` and `Monthly` tabs).
+- Marked Phase 9 `DONE` in `docs/phases.md` and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/Entities.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/SessionValidator.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/data/DailySummaryRollup.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDatabase.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/UsageCollector.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, Room migration test, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed `DailySummary`, `MIGRATION_4_5`, `SessionValidator`, `DailySummaryRollup`, and `Exporter`: `daily_summary` stores counts and durations only (no raw text, captions, OCR lines, or reel identities); `MIGRATION_4_5` uses static DDL and preserves v4 rows; `rollupAndPurgeOlderThan` executes inside one `@Transaction` so raw rows are deleted atomically with rollup upsert; `clearAll()` and Logout wipe `daily_summary` completely; `SessionValidator` bounds malformed durations. Remaining risk: Room migration and multi-day rollup execution remain unverified until built and run by the user.
+
+### Notes
+- Rollup preserves strict 24h raw data deletion while retaining only non-sensitive daily aggregate counts/durations.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:45
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 10 — Personal Baseline** with median typical metrics, peak usage hours, per-app baselines, gradual EMA smoothing, and baseline reset/data deletion controls:
+
+- Created `intelligence/BaselineModels.kt` (`BaselineStatus`, `AppBaseline`, `PersonalBaseline`) and `intelligence/PersonalBaselineEngine.kt` (`compute`, `blendGradually` with `alpha = 0.25`, `medianLong`). Uses `3` observation days (or `5` closed sessions) before transitioning from `COLLECTING` / `CALIBRATING` to `READY`.
+- Added `baselineResetAtMs` and `baselineSnapshotJson` to `AppPrefs.kt` (also reset in `AppPrefs.resetAll()`).
+- Added `observePersonalBaseline()` to `MindScrollReadRepository` / `LocalMindScrollReadRepository` and `personalBaseline`, `resetPersonalBaseline()`, `deleteBaselineAndUsageData()` to `MindScrollViewModel.kt`.
+- Surfaced live baseline status on `HomeScreen.kt` (MSS prototype card), added `PersonalBaselineCard` on `TrendsScreen.kt`, and added **Personal baseline** (`Reset baseline` + `Delete usage data` confirmation dialogs) on `ProfileScreen.kt`.
+- Marked Phase 10 `DONE` in `docs/phases.md` and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/BaselineModels.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/PersonalBaselineEngine.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed baseline computation and persistence: `PersonalBaseline` stores only aggregate durations, counts, and peak local hours (zero raw text, OCR lines, or reel identities); `decodeBaselineSnapshot` wraps Gson parsing in `runCatching`; `Reset baseline` and `Delete usage data` require confirmation dialogs; `AppPrefs.resetAll()` clears baseline state on logout. Remaining risk: compile and runtime EMA behavior remain unverified until built/tested by the user.
+
+### Notes
+- Personal baseline feeds directly into Phase 11 (Mindlessness Detector — MSS).
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:52
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 11 — Mindlessness Detector (MSS)** using a transparent weighted rule engine grounded strictly in measurable signals:
+
+- Created `intelligence/MssModels.kt` (`MssBand`, `MssFactor`, `MssResult`) and `intelligence/MindlessnessDetector.kt` implementing `MSS = w1*S + w2*E + w3*L + w4*R + w5*N` (`w_S = 0.35`, `w_L = 0.35`, `w_R = 0.30`; `E` and `N` explicitly disabled with `0.0` weight). Re-normalizes active weights cleanly when today lacks one measurable signal, returns `null` when zero today activity exists, marks `isEstimate = true` while baseline is calibrating, and includes an explicit non-clinical disclaimer.
+- Added `observeMindlessScrollScore()` to `MindScrollReadRepository` / `LocalMindScrollReadRepository` and `mindlessScore` to `MindScrollViewModel.kt`.
+- Replaced prototype MSS placeholders on `HomeScreen.kt` (`MindlessScoreCard` with animated score ring) and `TrendsScreen.kt` (`MindlessScoreBreakdownCard` showing all 5 factors and limitations).
+- Marked Phase 11 `DONE` in `docs/phases.md` and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/MssModels.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/MindlessnessDetector.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed MSS calculation and UI rendering: MSS evaluates aggregate counts/durations/scroll gaps locally with zero network calls and zero raw text/OCR exposure; non-clinical framing and disabled-factor transparency prevent misleading diagnostics. Remaining risk: compile and score tuning remain unverified until built and observed on device by the user.
+
+### Notes
+- `E` and `N` stay weighted `0.0` per Phase 11 specification until reliable engagement/content signals exist.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 14:58
+
+### Type
+NEW FEATURE
+
+### Change
+Implemented **Phase 12 — Content Understanding (Conditional)** using a zero-dependency rule-based classifier with explicit `"Unknown"` and unavailable states:
+
+- Created `intelligence/TopicModels.kt` (`TopicSlice`, `TopicDistributionSummary`) and `intelligence/ContentTopicClassifier.kt`, extracting supported fields from `TextSnapshot` (`hashtags`, `caption`, noise-filtered `itemsJson`) and optional `OcrSnapshot` (`linesJson`), scoring keyword matches across 8 topics with a `0.35f` confidence threshold and `"Unknown"` fallback, and keeping sentiment explicitly disabled.
+- Added bounded (`LIMIT 200`) `observeTextSnapshotsSince` and `observeOcrSnapshotsSince` queries to `MindScrollDao.kt` and `Repository.kt`.
+- Added `observeTopicDistribution()` (dispatched on `Dispatchers.Default`) to `MindScrollReadRepository` and `topicDistribution` to `MindScrollViewModel.kt`.
+- Updated `HomeScreen.kt` (`TopicDistributionCard`) and `TrendsScreen.kt` (`TopicBreakdownCard`) to display real topic shares/confidence when metadata is available or honest `Unavailable` notices otherwise.
+- Marked Phase 12 `DONE` in `docs/phases.md` and updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/TopicModels.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/ContentTopicClassifier.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `docs/phases.md`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed text/OCR processing: classification runs completely on-device on `Dispatchers.Default` using bounded `LIMIT 200` Room queries; raw caption/OCR text is never exported or displayed verbatim in consumer UI cards—only aggregated topic counts, shares, and confidence values; sentiment stays disabled. Remaining risk: compile and real-world topic coverage remain unverified until tested on device by the user.
+
+### Notes
+- No ML or LLM package was added; rule-based keyword classification handles supported metadata without dependency bloat.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 15:10
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Aligned MindScroll's Android Jetpack Compose design system, mascot illustrations, and Onboarding flow to the provided Google Stitch UI design and 5 transparent PNG mascots in `public/images/`:
+
+- Added the 5 transparent mascot PNG drawables (`mascot_normal.png`, `mascot_excited.png`, `mascot_overexcited.png`, `mascot_sad.png`, `mascot_depressed.png`) under `app/src/main/res/drawable/` while preserving `public/images/` untouched.
+- Updated `Color.kt`, `Theme.kt`, `Spacing.kt`, `Type.kt`, `MindScrollMotion.kt`, and `MindScrollComponents.kt` with Stitch color tokens (`#10110F` background, Coral secondary, Lime tertiary, container/on-color roles, `surfaceContainerHighest`), radii (`6dp`–`32dp`, `9999dp` pill), Stitch type scale (`SansSerif` retained), cubic-bezier motion specs (`120ms`/`280ms`/`320ms`/`500ms`), and pill primary/secondary buttons without breaking existing screens.
+- Replaced Canvas placeholders in `MindyMascot.kt` with `painterResource` rendering mapped across all `MindyExpression` values, optional Stitch `ambientFloat` motion respecting reduced-motion preferences, and Stitch speech-bubble card styling.
+- Rebuilt `OnboardingScreen.kt` Step 0 (`StitchWelcomeStep`) and updated Steps 1–10 and `OnboardingTopBar` to reproduce the Stitch Welcome hierarchy, promise pills, local-first privacy dialog, and editorial card styling while preserving all ViewModel/AppPrefs/Android Settings permission flows.
+- Removed an unused `MindScrollBorderSubtle` import in `OnboardingScreen.kt` and updated `docs/accomplishments.md` (`Manual Test Checklist` included).
+
+### Scope
+- `app/src/main/res/drawable/mascot_normal.png` (new)
+- `app/src/main/res/drawable/mascot_excited.png` (new)
+- `app/src/main/res/drawable/mascot_overexcited.png` (new)
+- `app/src/main/res/drawable/mascot_sad.png` (new)
+- `app/src/main/res/drawable/mascot_depressed.png` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Color.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Theme.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Spacing.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Type.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollMotion.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, resource merge, or UI/runtime verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static UI/resource changes: bundled mascot PNGs are local drawable assets with no network fetches (`INTERNET` remains absent), no user-supplied external links or webviews were introduced (Stitch `<a>` links were mapped to local onboarding progression and an in-app privacy modal), and no secrets or sensitive logs were added. Remaining risk: Gradle resource compilation and runtime Compose rendering remain unverified until built and inspected by the user.
+
+### Notes
+- Remaining app screens (`Home`, `Trends`, `Goals`, `Exit Moments`, `Privacy Center`, etc.) inherit updated Stitch theme/button/mascot tokens automatically; dedicated layout redesigns await their respective Google Stitch HTML designs.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 15:25
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Redesigned MindScroll's **Home Dashboard** (`HomeScreen.kt`) and primary **Floating Bottom Navigation Bar** (`MindScrollRoot.kt`) to match the provided Google Stitch `HomeDashboard.html` design while keeping all real telemetry, permissions, and honest empty/unavailable states intact:
+
+- Replaced docked Material `NavigationBar` in `MindScrollRoot.kt` with a custom floating `RoundedCornerShape(MindScrollRadii.pill)` dock (`MindScrollSurfaceElevated`, `1.dp` `MindScrollBorder`, `MindScrollAmber` active pill, `navigationBarsPadding()`), and passed `onOpenGoals = { navigateMainTab("goals") }` to `HomeScreen`.
+- Rebuilt `HomeScreen.kt` with Stitch layout sections powered exclusively by real ViewModel flows (`todayDashboard`, `lateNightSummary`, `multiDayTrends`, `personalBaseline`, `mindlessScore`, `topicDistribution`, `pendingNudge`, `captureReadiness`, `dailyUsageTargetMinutes`, `interventionsEnabled`, `alternativeActivities`, `userDisplayName`, `reminderPersonality`):
+  - `StitchHomeHeader`: Monospace uppercase date, `"Hey <displayName>"`, `"Setup"` / `"Nudges on"` / `"Nudges off"` pill, and circular Exit Moments trigger button (`Icons.Filled.Star`).
+  - `StitchHeroScoreCard`: `"Mindless Scroll Score"` badge, `displaySmall` score display + real factor breakdown (`S / L / R`) / yesterday comparison, `128.dp` `MindScrollScoreRing` enclosing `MindyMascot(..., ambientFloat = true)`, and embedded today usage vs daily goal bar + reels/quick-skip summary.
+  - `StitchAsymmetricTelemetryRow`: `weight(5f)` `MindScrollCoralContainer` late-night scroll card paired with `weight(7f)` 7-day total / real week-over-week delta card.
+  - `StitchSevenDayChartCard`: Animated arch-top (`rounded-t-full`) 7-day bar chart with `MindScrollDurations.CHART_DRAW_MS` / `MindScrollEasings.ChartDraw` and `"Deep dive"` navigation to Trends.
+  - `StitchObservationCard`: Mindy avatar + behavior observation derived strictly from live user state + Goals/Status & Exit Moment pill CTAs.
+  - Preserved `LiveNudgeCard`, `TodayAppsOrEmptyCard` (app breakdowns + Setup/Trends/Status links), `TopicDistributionCard`, and the MSS non-clinical disclaimer footer.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime Compose UI/layout verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed UI changes: no hardcoded fake metrics, external URLs, or network calls (`INTERNET` remains absent); diagnostic/status routes (`dev/status`) and Android permission prompts remain directly accessible; non-clinical MSS disclaimers and unavailable content-topic states are preserved accurately without misleading users. Remaining risk: Compose layout fit on narrow screens and compilation remain unverified until built and tested on device by the user.
+
+### Notes
+- Avoided icons outside `androidx.compose.material:material-icons-core` (`gradle/libs.versions.toml` has `material-icons-core`, not `material-icons-extended`).
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 15:35
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Redesigned **Trends & Analytics** (`TrendsScreen.kt`) to reproduce the provided Google Stitch `TrendsAnalytics.html` design using live Room/UsageStats/roll-up telemetry and zero synthetic metrics:
+
+- Built `StitchTrendsHeader` with the `"Trends"` headline, `"LOCAL TELEMETRY"` monospace caption, and 3-tab `Daily / Weekly / Monthly` pill segmented control (`MindScrollAmber` active pill).
+- Built `StitchTrendCurveHeroCard` + `TrendAreaCanvas` rendering an animated smooth cubic Bezier area curve (vertical Amber gradient fill, Coral peak marker, Lime latest marker, or flat baseline when zero activity exists) across today's 3-hour buckets (`Daily`), 7-day trend (`Weekly`), or 30-day trend (`Monthly`), paired with `MindyMascot` and real Mindy speech-bubble commentary.
+- Updated `AppUsageBreakdownCard` (Coral/Amber/Lime indicator dots and progress bars), `TopicBreakdownCard` (`FlowRow` pill tags with `"ON-DEVICE"` badge, real percentages/confidence, and explicit `"Unavailable"` / disabled sentiment states), `SessionRowCard` (duration pills colored for late-night/high-reel sessions, clicking into `SessionDetailScreen`), `MultiDayTrendsSection` (arch-top daily bars + Day 1 rollup honesty note), `PersonalBaselineCard`, `MindlessScoreBreakdownCard`, and `ExportEntryCard` (`Export JSON`, `Export CSV`, `Open Logs & Export Tools`).
+- Updated `docs/accomplishments.md` (`Manual Test Checklist` included).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime Compose `Canvas` / chart verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed analytics UI changes: zero hardcoded synthetic series or fake deltas; `computeDelta` renders percentages only when both current and prior non-zero periods exist; raw caption/OCR strings remain hidden with only aggregated topic slices and `"Unavailable"` fallback shown; exports stay strictly local via `Exporter.shareIntent` FileProvider. Remaining risk: Compose `Canvas` curve rendering and compilation remain unverified until built and inspected by the user.
+
+### Notes
+- Remaining screens (`Goals`, `Exit Moments`, `Interventions`, `Profile`) await their Stitch HTML designs if dedicated layout updates are desired.
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 15:42
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Applied the refined Stitch v2 layout to `TrendsScreen.kt` while keeping all real telemetry, exports, and honest empty/unavailable states intact:
+
+- Replaced individual app bar cards with `AppProportionBreakdownCard` (segmented Coral/Amber/Lime proportion ribbon + borderless ranked list with circular app monograms and hairline `HorizontalDivider`s).
+- Replaced separate late-night & baseline boxes with `LateNightAndBaselinePair` (`weight(5f)` Coral container late-night card + `weight(7f)` elevated `Personal baseline` card with multi-day progress stepper and `MindyMascot`).
+- Updated `MindlessScoreMeterCard` with per-factor color bars (`S` Amber, `L` Coral, `R` Lime), monospace weight tags, compact disabled-proxies (`E`/`N`) strip, and disclaimer footnote.
+- Updated `TopicPillClusterSection` and converted `SessionTimelineRow` into a vertical rail-and-dot timeline with duration pills.
+- Removed unused `PackageLabels`? Check: preserved imports strictly to what's used (`PackageLabels` removed cleanly since `SessionOverview.displayName` / `AppUsageSummary.displayName` already supply formatted names).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime UI verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed UI changes: all percentages, monograms, calibration bars, and timeline sessions derive strictly from live Room/UsageStats/baseline state with honest unavailable/zero fallbacks and no external requests. Remaining risk: compilation and Compose layout behavior remain unverified until built/run by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 15:52
+
+### Type
+BUG FIX / UPDATE
+
+### Change
+Fixed the `MindlessScoreMeterCard` layout regression in `TrendsScreen.kt` and added unified 5-mascot state mapping across `HomeScreen.kt` and `TrendsScreen.kt`:
+
+- **Root cause:** When `S` (Scroll pace & quick-skips) lacked today scroll samples (`available = false`), `MindlessScoreMeterCard` omitted `S` from active meters and placed 3 factors (`S`, `E`, `N`) into a single unconstrained `Row(SpaceBetween)`, squeezing the 3rd item into vertical 1-character wrapping and stretching the bottom strip into an oversized dark box.
+- Always display `S`, `L`, and `R` together in order (`w=0.35`, `w=0.35`, `w=0.30`) in `MindlessScoreMeterCard` (showing `"Pending"` and factor detail when `S` awaits scroll/reel samples), and stack `E` & `N` cleanly inside a 2-row `Column`.
+- Added shared `pickMascotExpressionForState(...)` helper in `MindyMascot.kt` mapping all 5 drawables (`mascot_overexcited`, `mascot_excited`, `mascot_normal`, `mascot_sad`, `mascot_depressed`) dynamically to live MSS bands/scores (`CALM -> HAPPY/EXCITED`, `MODERATE -> CURIOUS`, `HIGH/late-night/skips -> SAD/DRAINED/UNIMPRESSED`, `score >= 80 / heavy late-night / >= 1.5x daily target -> VERY_SAD`, paused -> `SLEEPY`) across `HomeScreen.kt` and `TrendsScreen.kt`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime UI verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static UI changes: MSS weights and disabled proxies remain transparent and non-clinical, with zero synthetic metrics or external calls. Remaining risk: compile and runtime layout rendering remain unverified until built and observed by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 16:02
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Redesigned **Goals** (`GoalsScreen.kt`) to reproduce the provided Google Stitch `Goals.html` design while keeping all real `MindScrollViewModel`, `AppPrefs`, and `WatchedApps` validation/persistence flows intact and free of synthetic data:
+
+- Added Stitch header with `"Flexible targets. Zero guilt streaks."` and real `last7Days` goal-met badge (`"Day 1 ready"` when zero history).
+- Built `StitchDailyTargetSliderCard` featuring `displaySmall` hours/minutes formatting, live today progress bar, 15m-stepped Material3 `Slider` (`30m`–`5h 00m`), `-15m`/`+15m` controls (`15..480m`), and live 3-tier Mindy reaction (`EXCITED`/`mascot_overexcited` `<=120m`, `HAPPY`/`mascot_excited` `<=210m`, `CURIOUS`/`mascot_normal` `>210m`).
+- Built `StitchBedtimeCard` (tap-to-expand `GoalBedtimeOptions`), Stitch `Switch` cards per tracked app showing real today usage + custom package validation/removal, solid Amber `Offline swap ideas` pill selector + custom input, tone/frequency/language/playful-humor controls, and `StitchMilestoneProgressCard` driven by real `exitMomentsDismissedCount` & late-night status.
+- Recorded changes in `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime UI verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static preference controls: custom packages reuse `WatchedApps` validation (`MindScroll` self-package blocked); custom redirections remain capped at 40 chars / 20 items; target minutes stay clamped (`15..480`); milestone/header counters reflect real local data only; zero network calls. Remaining risk: compile and runtime `Slider`/layout behavior remain unverified until built/run by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 16:12
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Redesigned **Live Interventions** (`InterventionsScreen.kt`) to reproduce the provided Google Stitch `Interventions.html` design while preserving `LiveNudgeCard(...)` (shared with `HomeScreen.kt`), rate-limit controls, quiet hours, and 24h Room nudge history:
+
+- Built `CircleNavButton` header actions (`Back` / `Close`), Coral monospace context header, and Coral 3-tab state preview switcher (`Gentle` → `mascot_normal`, `Prolonged` → `mascot_sad`, `Late-night` → `mascot_depressed`).
+- Built Stitch `32.dp` hero card with `144.dp` Mindy circle stage and `MindScrollSurfaceElevated` speech-bubble showing either the active `pendingNudge` or the selected preview state driven by live threshold/bedtime/app usage context.
+- Added 2-column live telemetry strip (`Today's MSS` + `Cap remaining` / `Over daily cap` derived from real ViewModel state) and thumb-friendly pill CTAs (`Take a 5-min break`, `Switch to <saved alternative>`, `Snooze 15m` / `Dismiss` or `Preview Live Nudge` / `Resume Nudges`), keeping rate-limit/quiet-hours settings and `NudgeHistoryRow` feedback chips intact below.
+- Updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/InterventionsScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime UI verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static UI and intervention controls: no fake telemetry, external URLs, or network permissions; nudge trigger/cooldown limits, quiet hours, local notification/snooze/dismiss actions, and 24h Room retention remain intact. Remaining risk: compile and Compose layout/scroll behavior remain unverified until built and run by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 16:25
+
+### Type
+FEATURE ADDITION / UI REDESIGN
+
+### Change
+Redesigned **Exit Moments** (`ExitMomentsScreen.kt` & `ExitMomentLibrary.kt`) to match Stitch `ExitMoments.html` and added a native Android Home-Screen Roast Popup (`ExitMomentOverlayController.kt`, `ScrollWatcherService.kt`, `AndroidManifest.xml`):
+
+- Upgraded `ExitMomentLibrary.kt` with `ExitMomentMood.ROAST` and `ExitMomentMood.DISAPPOINTED` and unfiltered savage regional roasts across `English`, `English + Hinglish`, `Hindi`, `Telugu`, and `Tamil` when `humorEnabled = true` (retaining calm quotes when humor is disabled).
+- Rebuilt `ExitMomentsScreen.kt` with Stitch pill status header, close icon, regional language pills, `StitchExitPosterCard` (`148.dp` Mindy circle stage + `"Roast me again"` shuffle), full-width Lime `"Back to <activity>"` CTA, and Home-screen popup readiness status/frequency/mute controls.
+- Created `overlay/ExitMomentOverlayController.kt` hosting a `TYPE_ACCESSIBILITY_OVERLAY` (or opt-in `TYPE_APPLICATION_OVERLAY`) centered roast popup over the Home Launcher featuring overlapping top `[Mascot] count` badge, `132.dp` naughty/disappointed Mindy illustration, bold localized roast text, clickable inline language switcher, Amber gradient pill CTA, `"Roast me again"`, and `"Back to MindScroll"`.
+- Added `<intent>` (`ACTION_MAIN` / `CATEGORY_HOME`) to `<queries>` in `AndroidManifest.xml` and wired Home-return detection in `ScrollWatcherService.kt` when closing MindScroll (`this.packageName`) or watched apps while `consentGiven && collectionEnabled && exitMomentsEnabled` and unmuted.
+- Recorded changes in `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/AndroidManifest.xml`
+* `app/src/main/java/com/dynobyte/mindscroll/data/ExitMomentLibrary.kt`
+* `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ExitMomentsScreen.kt`
+* `app/src/main/java/com/dynobyte/mindscroll/overlay/ExitMomentOverlayController.kt` (new)
+* `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+* `docs/accomplishments.md`
+* `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or on-device overlay/launcher verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static overlay and manifest changes: `<queries>` is scoped strictly to `ACTION_MAIN`/`CATEGORY_HOME` launcher detection without adding network or storage permissions (`INTERNET` remains removed via `tools:node="remove"`); popup uses `FLAG_NOT_FOCUSABLE` (`TYPE_ACCESSIBILITY_OVERLAY` or user-approved `TYPE_APPLICATION_OVERLAY`) so system Back/Home navigation is never trapped; overlay requires `consentGiven && collectionEnabled && exitMomentsEnabled` and respects mute/frequency limits. Remaining risk: compile, OEM launcher `TYPE_WINDOW_STATE_CHANGED` behavior, and `WindowManager` popup sizing remain unverified until built and run by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 16:40
+
+### Type
+BUG FIX / UI REDESIGN
+
+### Change
+Fixed the Home-Screen Exit Moment popup reliability bug and redesigned **Profile & Settings** (`ProfileScreen.kt`) to match Stitch `ProfileSettings.html`:
+
+- Refactored `ExitMomentOverlayController.kt` into shared `ExitMomentOverlayHost` using a `WRAP_CONTENT x WRAP_CONTENT` centered overlay (`FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL`) with explicit `✕` close button so OEM fullscreen overlay blocks do not suppress it.
+- Added `MainActivity.onStop()` close tracking (`noteMindScrollClosed`) with a `450ms` `TYPE_APPLICATION_OVERLAY` fallback when `Display over other apps` is granted and no non-home app opened (`ForegroundTracker.current == appCtx.packageName`).
+- Updated `ScrollWatcherService.kt` to trigger Exit Moment popups on launcher returns even if `wasMindScrollClosedRecently()` occurs while `collectionEnabled` is paused (preserving `consentGiven && exitMomentsEnabled` guard), and expanded `refreshHomePackages()` to resolve default + queried `CATEGORY_HOME` activities.
+- Rebuilt `ProfileScreen.kt` with Stitch identity hero card + inline nickname editor, grouped `Mindy & personalization` rows, `App behavior` switches (`Local capture`, `Intervention nudges`, `Home-screen Exit Popups`), expandable Lime `Privacy Center & Permissions` panel (including `Display over other apps`), 2-column `Export JSON` / `Export CSV` pills + status banner, isolated `Delete all local data & log out` pill button, version footer, and collapsible 7-tool `Developer Diagnostics`.
+- Updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ExitMomentOverlayController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or on-device verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed static overlay fallback and profile controls: `TYPE_APPLICATION_OVERLAY` fallback activates strictly when `Settings.canDrawOverlays` is granted, `consentGiven && exitMomentsEnabled` are true, screen is interactive (`Permissions.isScreenOn`), and `ForegroundTracker` confirms no other non-home app took focus; Profile retains explicit destructive confirmation dialogs for baseline delete and full local wipe/logout with zero network calls. Remaining risk: compile and OEM launcher fallback timing remain unverified until built/tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.
+
+---
+
+## Execution — 2026-12-11 16:52
+
+### Type
+NEW FEATURE / UI REDESIGN
+
+### Change
+Created the standalone Google Stitch **Privacy Center** (`PrivacyCenterScreen.kt`) and wired it into `MindScrollRoot.kt` and `ProfileScreen.kt`:
+
+- Built `PrivacyCenterScreen.kt` with Back button + `"Privacy Center"` + `"Offline"` Lime pill header, Mindy `"Zero cloud. Zero trackers."` guide card, `"What / Why / Where"` cards showing real `mindscroll.db` (`+ -wal / -shm`) on-device byte size computed on `Dispatchers.IO` and real `tableCounts`, 5 clickable Android permission rows (`Usage Access`, `Accessibility Service`, `Display Over Apps`, `Notifications`, `Battery Unrestricted`) with live `Granted` / `Needed` pills, real `Export JSON` / `Export CSV` buttons via `Exporter.shareIntent`, and confirmation-gated `Delete all data` (`deleteBaselineAndUsageData()`).
+- Added `"privacy_center"` composable route in `MindScrollRoot.kt` while keeping the `"profile"` tab active in the floating bottom navigation bar.
+- Connected `ProfileScreen.kt`'s Lime Privacy Center banner to `onOpenPrivacyCenter`, streamlined the inline `Baseline & Onboarding` card (`Reset baseline`, `Delete usage data`, `Replay Onboarding`), and removed now-unused `Permissions` / `PermissionActionRow` code from `ProfileScreen.kt`.
+- Updated `docs/accomplishments.md`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `docs/accomplishments.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or runtime UI verification was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed Privacy Center claims and actions: storage description accurately states app-private Android sandbox storage rather than claiming custom encryption; DB size and row counts are read locally on `Dispatchers.IO`; Android Settings intents route through `Permissions.safeStart`; usage deletion requires confirmation (`MindScrollConfirmDialog`); zero network permissions/calls. Remaining risk: compile and navigation/UI behavior remain unverified until built/run by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries remain unchanged.

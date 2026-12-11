@@ -3,6 +3,7 @@ package com.dynobyte.mindscroll.data
 import android.content.Context
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.util.AppPrefs
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -13,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class Repository private constructor(context: Context) {
     private val dao = MindScrollDatabase.get(context).dao()
@@ -150,11 +152,65 @@ class Repository private constructor(context: Context) {
     fun observeSessionsSince(since: Long): Flow<List<AppSession>> =
         dao.observeSessionsSince(since)
 
+    fun observeSessionById(sessionId: Long): Flow<AppSession?> =
+        dao.observeSessionById(sessionId)
+
+    fun observeReelsSince(since: Long): Flow<List<ReelView>> =
+        dao.observeReelsSince(since)
+
+    fun observeReelsInWindow(
+        packageName: String,
+        startEpoch: Long,
+        endEpoch: Long
+    ): Flow<List<ReelView>> = dao.observeReelsInWindow(packageName, startEpoch, endEpoch)
+
+    fun observeScrollCountInWindow(
+        packageName: String,
+        startTime: Long,
+        endTime: Long
+    ): Flow<Int> = dao.observeScrollCountInWindow(packageName, startTime, endTime)
+
+    fun observeEngagementClickCountInWindow(
+        packageName: String,
+        startTime: Long,
+        endTime: Long
+    ): Flow<Int> = dao.observeEngagementClickCountInWindow(packageName, startTime, endTime)
+
+    fun observeRecentNudges(limit: Int = 50): Flow<List<NudgeEvent>> =
+        dao.observeRecentNudges(limit.coerceAtLeast(1))
+
+    fun observePendingNudge(): Flow<NudgeEvent?> = dao.observePendingNudge()
+
+    suspend fun insertNudge(event: NudgeEvent): Long = withContext(Dispatchers.IO) {
+        dao.insertNudgeEvent(event)
+    }
+
+    suspend fun updateNudgeOutcome(
+        id: Long,
+        outcome: String,
+        respondedAtMs: Long = System.currentTimeMillis()
+    ) = withContext(Dispatchers.IO) {
+        dao.updateNudgeOutcome(id, outcome, respondedAtMs)
+    }
+
+    suspend fun countNudgesSince(sinceMs: Long): Int = withContext(Dispatchers.IO) {
+        dao.countNudgesSince(sinceMs)
+    }
+
     fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>> =
         dao.observeScrollsSince(since)
 
     fun observeEngagementClicksSince(since: Long): Flow<List<ClickEvent>> =
         dao.observeEngagementClicksSince(since)
+
+    fun observeTextSnapshotsSince(since: Long): Flow<List<TextSnapshot>> =
+        dao.observeTextSnapshotsSince(since)
+
+    fun observeOcrSnapshotsSince(since: Long): Flow<List<OcrSnapshot>> =
+        dao.observeOcrSnapshotsSince(since)
+
+    fun observeDailySummariesSince(sinceDayStartMs: Long): Flow<List<DailySummary>> =
+        dao.observeDailySummariesSince(sinceDayStartMs)
 
     suspend fun clearAll() {
         dao.clearAll()
@@ -167,7 +223,8 @@ class Repository private constructor(context: Context) {
         textSnapshots = dao.getAllTextSnapshots(),
         appSessions = dao.getAllAppSessions(),
         ocrSnapshots = dao.getAllOcrSnapshots(),
-        reelViews = dao.getAllReelViews()
+        reelViews = dao.getAllReelViews(),
+        dailySummaries = dao.getAllDailySummaries()
     )
 
     private fun enqueue(write: DbWrite) {
@@ -256,10 +313,15 @@ class Repository private constructor(context: Context) {
     private suspend fun retentionLoop() {
         while (true) {
             try {
-                val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
-                val deleted = dao.deleteOlderThan(cutoff)
+                val now = System.currentTimeMillis()
+                val cutoff = now - 24L * 60L * 60L * 1000L
+                val deleted = dao.rollupAndPurgeOlderThan(
+                    cutoff = cutoff,
+                    bedtimeHour = AppPrefs.bedtimeHour.value,
+                    nowMs = now
+                )
                 if (deleted > 0) {
-                    DebugLog.i("MS_DB", "Retention deleted $deleted rows older than 24h")
+                    DebugLog.i("MS_DB", "Retention rolled up and deleted $deleted rows older than 24h")
                 }
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t

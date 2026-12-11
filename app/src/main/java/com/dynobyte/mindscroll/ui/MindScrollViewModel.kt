@@ -8,21 +8,35 @@ import com.dynobyte.mindscroll.collectors.CollectionService
 import com.dynobyte.mindscroll.collectors.ScreenOcrService
 import com.dynobyte.mindscroll.collectors.UsageCollector
 import com.dynobyte.mindscroll.data.AppSession
+import com.dynobyte.mindscroll.data.CaptureReadiness
 import com.dynobyte.mindscroll.data.ClickEvent
 import com.dynobyte.mindscroll.data.JsonCodec
+import com.dynobyte.mindscroll.data.LateNightSummary
+import com.dynobyte.mindscroll.data.LocalMindScrollReadRepository
+import com.dynobyte.mindscroll.data.MindScrollReadRepository
+import com.dynobyte.mindscroll.data.MultiDayTrendsSnapshot
+import com.dynobyte.mindscroll.data.NudgeEvent
 import com.dynobyte.mindscroll.data.OcrSnapshot
 import com.dynobyte.mindscroll.data.PackageCount
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ScrollEvent
+import com.dynobyte.mindscroll.data.SessionDetailData
+import com.dynobyte.mindscroll.data.SessionOverview
 import com.dynobyte.mindscroll.data.TextItem
 import com.dynobyte.mindscroll.data.TextSnapshot
+import com.dynobyte.mindscroll.data.TodayDashboardSnapshot
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.debug.LogLevel
+import com.dynobyte.mindscroll.intelligence.MssResult
+import com.dynobyte.mindscroll.intelligence.PersonalBaseline
+import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
+import com.dynobyte.mindscroll.interventions.InterventionCoordinator
+import com.dynobyte.mindscroll.interventions.NudgeOutcomes
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
@@ -41,10 +55,146 @@ import kotlinx.coroutines.withContext
 class MindScrollViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
     private val repository = Repository.get(application)
+    private val readRepository: MindScrollReadRepository = LocalMindScrollReadRepository.get(application)
     private val since24h = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
     private val todayStart = TimeFormat.todayStart()
 
+    val todayDashboard: StateFlow<TodayDashboardSnapshot> =
+        readRepository.observeTodayDashboard().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            TodayDashboardSnapshot(
+                dayStartEpochMs = todayStart,
+                closedSessionDurationMs = 0L,
+                osForegroundDurationMs = 0L,
+                effectiveTotalDurationMs = 0L,
+                sessionCount = 0,
+                reelCount = 0,
+                reelDwellMs = 0L,
+                quickSkipCount = 0,
+                scrollCount = 0,
+                engagementClickCount = 0,
+                appBreakdowns = emptyList()
+            )
+        )
+
+    val lateNightSummary: StateFlow<LateNightSummary> =
+        readRepository.observeLateNightSummary().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            LateNightSummary(
+                bedtimeHour = AppPrefs.bedtimeHour.value,
+                windowStartMs = 0L,
+                windowEndMs = 0L,
+                sessionCount = 0,
+                durationMs = 0L,
+                reelCount = 0,
+                topPackageName = null,
+                topAppDurationMs = 0L
+            )
+        )
+
+    val captureReadiness: StateFlow<CaptureReadiness> =
+        readRepository.observeCaptureReadiness().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            CaptureReadiness(
+                consentGiven = AppPrefs.consentGiven.value,
+                collectionEnabled = AppPrefs.collectionEnabled.value,
+                accessibilityEnabled = false,
+                usageAccessEnabled = false,
+                notificationsEnabled = false,
+                overlayEnabled = false,
+                overlayAttached = HealthState.overlayAttached.value,
+                batteryUnrestricted = false,
+                serviceRunning = HealthState.collectionServiceRunning.value,
+                accessibilityConnected = HealthState.accessibilityConnected.value,
+                screenCaptureRunning = HealthState.screenCaptureRunning.value,
+                watchedPackages = WatchedApps.enabled.value,
+                activeReelStats = ReelTracker.stats.value
+            )
+        )
+
+    val recentSessionOverviews: StateFlow<List<SessionOverview>> =
+        readRepository.observeRecentSessions(100).stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
+
+    val multiDayTrends: StateFlow<MultiDayTrendsSnapshot> =
+        readRepository.observeMultiDayTrends().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            MultiDayTrendsSnapshot(
+                last7Days = emptyList(),
+                last30Days = emptyList(),
+                historicalDayCount = 0
+            )
+        )
+
+    val personalBaseline: StateFlow<PersonalBaseline> =
+        readRepository.observePersonalBaseline().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PersonalBaseline()
+        )
+
+    val mindlessScore: StateFlow<MssResult> =
+        readRepository.observeMindlessScrollScore().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            MssResult()
+        )
+
+    val topicDistribution: StateFlow<TopicDistributionSummary> =
+        readRepository.observeTopicDistribution().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            TopicDistributionSummary()
+        )
+
+    fun sessionDetail(sessionId: Long): Flow<SessionDetailData?> =
+        readRepository.observeSessionDetail(sessionId)
+
+    fun refreshConsumerSignals() {
+        viewModelScope.launch {
+            readRepository.refreshSnapshotSignals()
+        }
+    }
+
     val consentGiven: StateFlow<Boolean> = AppPrefs.consentGiven
+    val onboardingStep: StateFlow<Int> = AppPrefs.onboardingStep
+    val userDisplayName: StateFlow<String> = AppPrefs.userDisplayName
+    val selfReportedDailyHabit: StateFlow<String> = AppPrefs.selfReportedDailyHabit
+    val contentInterests: StateFlow<Set<String>> = AppPrefs.contentInterests
+    val typicalScrollTimes: StateFlow<Set<String>> = AppPrefs.typicalScrollTimes
+    val bedtimeHour: StateFlow<Int> = AppPrefs.bedtimeHour
+    val alternativeActivities: StateFlow<Set<String>> = AppPrefs.alternativeActivities
+    val reminderPersonality: StateFlow<String> = AppPrefs.reminderPersonality
+    val reminderFrequency: StateFlow<String> = AppPrefs.reminderFrequency
+    val preferredLanguage: StateFlow<String> = AppPrefs.preferredLanguage
+    val dailyUsageTargetMinutes: StateFlow<Int> = AppPrefs.dailyUsageTargetMinutes
+    val humorEnabled: StateFlow<Boolean> = AppPrefs.humorEnabled
+    val exitMomentsEnabled: StateFlow<Boolean> = AppPrefs.exitMomentsEnabled
+    val exitMomentFrequency: StateFlow<String> = AppPrefs.exitMomentFrequency
+    val exitMomentsMutedUntilMs: StateFlow<Long> = AppPrefs.exitMomentsMutedUntilMs
+    val exitMomentsDismissedCount: StateFlow<Int> = AppPrefs.exitMomentsDismissedCount
+    val interventionsEnabled: StateFlow<Boolean> = AppPrefs.interventionsEnabled
+    val nudgeThresholdMinutes: StateFlow<Int> = AppPrefs.nudgeThresholdMinutes
+    val nudgeCooldownMinutes: StateFlow<Int> = AppPrefs.nudgeCooldownMinutes
+    val quietHoursEnabled: StateFlow<Boolean> = AppPrefs.quietHoursEnabled
+    val quietHoursStartHour: StateFlow<Int> = AppPrefs.quietHoursStartHour
+    val quietHoursEndHour: StateFlow<Int> = AppPrefs.quietHoursEndHour
+    val nudgeSnoozedUntilMs: StateFlow<Long> = AppPrefs.nudgeSnoozedUntilMs
+
+    val pendingNudge: StateFlow<NudgeEvent?> =
+        repository.observePendingNudge()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val nudgeHistory: StateFlow<List<NudgeEvent>> =
+        repository.observeRecentNudges(50)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val collectionEnabled: StateFlow<Boolean> = AppPrefs.collectionEnabled
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
@@ -66,6 +216,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     // Live Feed grouping toggle
     private val _groupByReel = MutableStateFlow(false)
     val groupByReel: StateFlow<Boolean> = _groupByReel.asStateFlow()
+
+    private val _logoutInProgress = MutableStateFlow(false)
+    val logoutInProgress: StateFlow<Boolean> = _logoutInProgress.asStateFlow()
 
     fun setOverlayDetailed(detailed: Boolean) {
         AppPrefs.setOverlayDetailed(detailed)
@@ -225,7 +378,103 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun giveConsent() {
         AppPrefs.setConsentGiven(true)
+        AppPrefs.setOnboardingStep(10)
         DebugLog.i("MS_UI", "Onboarding consent accepted")
+    }
+
+    fun replayOnboarding() {
+        AppPrefs.setOnboardingStep(0)
+        AppPrefs.setConsentGiven(false)
+    }
+
+    fun setOnboardingStep(step: Int) = AppPrefs.setOnboardingStep(step)
+
+    fun setUserDisplayName(name: String) = AppPrefs.setUserDisplayName(name)
+
+    fun setSelfReportedDailyHabit(habit: String) = AppPrefs.setSelfReportedDailyHabit(habit)
+
+    fun toggleContentInterest(interest: String) = AppPrefs.toggleContentInterest(interest)
+
+    fun toggleScrollTime(slot: String) = AppPrefs.toggleScrollTime(slot)
+
+    fun setBedtimeHour(hour24: Int) = AppPrefs.setBedtimeHour(hour24)
+
+    fun toggleAlternativeActivity(activity: String) = AppPrefs.toggleAlternativeActivity(activity)
+
+    fun setReminderPersonality(personality: String) = AppPrefs.setReminderPersonality(personality)
+
+    fun setReminderFrequency(frequency: String) = AppPrefs.setReminderFrequency(frequency)
+
+    fun setPreferredLanguage(language: String) = AppPrefs.setPreferredLanguage(language)
+
+    fun setDailyUsageTargetMinutes(minutes: Int) = AppPrefs.setDailyUsageTargetMinutes(minutes)
+
+    fun setHumorEnabled(enabled: Boolean) = AppPrefs.setHumorEnabled(enabled)
+
+    fun addAlternativeActivity(activity: String): String? = AppPrefs.addAlternativeActivity(activity)
+
+    fun setExitMomentsEnabled(enabled: Boolean) = AppPrefs.setExitMomentsEnabled(enabled)
+
+    fun setExitMomentFrequency(frequency: String) = AppPrefs.setExitMomentFrequency(frequency)
+
+    fun muteExitMomentsFor24Hours() {
+        val until = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
+        AppPrefs.setExitMomentsMutedUntilMs(until)
+    }
+
+    fun unmuteExitMoments() = AppPrefs.setExitMomentsMutedUntilMs(0L)
+
+    fun recordExitMomentCompleted() = AppPrefs.incrementExitMomentsDismissed()
+
+    fun setInterventionsEnabled(enabled: Boolean) = AppPrefs.setInterventionsEnabled(enabled)
+
+    fun setNudgeThresholdMinutes(minutes: Int) = AppPrefs.setNudgeThresholdMinutes(minutes)
+
+    fun setNudgeCooldownMinutes(minutes: Int) = AppPrefs.setNudgeCooldownMinutes(minutes)
+
+    fun setQuietHoursEnabled(enabled: Boolean) = AppPrefs.setQuietHoursEnabled(enabled)
+
+    fun setQuietHoursStartHour(hour24: Int) = AppPrefs.setQuietHoursStartHour(hour24)
+
+    fun setQuietHoursEndHour(hour24: Int) = AppPrefs.setQuietHoursEndHour(hour24)
+
+    fun clearNudgeSnooze() = AppPrefs.setNudgeSnoozedUntilMs(0L)
+
+    fun acceptNudge(nudgeId: Long) {
+        viewModelScope.launch {
+            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.ACCEPTED)
+            InterventionCoordinator.cancelNotification(app)
+        }
+    }
+
+    fun snoozeNudge(nudgeId: Long, minutes: Int = 15) {
+        viewModelScope.launch {
+            val until = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
+            AppPrefs.setNudgeSnoozedUntilMs(until)
+            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.SNOOZED)
+            InterventionCoordinator.cancelNotification(app)
+        }
+    }
+
+    fun dismissNudge(nudgeId: Long) {
+        viewModelScope.launch {
+            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.DISMISSED)
+            InterventionCoordinator.cancelNotification(app)
+        }
+    }
+
+    fun markNudgeFeedback(nudgeId: Long, helpful: Boolean) {
+        val outcome = if (helpful) NudgeOutcomes.HELPFUL else NudgeOutcomes.NOT_HELPFUL
+        viewModelScope.launch {
+            repository.updateNudgeOutcome(nudgeId, outcome)
+        }
+    }
+
+    fun triggerPreviewNudge() {
+        viewModelScope.launch {
+            val pkg = WatchedApps.enabled.value.firstOrNull() ?: WatchedApps.INSTAGRAM
+            InterventionCoordinator(app, repository).triggerManualPreview(pkg)
+        }
     }
 
     fun setCollectionEnabled(enabled: Boolean) {
@@ -295,11 +544,55 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun clearAllData() {
         viewModelScope.launch {
-            repository.clearAll()
-            Counters.reset()
-            DebugLog.clear()
+            wipeLocalStoreAndLogs()
             DebugLog.i("MS_DB", "All local data and logs cleared by user")
         }
+    }
+
+    fun resetPersonalBaseline() {
+        AppPrefs.resetBaseline()
+        DebugLog.i("MS_UI", "Personal baseline reset by user")
+    }
+
+    fun deleteBaselineAndUsageData() {
+        viewModelScope.launch {
+            wipeLocalStoreAndLogs()
+            AppPrefs.resetBaseline()
+            readRepository.refreshSnapshotSignals()
+            DebugLog.i("MS_DB", "Personal baseline and usage data deleted by user")
+        }
+    }
+
+    /**
+     * Stops active capture, deletes all local Room tables, cached exports, counters,
+     * logs, and resets preferences and watched apps back to Onboarding.
+     */
+    fun logoutAndClearLocalData() {
+        if (_logoutInProgress.value) return
+        _logoutInProgress.value = true
+        viewModelScope.launch {
+            try {
+                setCollectionEnabled(false)
+                InterventionCoordinator.cancelNotification(app)
+                ReelTracker.resetSession()
+                _manualGroundTruth.value = 0
+                _groupByReel.value = false
+                DebugLog.verbose = false
+                wipeLocalStoreAndLogs()
+                WatchedApps.resetToDefaults()
+                AppPrefs.resetAll()
+                readRepository.refreshSnapshotSignals()
+            } finally {
+                _logoutInProgress.value = false
+            }
+        }
+    }
+
+    private suspend fun wipeLocalStoreAndLogs() {
+        repository.clearAll()
+        Exporter.clearExports(app)
+        Counters.reset()
+        DebugLog.clear()
     }
 
     fun simulateEvents() {

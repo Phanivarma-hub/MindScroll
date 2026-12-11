@@ -2,6 +2,7 @@ package com.dynobyte.mindscroll.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,21 @@ abstract class MindScrollDao {
 
     @Insert
     abstract suspend fun insertReelViews(items: List<ReelView>)
+
+    @Insert
+    abstract suspend fun insertNudgeEvent(event: NudgeEvent): Long
+
+    @Query("UPDATE nudge_history SET outcome = :outcome, respondedAtMs = :respondedAtMs WHERE id = :id")
+    abstract suspend fun updateNudgeOutcome(id: Long, outcome: String, respondedAtMs: Long): Int
+
+    @Query("SELECT * FROM nudge_history ORDER BY triggeredAtMs DESC LIMIT :limit")
+    abstract fun observeRecentNudges(limit: Int): Flow<List<NudgeEvent>>
+
+    @Query("SELECT * FROM nudge_history WHERE outcome = 'PENDING' ORDER BY triggeredAtMs DESC LIMIT 1")
+    abstract fun observePendingNudge(): Flow<NudgeEvent?>
+
+    @Query("SELECT COUNT(*) FROM nudge_history WHERE triggeredAtMs >= :sinceMs")
+    abstract suspend fun countNudgesSince(sinceMs: Long): Int
 
     @Query("UPDATE scroll_events SET countedAsReel = 1, reelId = :reelId WHERE packageName = :packageName AND rawScrollSeq = :rawScrollSeq")
     abstract suspend fun markScrollCounted(packageName: String, rawScrollSeq: Long, reelId: Long): Int
@@ -143,11 +159,32 @@ abstract class MindScrollDao {
     @Query("SELECT * FROM app_sessions WHERE startTime >= :since ORDER BY startTime DESC")
     abstract fun observeSessionsSince(since: Long): Flow<List<AppSession>>
 
+    @Query("SELECT * FROM app_sessions WHERE id = :sessionId LIMIT 1")
+    abstract fun observeSessionById(sessionId: Long): Flow<AppSession?>
+
+    @Query("SELECT * FROM reel_views WHERE startEpoch >= :since ORDER BY startEpoch DESC")
+    abstract fun observeReelsSince(since: Long): Flow<List<ReelView>>
+
+    @Query("SELECT * FROM reel_views WHERE packageName = :packageName AND startEpoch >= :startEpoch AND startEpoch <= :endEpoch ORDER BY startEpoch ASC")
+    abstract fun observeReelsInWindow(packageName: String, startEpoch: Long, endEpoch: Long): Flow<List<ReelView>>
+
+    @Query("SELECT COUNT(*) FROM scroll_events WHERE packageName = :packageName AND timestamp >= :startTime AND timestamp <= :endTime")
+    abstract fun observeScrollCountInWindow(packageName: String, startTime: Long, endTime: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM click_events WHERE packageName = :packageName AND timestamp >= :startTime AND timestamp <= :endTime AND isEngagement = 1")
+    abstract fun observeEngagementClickCountInWindow(packageName: String, startTime: Long, endTime: Long): Flow<Int>
+
     @Query("SELECT * FROM scroll_events WHERE timestamp >= :since ORDER BY timestamp ASC")
     abstract fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>>
 
     @Query("SELECT * FROM click_events WHERE timestamp >= :since AND isEngagement = 1 ORDER BY timestamp ASC")
     abstract fun observeEngagementClicksSince(since: Long): Flow<List<ClickEvent>>
+
+    @Query("SELECT * FROM text_snapshots WHERE timestamp >= :since ORDER BY timestamp DESC LIMIT 200")
+    abstract fun observeTextSnapshotsSince(since: Long): Flow<List<TextSnapshot>>
+
+    @Query("SELECT * FROM ocr_snapshots WHERE timestamp >= :since AND lineCount > 0 ORDER BY timestamp DESC LIMIT 200")
+    abstract fun observeOcrSnapshotsSince(since: Long): Flow<List<OcrSnapshot>>
 
     @Query("SELECT * FROM scroll_events ORDER BY timestamp ASC")
     abstract suspend fun getAllScrollEvents(): List<ScrollEvent>
@@ -167,6 +204,33 @@ abstract class MindScrollDao {
     @Query("SELECT * FROM reel_views ORDER BY startEpoch ASC")
     abstract suspend fun getAllReelViews(): List<ReelView>
 
+    @Query("SELECT * FROM app_sessions WHERE startTime < :cutoff")
+    abstract suspend fun getSessionsOlderThan(cutoff: Long): List<AppSession>
+
+    @Query("SELECT * FROM reel_views WHERE startEpoch < :cutoff")
+    abstract suspend fun getReelsOlderThan(cutoff: Long): List<ReelView>
+
+    @Query("SELECT * FROM scroll_events WHERE timestamp < :cutoff")
+    abstract suspend fun getScrollsOlderThan(cutoff: Long): List<ScrollEvent>
+
+    @Query("SELECT * FROM click_events WHERE timestamp < :cutoff AND isEngagement = 1")
+    abstract suspend fun getEngagementClicksOlderThan(cutoff: Long): List<ClickEvent>
+
+    @Query("SELECT * FROM daily_summary WHERE dayStartMs = :dayStartMs AND packageName = :packageName LIMIT 1")
+    abstract suspend fun getDailySummary(dayStartMs: Long, packageName: String): DailySummary?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertDailySummaries(items: List<DailySummary>)
+
+    @Query("SELECT * FROM daily_summary WHERE dayStartMs >= :sinceDayStartMs ORDER BY dayStartMs ASC")
+    abstract fun observeDailySummariesSince(sinceDayStartMs: Long): Flow<List<DailySummary>>
+
+    @Query("SELECT * FROM daily_summary ORDER BY dayStartMs ASC, packageName ASC")
+    abstract suspend fun getAllDailySummaries(): List<DailySummary>
+
+    @Query("DELETE FROM daily_summary")
+    abstract suspend fun clearDailySummaries(): Int
+
     @Query("DELETE FROM scroll_events WHERE timestamp < :cutoff")
     abstract suspend fun deleteOldScrollEvents(cutoff: Long): Int
 
@@ -184,6 +248,9 @@ abstract class MindScrollDao {
 
     @Query("DELETE FROM reel_views WHERE startEpoch < :cutoff")
     abstract suspend fun deleteOldReelViews(cutoff: Long): Int
+
+    @Query("DELETE FROM nudge_history WHERE triggeredAtMs < :cutoff")
+    abstract suspend fun deleteOldNudgeEvents(cutoff: Long): Int
 
     @Query("DELETE FROM scroll_events")
     abstract suspend fun clearScrollEvents(): Int
@@ -203,6 +270,9 @@ abstract class MindScrollDao {
     @Query("DELETE FROM reel_views")
     abstract suspend fun clearReelViews(): Int
 
+    @Query("DELETE FROM nudge_history")
+    abstract suspend fun clearNudgeEvents(): Int
+
     @Transaction
     open suspend fun deleteOlderThan(cutoff: Long): Int {
         return deleteOldScrollEvents(cutoff) +
@@ -210,7 +280,32 @@ abstract class MindScrollDao {
             deleteOldTextSnapshots(cutoff) +
             deleteOldAppSessions(cutoff) +
             deleteOldOcrSnapshots(cutoff) +
-            deleteOldReelViews(cutoff)
+            deleteOldReelViews(cutoff) +
+            deleteOldNudgeEvents(cutoff)
+    }
+
+    @Transaction
+    open suspend fun rollupAndPurgeOlderThan(
+        cutoff: Long,
+        bedtimeHour: Int,
+        nowMs: Long
+    ): Int {
+        val deltas = DailySummaryRollup.aggregateExpiredRows(
+            sessions = getSessionsOlderThan(cutoff),
+            reels = getReelsOlderThan(cutoff),
+            scrolls = getScrollsOlderThan(cutoff),
+            engagementClicks = getEngagementClicksOlderThan(cutoff),
+            bedtimeHour = bedtimeHour,
+            nowMs = nowMs
+        )
+        if (deltas.isNotEmpty()) {
+            val merged = deltas.map { delta ->
+                val existing = getDailySummary(delta.dayStartMs, delta.packageName)
+                DailySummaryRollup.mergeDailySummary(existing, delta, nowMs)
+            }
+            upsertDailySummaries(merged)
+        }
+        return deleteOlderThan(cutoff)
     }
 
     @Transaction
@@ -221,5 +316,7 @@ abstract class MindScrollDao {
         clearAppSessions()
         clearOcrSnapshots()
         clearReelViews()
+        clearNudgeEvents()
+        clearDailySummaries()
     }
 }

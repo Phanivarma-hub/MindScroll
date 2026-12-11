@@ -25,7 +25,8 @@ data class ExportBundle(
     val appSessions: List<com.dynobyte.mindscroll.data.AppSession>,
     val ocrSnapshots: List<com.dynobyte.mindscroll.data.OcrSnapshot>,
     val reelViews: List<com.dynobyte.mindscroll.data.ReelView>,
-    val logs: List<LogLine>
+    val logs: List<LogLine>,
+    val dailySummaries: List<com.dynobyte.mindscroll.data.DailySummary> = emptyList()
 )
 
 object Exporter {
@@ -45,7 +46,8 @@ object Exporter {
                 appSessions = all.appSessions,
                 ocrSnapshots = all.ocrSnapshots,
                 reelViews = all.reelViews,
-                logs = DebugLog.lines.value
+                logs = DebugLog.lines.value,
+                dailySummaries = all.dailySummaries
             )
             val file = File(
                 exportsDir(context),
@@ -170,8 +172,26 @@ object Exporter {
                 }
             )
 
+            val summaryFile = File(dir, "daily_summary.csv")
+            writeCsv(
+                summaryFile,
+                listOf(
+                    "dayStartMs", "packageName", "sessionCount", "sessionDurationMs",
+                    "reelCount", "reelDwellMs", "scrollCount", "engagementClickCount",
+                    "lateNightDurationMs", "updatedAtMs"
+                ),
+                all.dailySummaries.map {
+                    listOf(
+                        it.dayStartMs, it.packageName, it.sessionCount, it.sessionDurationMs,
+                        it.reelCount, it.reelDwellMs, it.scrollCount, it.engagementClickCount,
+                        it.lateNightDurationMs, it.updatedAtMs
+                    )
+                }
+            )
+
             val files = listOf(
-                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile, logsFile
+                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile, logsFile,
+                summaryFile
             )
             DebugLog.i("MS_UI", "Exported CSV files to ${dir.absolutePath}")
             files
@@ -185,6 +205,10 @@ object Exporter {
         file.writeText(DebugLog.asText())
         DebugLog.i("MS_UI", "Wrote logs: ${file.absolutePath}")
         file
+    }
+
+    suspend fun clearExports(context: Context) = withContext(Dispatchers.IO) {
+        File(context.cacheDir, "exports").deleteRecursively()
     }
 
     fun shareIntent(context: Context, files: List<File>, mimeType: String): Intent {
