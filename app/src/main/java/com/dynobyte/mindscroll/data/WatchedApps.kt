@@ -75,6 +75,14 @@ object WatchedApps {
         persist()
     }
 
+    fun resetToDefaults() {
+        _custom.value = emptySet()
+        _enabled.value = DEFAULT_PACKAGES
+        if (::prefs.isInitialized) {
+            prefs.edit().clear().apply()
+        }
+    }
+
     fun isValidPackageName(packageName: String): Boolean =
         packageNameRegex.matches(packageName.trim())
 

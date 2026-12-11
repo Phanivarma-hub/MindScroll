@@ -13,16 +13,17 @@ import androidx.room.RoomDatabase
         AppSession::class,
         OcrSnapshot::class,
         ReelView::class,
+        NudgeEvent::class,
+        DailySummary::class,
         ReelDigestEntity::class,
         WordStatEntity::class,
         WordAuthorEntity::class,
         WordPairEntity::class,
         NudgeEventEntity::class,
-        ActionEventEntity::class,
         SavedReelEntity::class,
         ModelStateEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = false
 )
 abstract class MindScrollDatabase : RoomDatabase() {
@@ -39,10 +40,10 @@ abstract class MindScrollDatabase : RoomDatabase() {
                     MindScrollDatabase::class.java,
                     "mindscroll.db"
                 )
-                    // Version 3 -> 4 is additive (MIGRATION_3_4). Versions 1 and 2
-                    // predate the current schema and cannot be linked retroactively,
-                    // so those installs intentionally reset local data. Exports keep working.
-                    .addMigrations(MIGRATION_3_4)
+                    // Versions 3->4->5->6 are additive and idempotent across both branches;
+                    // 6->7 drops bandit action_event and ModelStateEntity.banditJson.
+                    // Versions 1 and 2 predate the current schema and reset local data.
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigrationFrom(1, 2)
                     .build()
                     .also { instance = it }

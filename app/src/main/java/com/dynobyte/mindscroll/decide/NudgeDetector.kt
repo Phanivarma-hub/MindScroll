@@ -303,7 +303,6 @@ class NudgeDetector {
             weightsJson = gson.toJson(snap),
             muJson = gson.toJson(snap.mu),
             sdJson = gson.toJson(snap.variance.map { sqrt(it) }),
-            banditJson = "{}",
             samples = snap.baselineCount,
             updatedAt = System.currentTimeMillis(),
             prevWeightsJson = null

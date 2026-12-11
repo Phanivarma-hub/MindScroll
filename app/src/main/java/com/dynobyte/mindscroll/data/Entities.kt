@@ -113,6 +113,40 @@ data class OcrSnapshot(
     val checkpointElapsedMs: Long? = null
 )
 
+@Entity(
+    tableName = "nudge_history",
+    indices = [Index("triggeredAtMs"), Index("packageName")]
+)
+data class NudgeEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val triggeredAtMs: Long,
+    val packageName: String,
+    val triggerReason: String,
+    val headline: String,
+    val body: String,
+    val suggestion: String? = null,
+    val outcome: String = "PENDING",
+    val respondedAtMs: Long? = null
+)
+
+@Entity(
+    tableName = "daily_summary",
+    primaryKeys = ["dayStartMs", "packageName"],
+    indices = [Index("dayStartMs"), Index("packageName")]
+)
+data class DailySummary(
+    val dayStartMs: Long,
+    val packageName: String,
+    val sessionCount: Int,
+    val sessionDurationMs: Long,
+    val reelCount: Int,
+    val reelDwellMs: Long,
+    val scrollCount: Int,
+    val engagementClickCount: Int,
+    val lateNightDurationMs: Long,
+    val updatedAtMs: Long
+)
+
 data class TextItem(
     val text: String,
     val className: String?,
@@ -134,9 +168,9 @@ data class AllData(
     val reelDigests: List<ReelDigestEntity> = emptyList(),
     val wordStats: List<WordStatEntity> = emptyList(),
     val nudgeEvents: List<NudgeEventEntity> = emptyList(),
-    val actionEvents: List<ActionEventEntity> = emptyList(),
     val savedReels: List<SavedReelEntity> = emptyList(),
-    val modelStates: List<ModelStateEntity> = emptyList()
+    val modelStates: List<ModelStateEntity> = emptyList(),
+    val dailySummaries: List<DailySummary> = emptyList()
 )
 
 object JsonCodec {

@@ -7,6 +7,8 @@
     <string name="collection_channel_description">Persistent live counters while collection is enabled.</string>
     <string name="screen_capture_channel_name">Screen capture OCR</string>
     <string name="screen_capture_channel_description">Shown while optional on-device OCR screen capture is running.</string>
+    <string name="interventions_channel_name">MindScroll nudges</string>
+    <string name="interventions_channel_description">Gentle, dismissible break nudges based on your session limits.</string>
 
     <string name="notification_collection_title">MindScroll Base is collecting</string>
     <string name="notification_collection_text">Starting collectors…</string>

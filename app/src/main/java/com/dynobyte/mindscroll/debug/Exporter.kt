@@ -26,13 +26,13 @@ data class ExportBundle(
     val ocrSnapshots: List<com.dynobyte.mindscroll.data.OcrSnapshot>,
     val reelViews: List<com.dynobyte.mindscroll.data.ReelView>,
     val reelDigests: List<com.dynobyte.mindscroll.data.ReelDigestEntity>,
-    val actionEvents: List<com.dynobyte.mindscroll.data.ActionEventEntity>,
     val modelStates: List<com.dynobyte.mindscroll.data.ModelStateEntity>,
     val wordStats: List<com.dynobyte.mindscroll.data.WordStatEntity>,
     val wordAuthors: List<com.dynobyte.mindscroll.data.WordAuthorEntity>,
     val wordPairs: List<com.dynobyte.mindscroll.data.WordPairEntity>,
     val savedReels: List<com.dynobyte.mindscroll.data.SavedReelEntity>,
-    val logs: List<LogLine>
+    val logs: List<LogLine>,
+    val dailySummaries: List<com.dynobyte.mindscroll.data.DailySummary> = emptyList()
 )
 
 object Exporter {
@@ -42,7 +42,6 @@ object Exporter {
         withContext(Dispatchers.IO) {
             val all = repository.snapshotAll()
             val reelDigests = repository.getAllReelDigests()
-            val actionEvents = repository.getAllActionEvents()
             val modelStates = repository.getAllModelStates()
             val wordStats = repository.getAllWordStats()
             val wordAuthors = repository.getAllWordAuthors()
@@ -61,13 +60,13 @@ object Exporter {
                 ocrSnapshots = all.ocrSnapshots,
                 reelViews = all.reelViews,
                 reelDigests = reelDigests,
-                actionEvents = actionEvents,
                 modelStates = modelStates,
                 wordStats = wordStats,
                 wordAuthors = wordAuthors,
                 wordPairs = wordPairs,
                 savedReels = savedReels,
-                logs = DebugLog.lines.value
+                logs = DebugLog.lines.value,
+                dailySummaries = all.dailySummaries
             )
             val file = File(
                 exportsDir(context),
@@ -211,34 +210,18 @@ object Exporter {
                 }
             )
 
-            val actionEventFile = File(dir, "action_event.csv")
-            val actionEvents = repository.getAllActionEvents()
-            writeCsv(
-                actionEventFile,
-                listOf(
-                    "id", "reelId", "arm", "shownAt", "tappedAt", "returnDwellMs",
-                    "reward", "modelVersion"
-                ),
-                actionEvents.map { it ->
-                    listOf(
-                        it.id, it.reelId, it.arm, it.shownAt, it.tappedAt,
-                        it.returnDwellMs, it.reward, it.modelVersion
-                    )
-                }
-            )
-
             val modelStateFile = File(dir, "model_state.csv")
             val modelStates = repository.getAllModelStates()
             writeCsv(
                 modelStateFile,
                 listOf(
-                    "key", "version", "weightsJson", "muJson", "sdJson", "banditJson",
+                    "key", "version", "weightsJson", "muJson", "sdJson",
                     "samples", "updatedAt", "prevWeightsJson"
                 ),
                 modelStates.map { it ->
                     listOf(
                         it.key, it.version, it.weightsJson, it.muJson, it.sdJson,
-                        it.banditJson, it.samples, it.updatedAt, it.prevWeightsJson
+                        it.samples, it.updatedAt, it.prevWeightsJson
                     )
                 }
             )
@@ -292,10 +275,27 @@ object Exporter {
                 }
             )
 
+            val summaryFile = File(dir, "daily_summary.csv")
+            writeCsv(
+                summaryFile,
+                listOf(
+                    "dayStartMs", "packageName", "sessionCount", "sessionDurationMs",
+                    "reelCount", "reelDwellMs", "scrollCount", "engagementClickCount",
+                    "lateNightDurationMs", "updatedAtMs"
+                ),
+                all.dailySummaries.map {
+                    listOf(
+                        it.dayStartMs, it.packageName, it.sessionCount, it.sessionDurationMs,
+                        it.reelCount, it.reelDwellMs, it.scrollCount, it.engagementClickCount,
+                        it.lateNightDurationMs, it.updatedAtMs
+                    )
+                }
+            )
+
             val files = listOf(
                 scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile,
-                logsFile, reelDigestFile, actionEventFile, modelStateFile,
-                wordStatFile, wordAuthorFile, wordPairFile, savedReelFile
+                logsFile, reelDigestFile, modelStateFile,
+                wordStatFile, wordAuthorFile, wordPairFile, savedReelFile, summaryFile
             )
             DebugLog.i("MS_UI", "Exported CSV files to ${dir.absolutePath}")
             files
@@ -309,6 +309,10 @@ object Exporter {
         file.writeText(DebugLog.asText())
         DebugLog.i("MS_UI", "Wrote logs: ${file.absolutePath}")
         file
+    }
+
+    suspend fun clearExports(context: Context) = withContext(Dispatchers.IO) {
+        File(context.cacheDir, "exports").deleteRecursively()
     }
 
     fun shareIntent(context: Context, files: List<File>, mimeType: String): Intent {

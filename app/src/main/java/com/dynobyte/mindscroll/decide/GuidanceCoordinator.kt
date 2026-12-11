@@ -1,15 +1,10 @@
 package com.dynobyte.mindscroll.decide
 
-import com.dynobyte.mindscroll.data.ActionEventEntity
-import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.NudgeEventEntity
 import com.dynobyte.mindscroll.data.Repository
-import com.dynobyte.mindscroll.data.SavedReelEntity
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.learn.ModelTrainer
-import com.dynobyte.mindscroll.learn.RewardSettlement
-import com.dynobyte.mindscroll.learn.RewardTracker
 import com.dynobyte.mindscroll.overlay.GuidanceCardController
 import com.dynobyte.mindscroll.reels.CurrentReel
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
@@ -19,6 +14,7 @@ import com.dynobyte.mindscroll.understand.DigestBuilder
 import com.dynobyte.mindscroll.understand.FillerScorer
 import com.dynobyte.mindscroll.understand.ReelDigest
 import java.util.Calendar
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private const val TAG = "MS_DECIDE"
 
@@ -38,30 +35,15 @@ private enum class CardKind { NUDGE, ACTIVITY }
  *
  * - **Nudge** — [FastScrollNudgeDetector]. Doomscrolling only. Fires after three reels
  *   flicked in under two seconds. The card is a plain interruption: "Stop. Wait 5
- *   seconds. Breathe." No action button, no URI, no bandit, no reward.
- * - **Activity** — [ActivityRecommender]. Unrelated to doomscrolling. Fires on a reel
- *   counter, so a session the detector never flags still gets suggestions. The card
- *   offers one tap chosen by [ActionRanker] and scored by [RewardTracker].
- *
- * Both used to hang off the same `nudgeDue` flag, so the recommendation only ever
- * appeared while the user was doomscrolling, and the nudge arrived with an action button
- * bolted onto it. They are gated on separate counters here and share only the overlay,
- * which holds one card at a time.
+ *   seconds. Breathe." No action button, no URI, no LLM call.
+ * - **Activity** — [ActivityRecommender]. Unrelated to doomscrolling. Fires every 20
+ *   watched reels (>= 5 s dwell), asks the LLM for one actionable link, and opens it on tap.
  *
  * Timing follows each system's real data dependency: the nudge is raised from
  * [onCloseStarted] because dwell time alone decides it, while the activity is raised from
- * [onDigestReady] because choosing an arm needs the digest. An interruption therefore
- * lands during the scroll instead of after the OCR round trip.
- *
- * [NudgeDetector] is still driven on every reel, still persisted by [ModelTrainer], and
- * its `p` is still surfaced to the debug view, but it no longer gates a card. Its features
- * are standardised against an EWMA of the user's own recent reels, so a long fast session
- * drags the baseline with it and `p` falls back below the enter threshold; on the shipped
- * data a reel flicked in under two seconds pushes `p` toward zero, which is exactly when an
- * interruption is wanted. A streak counter cannot drift that way.
- *
- * A card consumes a per-session slot only after it was attached to the window, so a failed
- * overlay never burns the quota.
+ * [onDigestReady] because the LLM needs the reel digest. The LLM network request runs
+ * asynchronously off the digest channel so slow or failed network calls never block
+ * fast-scroll nudge detection on subsequent reels.
  */
 class GuidanceCoordinator(
     private val repository: Repository,
@@ -69,7 +51,6 @@ class GuidanceCoordinator(
     private val detector: NudgeDetector,
     private val nudge: FastScrollNudgeDetector,
     private val activity: ActivityRecommender,
-    private val ranker: ActionRanker,
     private val trainer: ModelTrainer,
     private val card: GuidanceCardController,
     private val launcher: ActionLauncher
@@ -88,20 +69,15 @@ class GuidanceCoordinator(
 
     private class ActiveCard(
         val kind: CardKind,
-        val actionEventId: Long,
-        val nudgeEventId: Long,
-        val arm: ActionArm,
-        val digest: ReelDigest?,
-        val reel: CurrentReel,
-        val features: FloatArray
+        val recommendation: Recommendation?,
+        val reel: CurrentReel
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val startMutex = Mutex()
     private val stateLock = Any()
     private val factsQueue = ArrayDeque<NudgeFacts>()
-
-    private val rewardTracker = RewardTracker(repository, scope, ::onRewardSettled)
+    private val activityInFlight = AtomicBoolean(false)
 
     @Volatile
     private var started = false
@@ -112,11 +88,6 @@ class GuidanceCoordinator(
     @Volatile
     private var active: ActiveCard? = null
 
-    /**
-     * Close step for one reel. Advances every counter, then raises the interruption card
-     * immediately if the streak is through. Each stage is order-independent so a failure in
-     * one cannot silence the others.
-     */
     override suspend fun onCloseStarted(
         reel: CurrentReel,
         dwellMs: Long,
@@ -126,13 +97,11 @@ class GuidanceCoordinator(
         ensureStarted()
         val facts = takeFacts() ?: fallbackFacts(reel)
         trainer.onSessionSeen(facts.sessionId)
-        ranker.onSession(facts.sessionId)
-        rewardTracker.onReelClosed(reel.startEpoch, dwellMs)
 
         // Driven for its baseline and the debug view; no longer the gate for a card.
         val model = detector.ingest(dwellMs, atEpoch, facts)
         val nudgeUpdate = nudge.ingest(dwellMs, atEpoch, facts)
-        val activityUpdate = activity.ingest(facts, atEpoch)
+        val activityUpdate = activity.ingest(facts, dwellMs, atEpoch)
 
         val entry = Pending(
             reel = reel,
@@ -166,48 +135,41 @@ class GuidanceCoordinator(
         }
     }
 
-    /**
-     * Digest step for the same reel. Only the activity card needs this stage, because the
-     * ranker reads the digest to pick an arm.
-     */
     override suspend fun onDigestReady(
         reel: CurrentReel,
         dwellMs: Long,
         digest: ReelDigest?,
         atEpoch: Long
     ) {
-        val pending = pending ?: return
-        if (pending.reel.key != reel.key) return
-        if (!pending.activityDue) return
-        // One overlay, one card. An interruption in flight is never replaced by a suggestion,
-        // and the counter stays armed, so the next digest that finds it free shows the card.
+        val currentPending = pending ?: return
+        if (currentPending.reel.key != reel.key) return
+        if (!currentPending.activityDue) return
         if (active != null || card.isShowing) return
 
-        showActivity(pending, digest, atEpoch)
+        launchActivityRecommendation(currentPending, digest)
     }
 
-    /** Interruption card: fixed message, dismiss only. No arm, no intent, no bandit. */
-    private fun showNudge(pending: Pending, atEpoch: Long) {
-        if (active != null || card.isShowing) return
-        val handle = ActiveCard(
-            kind = CardKind.NUDGE,
-            actionEventId = 0L,
-            nudgeEventId = 0L,
-            arm = ActionArm.DO_NOTHING,
-            digest = null,
-            reel = pending.reel,
-            features = FloatArray(0)
-        )
-        val shown = card.showNudge(
-            message = FastScrollNudgeDetector.CARD_MESSAGE,
-            onDismiss = { onNudgeDismissed(handle) }
-        )
-        if (!shown) {
+    private suspend fun showNudge(pending: Pending, atEpoch: Long) {
+        val attached = withContext(Dispatchers.Main.immediate) {
+            if (active != null || card.isShowing) return@withContext false
+            val handle = ActiveCard(
+                kind = CardKind.NUDGE,
+                recommendation = null,
+                reel = pending.reel
+            )
+            val shown = card.showNudge(
+                message = FastScrollNudgeDetector.CARD_MESSAGE,
+                onDismiss = { onNudgeDismissed(handle) }
+            )
+            if (!shown) return@withContext false
+            active = handle
+            true
+        }
+        if (!attached) {
             DebugLog.w(TAG, "NUDGE_SKIP reason=attach-failed")
             return
         }
 
-        active = handle
         nudge.markCardShown()
         persistNudge()
         logNudgeEvent(pending, atEpoch)
@@ -223,7 +185,6 @@ class GuidanceCoordinator(
         DebugLog.i(TAG, "NUDGE_DISMISSED")
     }
 
-    /** The interruption is recorded, never as an action: there was nothing to act on. */
     private fun logNudgeEvent(pending: Pending, atEpoch: Long) {
         val row = NudgeEventEntity(
             sessionId = pending.facts.sessionId,
@@ -245,105 +206,80 @@ class GuidanceCoordinator(
         }
     }
 
-    /** Suggestion card: one action chosen by the bandit. */
-    private suspend fun showActivity(pending: Pending, digest: ReelDigest?, atEpoch: Long) {
-        val sessionStats = ReelTracker.stats.value
-        val context = ActionContext(
-            topicConfidence = digest?.topicConfidence ?: 0f,
-            wantedWeight = digest?.wantedWeight ?: 0f,
-            sessionDepth = sessionStats.sessionCount.coerceAtLeast(pending.facts.sessionReelCount),
-            nudgeP = detector.lastP,
-            doomFlag = nudge.state != NudgeState.CALM,
-            daypart = daypart()
-        )
-        val result = ranker.rank(digest, context) { arm ->
-            ranker.canShow(arm, pending.reel.author, pending.facts.sessionId, atEpoch)
-        }
-        publishDebug(result = result)
+    private fun launchActivityRecommendation(pending: Pending, digest: ReelDigest?) {
+        if (!activityInFlight.compareAndSet(false, true)) return
 
-        val chosen = result.chosen
-        if (chosen == null) {
-            val top = result.scores.entries
-                .sortedByDescending { it.value }
-                .take(3)
-                .joinToString { "${it.key}=${"%.2f".format(it.value)}" }
-            DebugLog.d(TAG, "ACTIVITY_SKIP reason=rank scores=$top")
-            return
-        }
-        val uri = if (chosen == ActionArm.SAVE_LOCAL) null else ActionUris.forArm(chosen, digest)
-        if (chosen != ActionArm.SAVE_LOCAL && uri == null) {
-            DebugLog.d(TAG, "ACTIVITY_SKIP reason=no-uri arm=$chosen")
-            return
-        }
+        scope.launch {
+            try {
+                val sessionStats = ReelTracker.stats.value
+                val context = RecommendationContext(
+                    authorFallback = pending.reel.author,
+                    dwellMs = pending.dwellMs,
+                    sessionDepth = sessionStats.sessionCount
+                        .coerceAtLeast(pending.facts.sessionReelCount),
+                    daypart = daypart()
+                )
+                val recommendation = activity.getRecommendation(digest, context) { msg, err ->
+                    if (err != null) DebugLog.e(TAG, msg, err) else DebugLog.w(TAG, msg)
+                }
+                if (recommendation == null) {
+                    DebugLog.d(TAG, "ACTIVITY_SKIP reason=llm")
+                    return@launch
+                }
 
-        val actionId = repository.insertActionEvent(
-            ActionEventEntity(
-                reelId = pending.reel.reelId,
-                arm = chosen.name,
-                shownAt = atEpoch,
-                tappedAt = null,
-                returnDwellMs = null,
-                reward = 0f,
-                modelVersion = ranker.modelVersion
-            )
-        )
-        val handle = ActiveCard(
-            kind = CardKind.ACTIVITY,
-            actionEventId = actionId,
-            nudgeEventId = 0L,
-            arm = chosen,
-            digest = digest,
-            reel = pending.reel,
-            features = result.features
-        )
-        val shown = card.showActivity(
-            contextLine = null,
-            actionLabel = actionLabel(chosen, digest),
-            onAction = { onCardAction(handle) },
-            onDismiss = { onCardDismissed(handle) }
-        )
-        if (!shown) {
-            settleAction(actionId, dwellMs = null, reward = 0f)
-            DebugLog.w(TAG, "ACTIVITY_SKIP reason=attach-failed arm=$chosen")
-            return
-        }
+                val attached = withContext(Dispatchers.Main.immediate) {
+                    if (active != null || card.isShowing || !ReelTracker.inReelsMode.value) {
+                        return@withContext false
+                    }
+                    val handle = ActiveCard(
+                        kind = CardKind.ACTIVITY,
+                        recommendation = recommendation,
+                        reel = pending.reel
+                    )
+                    val shown = card.showActivity(
+                        url = recommendation.url,
+                        label = recommendation.label,
+                        onAction = { onCardAction(handle) },
+                        onDismiss = { onCardDismissed(handle) }
+                    )
+                    if (!shown) return@withContext false
+                    active = handle
+                    true
+                }
+                if (!attached) {
+                    DebugLog.w(TAG, "ACTIVITY_SKIP reason=attach-failed")
+                    return@launch
+                }
 
-        active = handle
-        activity.markCardShown(atEpoch)
-        ranker.markShown(chosen, pending.reel.author, pending.facts.sessionId, atEpoch)
-        rewardTracker.onCardShown(actionId, chosen, result.features, atEpoch)
-        persistActivity()
-        persistRanker()
-        DebugLog.i(
-            TAG,
-            "ACTIVITY_SHOWN arm=$chosen explore=${result.explore} " +
-                "reels=${pending.activityReels}"
-        )
+                activity.markCardShown(System.currentTimeMillis())
+                persistActivity()
+                publishDebug(recommendation = recommendation)
+                DebugLog.i(
+                    TAG,
+                    "ACTIVITY_SHOWN type=${recommendation.type.wireName} " +
+                        "reels=${pending.activityReels}"
+                )
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                DebugLog.e(TAG, "Activity recommendation failed", t)
+            } finally {
+                activityInFlight.set(false)
+            }
+        }
     }
 
     private fun onCardAction(handle: ActiveCard) {
         if (active !== handle) return
         active = null
-        val now = System.currentTimeMillis()
-        rewardTracker.onCardTapped(now, expectsReturn = handle.arm != ActionArm.SAVE_LOCAL)
-
-        if (handle.arm == ActionArm.SAVE_LOCAL) {
-            saveLocal(handle)
-        } else {
-            val uri = ActionUris.forArm(handle.arm, handle.digest)
-            if (uri != null) {
-                // The only ACTION_VIEW call in the app. Reached only from this tap.
-                launcher.launch(uri)
-            }
-        }
-        persistRanker()
+        val recommendation = handle.recommendation ?: return
+        // The only ACTION_VIEW call in the app. Reached only from this tap.
+        launcher.launch(recommendation.url)
         publishDebug()
     }
 
     private fun onCardDismissed(handle: ActiveCard) {
         if (active !== handle) return
         active = null
-        rewardTracker.onCardResolvedWithoutTap()
         // The counter resets here so a rejected suggestion does not reappear on the very next
         // reel; the cooldown inside ActivityRecommender keeps it away for longer.
         activity.resolveCard(System.currentTimeMillis())
@@ -352,7 +288,7 @@ class GuidanceCoordinator(
     }
 
     fun shutdown() {
-        rewardTracker.shutdown()
+        active = null
         card.detach()
         scope.cancel()
     }
@@ -383,16 +319,6 @@ class GuidanceCoordinator(
 
     override fun updateStats(stats: ReelStats) = Unit
 
-    private fun onRewardSettled(settlement: RewardSettlement) {
-        ranker.update(
-            settlement.arm,
-            settlement.features,
-            settlement.reward * REWARD_DISCOUNT
-        )
-        persistRanker()
-        publishDebug()
-    }
-
     private fun takeFacts(): NudgeFacts? =
         synchronized(stateLock) { factsQueue.removeFirstOrNull() }
 
@@ -407,40 +333,6 @@ class GuidanceCoordinator(
         )
     }
 
-    /** A rejected attempt still has to close its row, or the ledger stays open forever. */
-    private fun settleAction(id: Long, dwellMs: Long?, reward: Float) {
-        if (id <= 0L) return
-        scope.launch {
-            try {
-                repository.updateActionEventSettlement(id, dwellMs, reward)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                DebugLog.e(TAG, "Failed to settle action=$id", t)
-            }
-        }
-    }
-
-    private fun saveLocal(handle: ActiveCard) {
-        scope.launch {
-            try {
-                repository.insertSavedReel(
-                    SavedReelEntity(
-                        reelId = handle.reel.reelId,
-                        packageName = handle.reel.packageName,
-                        author = handle.reel.author,
-                        topic = handle.digest?.topic,
-                        topPhrases = JsonCodec.encodeLines(handle.digest?.topPhrases.orEmpty()),
-                        savedAt = System.currentTimeMillis()
-                    )
-                )
-                DebugLog.i(TAG, "SAVED_LOCAL reelId=${handle.reel.reelId}")
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                DebugLog.e(TAG, "Failed to save local reel", t)
-            }
-        }
-    }
-
     private suspend fun ensureStarted() {
         if (started) return
         startMutex.withLock {
@@ -448,7 +340,6 @@ class GuidanceCoordinator(
             detector.restore(repository.getModelState(NudgeDetector.STATE_KEY)?.weightsJson)
             nudge.restore(repository.getModelState(FastScrollNudgeDetector.STATE_KEY)?.weightsJson)
             activity.restore(repository.getModelState(ActivityRecommender.STATE_KEY)?.weightsJson)
-            ranker.restore(repository.getModelState(ActionRanker.STATE_KEY)?.banditJson)
             trainer.ensureLoaded()
             started = true
             publishDebug()
@@ -456,7 +347,7 @@ class GuidanceCoordinator(
                 TAG,
                 "INTELLIGENCE_READY detector=${detector.modelVersion} " +
                     "nudge=${nudge.modelVersion} activity=${activity.modelVersion} " +
-                    "filler=${filler.version} arms=${ranker.exploredArms.size}"
+                    "filler=${filler.version}"
             )
         }
     }
@@ -469,11 +360,6 @@ class GuidanceCoordinator(
     private fun persistActivity() {
         val state = activity.modelState()
         persist(state, "activity")
-    }
-
-    private fun persistRanker() {
-        val state = ranker.modelState()
-        persist(state, "bandit")
     }
 
     private fun persist(state: com.dynobyte.mindscroll.data.ModelStateEntity, what: String) {
@@ -495,22 +381,16 @@ class GuidanceCoordinator(
         model: NudgeUpdate? = null,
         nudge: FastNudgeUpdate? = null,
         activity: ActivityUpdate? = null,
-        result: RankResult? = null
+        recommendation: Recommendation? = null
     ) {
         val entry = pending
         val streak = this.nudge.currentStreak
         IntelligenceState.update { debug ->
             debug.copy(
                 p = model?.p ?: debug.p,
-                // The streak drives the badge: this is the system that decides whether the
-                // user is doomscrolling right now.
                 state = nudge?.state ?: debug.state,
                 contextLine = nudge?.contextLine ?: debug.contextLine,
-                armScores = result?.scores ?: debug.armScores,
-                // Keep the arm from the last card actually offered, so a later update with no
-                // rank result does not make the view say "none yet" again.
-                chosenArm = result?.chosen ?: debug.chosenArm,
-                exploredArms = ranker.exploredArms,
+                lastRecommendation = recommendation ?: debug.lastRecommendation,
                 detectorVersion = detector.modelVersion,
                 fillerVersion = filler.version,
                 fillerSamples = filler.samples,
@@ -530,17 +410,7 @@ class GuidanceCoordinator(
         return (hour / 6).coerceIn(0, 3)
     }
 
-    private fun actionLabel(arm: ActionArm, digest: ReelDigest?): String = when (arm) {
-        ActionArm.OPEN_AUTHOR -> "See more from ${digest?.author?.take(28) ?: "creator"}"
-        ActionArm.SEARCH_TOPIC_YOUTUBE -> "Watch ${digest?.topic ?: "this"} on YouTube"
-        ActionArm.MAPS_PLACE -> "Find ${digest?.place ?: "this place"} on Maps"
-        ActionArm.OPEN_HASHTAG -> "Browse #${digest?.hashtags?.firstOrNull() ?: "topic"}"
-        ActionArm.SAVE_LOCAL -> "Save this reel"
-        ActionArm.DO_NOTHING -> "Nothing"
-    }
-
     companion object {
-        private const val REWARD_DISCOUNT = 0.9f
         private const val MAX_PENDING_FACTS = 32
     }
 }

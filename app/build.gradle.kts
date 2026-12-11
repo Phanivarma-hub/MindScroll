@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -15,6 +17,21 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+
+        val localProps = Properties().apply {
+            val file = rootProject.file("local.properties")
+            if (file.exists()) file.inputStream().use { load(it) }
+        }
+        val groqApiKey = localProps.getProperty("GROQ_API_KEY", "").trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKey\"")
+        buildConfigField(
+            "String",
+            "GROQ_ENDPOINT",
+            "\"https://api.groq.com/openai/v1/chat/completions\""
+        )
+        buildConfigField("String", "GROQ_MODEL", "\"llama-3.1-8b-instant\"")
     }
 
     buildTypes {
@@ -70,6 +87,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.gson)
+    implementation(libs.okhttp)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

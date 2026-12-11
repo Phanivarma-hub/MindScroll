@@ -1,10 +1,8 @@
 package com.dynobyte.mindscroll.learn
 
-import com.dynobyte.mindscroll.data.ActionEventEntity
 import com.dynobyte.mindscroll.data.ModelStateEntity
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.debug.DebugLog
-import com.dynobyte.mindscroll.decide.ActionRanker
 import com.dynobyte.mindscroll.decide.NudgeDetector
 import com.dynobyte.mindscroll.understand.FillerScorer
 import com.dynobyte.mindscroll.understand.Lexicon
@@ -31,14 +29,13 @@ enum class TrainTrigger { SESSION, REELS, NIGHTLY }
  * The filler model is refit with the weak labels that already exist in the seed lists
  * (`UI_BLACKLIST` = filler, `WORD_TO_CATEGORIES` = topic). The four detector
  * coefficients never change here; only its EWMA baseline is persisted. Every write is
- * versioned and keeps the previous filler model for a one-step rollback.
+ * versioned with the previous filler model snapshot kept in `prevWeightsJson`.
  */
 class ModelTrainer(
     private val repository: Repository,
     private val stats: WordStatsStore,
     private val filler: FillerScorer,
     private val detector: NudgeDetector,
-    private val ranker: ActionRanker,
     private val scope: CoroutineScope
 ) {
 
@@ -155,12 +152,6 @@ class ModelTrainer(
 
     private suspend fun train(trigger: TrainTrigger, now: Long) {
         trainMutex.withLock {
-            val fillerState = repository.getModelState(FILLER_KEY)
-            if (fillerState != null && maybeRollback(fillerState, now)) {
-                updateMaintenance(now, trigger, trained = true)
-                return
-            }
-
             val model = fitFiller(now)
             if (model != null) {
                 val previous = filler.currentModel()
@@ -172,7 +163,6 @@ class ModelTrainer(
                         weightsJson = gson.toJson(model),
                         muJson = gson.toJson(model.mu),
                         sdJson = gson.toJson(model.sd),
-                        banditJson = "{}",
                         samples = model.samples,
                         updatedAt = model.updatedAt,
                         prevWeightsJson = gson.toJson(previous)
@@ -187,63 +177,10 @@ class ModelTrainer(
                 DebugLog.w(TAG, "FILLER_REFIT skipped: not enough weak labels")
             }
 
-            // The detector's EWMA/variance and the bandit's explored arms are part of
-            // the same versioned snapshot even though their coefficients are fixed.
+            // The detector's EWMA/variance snapshot is persisted alongside the filler refit.
             repository.upsertModelState(detector.modelState())
-            repository.upsertModelState(ranker.modelState())
             updateMaintenance(now, trigger, trained = true)
         }
-    }
-
-    /**
-     * One-step rollback: if the live model is at least 14 days old and the local tap
-     * rate over the last 14 days is more than 20% below the preceding 14 days, restore
-     * the model kept in `prevWeightsJson` and stop this training cycle.
-     */
-    private suspend fun maybeRollback(current: ModelStateEntity, now: Long): Boolean {
-        val previousJson = current.prevWeightsJson ?: return false
-        if (now - current.updatedAt < ROLLBACK_WINDOW_MS) return false
-
-        val recent = repository.getActionEventsBetween(now - ROLLBACK_WINDOW_MS, now)
-        val prior = repository.getActionEventsBetween(
-            now - 2 * ROLLBACK_WINDOW_MS,
-            now - ROLLBACK_WINDOW_MS
-        )
-        val recentRate = tapRate(recent)
-        val priorRate = tapRate(prior)
-        if (recentRate == null || priorRate == null || priorRate <= 0f) return false
-        if (recentRate >= priorRate * ROLLBACK_RATIO) return false
-
-        val previous = runCatching {
-            gson.fromJson(previousJson, FillerScorer.Model::class.java)
-        }.getOrNull() ?: return false
-        if (previous.weights.size != FillerScorer.FEATURE_NAMES.size + 1) return false
-
-        filler.applyModel(previous)
-        repository.upsertModelState(
-            ModelStateEntity(
-                key = FILLER_KEY,
-                version = previous.version,
-                weightsJson = previousJson,
-                muJson = gson.toJson(previous.mu),
-                sdJson = gson.toJson(previous.sd),
-                banditJson = "{}",
-                samples = previous.samples,
-                updatedAt = now,
-                prevWeightsJson = null
-            )
-        )
-        DebugLog.w(
-            TAG,
-            "FILLER_ROLLBACK recentTapRate=$recentRate priorTapRate=$priorRate"
-        )
-        return true
-    }
-
-    private fun tapRate(events: List<ActionEventEntity>): Float? {
-        if (events.size < ROLLBACK_MIN_SAMPLES) return null
-        val taps = events.count { it.tappedAt != null }
-        return taps.toFloat() / events.size
     }
 
     private fun fitFiller(now: Long): FillerScorer.Model? {
@@ -336,7 +273,6 @@ class ModelTrainer(
                     weightsJson = gson.toJson(maintenance),
                     muJson = "{}",
                     sdJson = "{}",
-                    banditJson = "{}",
                     samples = maintenance.sessionsSeen,
                     updatedAt = System.currentTimeMillis(),
                     prevWeightsJson = null
@@ -368,8 +304,5 @@ class ModelTrainer(
         private const val SEED = 0x5EED
         private const val NIGHTLY_INTERVAL_MS = 20L * 60L * 60L * 1000L
         private const val NIGHTLY_CHECK_INTERVAL_MS = 10L * 60L * 1000L
-        private const val ROLLBACK_WINDOW_MS = 14L * 24L * 60L * 60L * 1000L
-        private const val ROLLBACK_RATIO = 0.8f
-        private const val ROLLBACK_MIN_SAMPLES = 10
     }
 }

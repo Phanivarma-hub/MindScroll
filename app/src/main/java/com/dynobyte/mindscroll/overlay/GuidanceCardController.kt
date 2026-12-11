@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.decide.UrlSafety
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,7 @@ private const val COLOR_NUDGE_TEXT = 0xFF6B4E2C.toInt()
 /** Type of card to show. */
 enum class CardType {
     NUDGE,      // "Stop. Wait 5 seconds. Breathe." - simple, dismiss only
-    ACTIVITY    // Action button card - "See more from X", "Watch Y on YouTube", etc.
+    ACTIVITY    // LLM-recommended link card - action label + dismiss
 }
 
 /**
@@ -75,22 +76,25 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     /**
-     * Shows an activity card (action recommendation). Pass `contextLine` as null to render
-     * the button on its own; a blank line still reserves its padded row in the card.
+     * Shows an activity card (LLM-recommended link).
      * Returns true only after it was added to the window manager.
      */
     fun showActivity(
-        contextLine: String?,
-        actionLabel: String,
+        url: String,
+        label: String,
         onAction: () -> Unit,
         onDismiss: () -> Unit
     ): Boolean {
+        if (!UrlSafety.isAllowedLaunchUri(url)) {
+            DebugLog.w(TAG, "ACTIVITY_CARD_SKIP reason=unsafe-url")
+            return false
+        }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return showActivityNow(contextLine, actionLabel, onAction, onDismiss)
+            return showActivityNow(label, onAction, onDismiss)
         }
         return runBlocking {
             withContext(Dispatchers.Main.immediate) {
-                showActivityNow(contextLine, actionLabel, onAction, onDismiss)
+                showActivityNow(label, onAction, onDismiss)
             }
         }
     }
@@ -155,8 +159,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     private fun showActivityNow(
-        contextLine: String?,
-        actionLabel: String,
+        label: String,
         onAction: () -> Unit,
         onDismiss: () -> Unit
     ): Boolean {
@@ -164,7 +167,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         pendingDismiss = onDismiss
         currentType = CardType.ACTIVITY
 
-        val view = buildActivityView(contextLine, actionLabel, onAction, onDismiss)
+        val view = buildActivityView(label, onAction, onDismiss)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -297,10 +300,9 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         return column
     }
 
-    /** Activity card: context line + action button + dismiss. */
+    /** Activity card: action button + dismiss. */
     private fun buildActivityView(
-        contextLine: String?,
-        actionLabel: String,
+        label: String,
         onAction: () -> Unit,
         onDismiss: () -> Unit
     ): View {
@@ -318,17 +320,8 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             contentDescription = "MindScroll suggestion"
         }
 
-        val contextView = TextView(context).apply {
-            text = contextLine
-            setTextColor(COLOR_MUTED)
-            textSize = 12f
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        if (!contextLine.isNullOrBlank()) column.addView(contextView)
-
         val actionView = TextView(context).apply {
-            text = actionLabel
+            text = label
             setTextColor(Color.WHITE)
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
@@ -341,7 +334,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 setColor(COLOR_ACTION)
             }
             isClickable = true
-            contentDescription = actionLabel
+            contentDescription = label
             setOnClickListener {
                 hideNow("action-tap")
                 onAction()

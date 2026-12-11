@@ -9,6 +9,7 @@ import com.dynobyte.mindscroll.R
 object NotificationChannels {
     const val COLLECTION_CHANNEL_ID = "mindscroll_collection"
     const val SCREEN_CAPTURE_CHANNEL_ID = "mindscroll_screen_capture"
+    const val INTERVENTIONS_CHANNEL_ID = "mindscroll_interventions"
 
     fun create(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -32,7 +33,17 @@ object NotificationChannels {
             setShowBadge(false)
         }
 
+        val interventions = NotificationChannel(
+            INTERVENTIONS_CHANNEL_ID,
+            context.getString(R.string.interventions_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.interventions_channel_description)
+            setShowBadge(true)
+        }
+
         manager.createNotificationChannel(collection)
         manager.createNotificationChannel(capture)
+        manager.createNotificationChannel(interventions)
     }
 }

@@ -286,7 +286,6 @@ class WordStatsStore(
                 weightsJson = gson.toJson(payload.corpus),
                 muJson = "{}",
                 sdJson = "{}",
-                banditJson = "{}",
                 samples = payload.corpus.totalReels,
                 updatedAt = System.currentTimeMillis(),
                 prevWeightsJson = null

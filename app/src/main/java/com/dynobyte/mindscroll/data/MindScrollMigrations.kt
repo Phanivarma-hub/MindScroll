@@ -4,14 +4,74 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Additive Room 3 -> 4 migration.
+ * Additive Room migrations:
+ * - 3 -> 4 adds the understand / decide / learn tables.
+ * - 4 -> 5 adds `nudge_history` and `daily_summary`.
+ * - 5 -> 6 idempotently ensures all v4 + v5 tables exist so installs upgrading from
+ *   either the pre-merge v4 schema or the UI branch's v5 schema migrate without data loss.
+ * - 6 -> 7 drops the legacy `action_event` table and removes `banditJson` from `model_state`.
  *
- * Every statement only creates new tables or indices. Existing tables and rows are
- * untouched. The generated index names must match Room's default naming
- * (`index_<table>_<column>`) so schema validation passes after the migration.
+ * Every statement uses `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` with
+ * Room's default index names (`index_<table>_<column>`).
  */
 val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        createIntelligenceTables(db)
+    }
+}
+
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        createUiHistoryAndSummaryTables(db)
+    }
+}
+
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        createIntelligenceTables(db)
+        createUiHistoryAndSummaryTables(db)
+    }
+}
+
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_action_event_arm`")
+        db.execSQL("DROP INDEX IF EXISTS `index_action_event_shownAt`")
+        db.execSQL("DROP TABLE IF EXISTS `action_event`")
+
+        db.execSQL("DELETE FROM `model_state` WHERE `key` = 'bandit'")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `model_state_new` (
+                `key` TEXT PRIMARY KEY NOT NULL,
+                `version` INTEGER NOT NULL,
+                `weightsJson` TEXT NOT NULL,
+                `muJson` TEXT NOT NULL,
+                `sdJson` TEXT NOT NULL,
+                `samples` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                `prevWeightsJson` TEXT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `model_state_new` (
+                `key`, `version`, `weightsJson`, `muJson`, `sdJson`,
+                `samples`, `updatedAt`, `prevWeightsJson`
+            )
+            SELECT
+                `key`, `version`, `weightsJson`, `muJson`, `sdJson`,
+                `samples`, `updatedAt`, `prevWeightsJson`
+            FROM `model_state`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `model_state`")
+        db.execSQL("ALTER TABLE `model_state_new` RENAME TO `model_state`")
+    }
+}
+
+private fun createIntelligenceTables(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `reel_digest` (
@@ -144,5 +204,52 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             )
             """.trimIndent()
         )
-    }
+}
+
+private fun createUiHistoryAndSummaryTables(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `nudge_history` (
+            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            `triggeredAtMs` INTEGER NOT NULL,
+            `packageName` TEXT NOT NULL,
+            `triggerReason` TEXT NOT NULL,
+            `headline` TEXT NOT NULL,
+            `body` TEXT NOT NULL,
+            `suggestion` TEXT,
+            `outcome` TEXT NOT NULL,
+            `respondedAtMs` INTEGER
+        )
+        """.trimIndent()
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_nudge_history_triggeredAtMs` ON `nudge_history` (`triggeredAtMs`)"
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_nudge_history_packageName` ON `nudge_history` (`packageName`)"
+    )
+
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `daily_summary` (
+            `dayStartMs` INTEGER NOT NULL,
+            `packageName` TEXT NOT NULL,
+            `sessionCount` INTEGER NOT NULL,
+            `sessionDurationMs` INTEGER NOT NULL,
+            `reelCount` INTEGER NOT NULL,
+            `reelDwellMs` INTEGER NOT NULL,
+            `scrollCount` INTEGER NOT NULL,
+            `engagementClickCount` INTEGER NOT NULL,
+            `lateNightDurationMs` INTEGER NOT NULL,
+            `updatedAtMs` INTEGER NOT NULL,
+            PRIMARY KEY(`dayStartMs`, `packageName`)
+        )
+        """.trimIndent()
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_daily_summary_dayStartMs` ON `daily_summary` (`dayStartMs`)"
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_daily_summary_packageName` ON `daily_summary` (`packageName`)"
+    )
 }

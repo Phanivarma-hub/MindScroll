@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dynobyte.mindscroll.data.ActionEventEntity
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.decide.IntelligenceDebug
 import com.dynobyte.mindscroll.decide.NudgeState
@@ -46,7 +45,6 @@ fun ReelsScreen(viewModel: MindScrollViewModel) {
     val manual by viewModel.manualGroundTruth.collectAsStateWithLifecycle()
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
     val intel by viewModel.intelligence.collectAsStateWithLifecycle()
-    val actions by viewModel.recentActionEvents.collectAsStateWithLifecycle()
     val digests by viewModel.recentReelDigests.collectAsStateWithLifecycle()
 
     ScreenScaffold(title = "Reels", tracking = collectionEnabled) {
@@ -160,7 +158,6 @@ fun ReelsScreen(viewModel: MindScrollViewModel) {
             item {
                 NudgeCard(
                     intel = intel,
-                    actions = actions,
                     digestCount = digests.size,
                     lastTopic = digests.firstOrNull()?.topic
                 )
@@ -239,7 +236,6 @@ private fun ReelRow(reel: ReelView) {
 @Composable
 private fun NudgeCard(
     intel: IntelligenceDebug,
-    actions: List<ActionEventEntity>,
     digestCount: Int,
     lastTopic: String?
 ) {
@@ -288,67 +284,28 @@ private fun NudgeCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(6.dp))
+        val rec = intel.lastRecommendation
         Text(
-            "Last chosen arm: ${intel.chosenArm?.name ?: "none yet"}",
+            if (rec != null) {
+                "Last recommendation (${rec.type.wireName}): ${rec.label}"
+            } else {
+                "Last recommendation: none yet"
+            },
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold
         )
-        if (intel.exploredArms.isNotEmpty()) {
+        if (rec != null) {
             Text(
-                "Explored: ${intel.exploredArms.joinToString { it.name }}",
-                style = MaterialTheme.typography.bodySmall,
+                rec.url,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-        if (intel.armScores.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            intel.armScores.entries
-                .sortedByDescending { it.value }
-                .take(6)
-                .forEach { (arm, score) ->
-                    Text(
-                        "${arm.name} ${String.format(Locale.US, "%.2f", score)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Last actions (${actions.size})",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (actions.isEmpty()) {
-            Text(
-                "No action card in this session yet. Check the Logs tab for " +
-                    "NUDGE_DUE, NUDGE_WATCH and CARD_SKIP lines.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            actions.take(6).forEach { event ->
-                Text(
-                    buildString {
-                        append(TimeFormat.formatClock(event.shownAt))
-                        append(" · ")
-                        append(event.arm)
-                        append(if (event.tappedAt != null) " · tapped" else " · no tap")
-                        append(" · reward ")
-                        append(String.format(Locale.US, "%.2f", event.reward))
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Card rule: 8 reels and 60 s in one session, p at least 0.65 on two reels in " +
-                "a row, at most 3 cards in a session, and 20 min after the last card. " +
-                "A high p alone does not show a card.",
+            "Rules: nudge after 3 quick skips (<2 s, max 3/session, 10-reel cooldown); " +
+                "activity break every 20 watched reels (>=5 s dwell, max 5/session, 10 min cooldown).",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

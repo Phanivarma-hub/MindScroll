@@ -18,6 +18,7 @@ import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.interventions.InterventionCoordinator
 import com.dynobyte.mindscroll.learn.MaintenanceRuntime
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.NotificationChannels
@@ -37,6 +38,7 @@ class CollectionService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var repository: Repository
+    private lateinit var interventionCoordinator: InterventionCoordinator
     private var usageCollector: UsageCollector? = null
     private var usageJob: Job? = null
     private var tickerJob: Job? = null
@@ -44,6 +46,7 @@ class CollectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         repository = Repository.get(this)
+        interventionCoordinator = InterventionCoordinator(this, repository)
         HealthState.setCollectionServiceRunning(true)
         DebugLog.i("MS_C", "Collection foreground service created")
     }
@@ -113,6 +116,7 @@ class CollectionService : Service() {
                     DebugLog.e("MS_C", "Failed to update collection notification", t)
                 }
             }
+            interventionCoordinator.evaluateIfNeeded(usageCollector?.activeSessionSnapshot())
             delay(2_000)
         }
     }

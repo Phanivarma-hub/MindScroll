@@ -88,21 +88,6 @@ data class NudgeEventEntity(
 )
 
 @Entity(
-    tableName = "action_event",
-    indices = [Index("arm"), Index("shownAt")]
-)
-data class ActionEventEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val reelId: Long,
-    val arm: String,
-    val shownAt: Long,
-    val tappedAt: Long?,
-    val returnDwellMs: Long?,
-    val reward: Float,
-    val modelVersion: Int
-)
-
-@Entity(
     tableName = "saved_reel",
     indices = [Index("reelId"), Index("savedAt")]
 )
@@ -124,7 +109,6 @@ data class ModelStateEntity(
     val weightsJson: String,
     val muJson: String,
     val sdJson: String,
-    val banditJson: String,
     val samples: Int,
     val updatedAt: Long,
     val prevWeightsJson: String?

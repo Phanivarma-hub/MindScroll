@@ -149,7 +149,6 @@ class FastScrollNudgeDetector {
             weightsJson = gson.toJson(snap),
             muJson = "{}",
             sdJson = "{}",
-            banditJson = "{}",
             samples = snap.nudgesShown,
             updatedAt = System.currentTimeMillis(),
             prevWeightsJson = null

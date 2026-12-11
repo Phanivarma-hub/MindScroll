@@ -5,6 +5,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import com.dynobyte.mindscroll.data.AppSession
 import com.dynobyte.mindscroll.data.Repository
+import com.dynobyte.mindscroll.data.SessionValidator
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
@@ -30,7 +31,11 @@ class UsageCollector(
         val startTime: Long
     )
 
+    @Volatile
     private var currentSession: SessionBuilder? = null
+
+    fun activeSessionSnapshot(): Pair<String, Long>? =
+        currentSession?.let { it.packageName to it.startTime }
 
     suspend fun runLoop() {
         var lastQueryEnd = System.currentTimeMillis() - 10_000L
@@ -73,6 +78,9 @@ class UsageCollector(
         while (usageEvents.hasNextEvent()) {
             usageEvents.getNextEvent(event)
             val packageName = event.packageName ?: continue
+            if (packageName.isBlank() || event.timeStamp <= 0L || event.timeStamp > end + 60_000L) {
+                continue
+            }
             events.add(UsageEvt(packageName, event.eventType, event.timeStamp))
         }
         events.sortBy { it.timestamp }
@@ -113,22 +121,23 @@ class UsageCollector(
     private fun closeCurrent(endTime: Long) {
         val session = currentSession ?: return
         currentSession = null
-        if (endTime <= session.startTime) return
-        val duration = endTime - session.startTime
-        repository.insertSession(
-            AppSession(
-                packageName = session.packageName,
-                startTime = session.startTime,
-                endTime = endTime,
-                durationMs = duration,
-                isWatched = true
-            )
+        val candidate = AppSession(
+            packageName = session.packageName,
+            startTime = session.startTime,
+            endTime = endTime,
+            durationMs = endTime - session.startTime,
+            isWatched = true
         )
-        Counters.recordSession(session.packageName, endTime)
+        val duration = SessionValidator.validSessionDurationMs(candidate) ?: return
+        val normalizedEnd = session.startTime + duration
+        repository.insertSession(
+            candidate.copy(endTime = normalizedEnd, durationMs = duration)
+        )
+        Counters.recordSession(session.packageName, normalizedEnd)
         DebugLog.d(
             "MS_C",
             "SESSION pkg=${session.packageName} start=${session.startTime} " +
-                "end=$endTime duration=${duration}ms"
+                "end=$normalizedEnd duration=${duration}ms"
         )
     }
 
