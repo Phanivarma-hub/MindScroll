@@ -10,8 +10,9 @@ data class ReelsFingerprint(
     /** Container whose subtree is dumped while Reels mode is active; blank = whole tree. */
     val treeScopeId: String = ""
 ) {
+    /** True when the package exposes short-form container IDs we can watch. */
     val hasDetection: Boolean
-        get() = modeIds.isNotEmpty() && authorId.isNotBlank()
+        get() = modeIds.isNotEmpty()
 }
 
 object ReelsFingerprints {

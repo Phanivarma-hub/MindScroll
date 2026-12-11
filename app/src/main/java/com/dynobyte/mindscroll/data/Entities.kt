@@ -130,7 +130,13 @@ data class AllData(
     val textSnapshots: List<TextSnapshot>,
     val appSessions: List<AppSession>,
     val ocrSnapshots: List<OcrSnapshot>,
-    val reelViews: List<ReelView>
+    val reelViews: List<ReelView>,
+    val reelDigests: List<ReelDigestEntity> = emptyList(),
+    val wordStats: List<WordStatEntity> = emptyList(),
+    val nudgeEvents: List<NudgeEventEntity> = emptyList(),
+    val actionEvents: List<ActionEventEntity> = emptyList(),
+    val savedReels: List<SavedReelEntity> = emptyList(),
+    val modelStates: List<ModelStateEntity> = emptyList()
 )
 
 object JsonCodec {

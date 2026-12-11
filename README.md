@@ -7,7 +7,7 @@ scroll behaviour. It combines three collectors behind one master switch:
 | --- | --- | --- |
 | **A — Accessibility** | `AccessibilityService` | Scroll events, clicks, visible text snapshots, hashtags, caption candidates |
 | **C — UsageStats** | `UsageStatsManager` polled every 5 s | Foreground sessions for watched apps, today's foreground totals |
-| **B — Screen OCR** | `MediaProjection` + bundled ML Kit | On-device OCR lines from half-resolution frames; frames are never saved |
+| **B — Screen OCR** | `AccessibilityService.takeScreenshot()` + bundled ML Kit | On-device OCR lines from silent in-memory screenshots; frames are never saved |
 
 Everything stays on the device. The app deliberately has **no `INTERNET` permission**, no
 accounts, no analytics, and no cloud sync.
@@ -24,8 +24,8 @@ accounts, no analytics, and no cloud sync.
 - Gradle **8.13** (the wrapper is committed)
 - A physical device is strongly recommended. Emulators often have incomplete UsageStats
   and accessibility behaviour.
-- Android 13+ needs the notification runtime permission. Android 14 asks for screen-capture
-  consent on every OCR start.
+- Android 13+ needs the notification runtime permission. Auto-OCR needs Android 11 (API 30)
+  or newer.
 
 The project uses the committed Gradle wrapper, so a separate Gradle installation is not
 required.
@@ -69,8 +69,8 @@ No signing configuration, Play Store listing, or network configuration is includ
 
 ## First-run setup
 
-Collection starts **OFF** even after consent. Grant permissions first, then flip the master
-switch on the **Status** screen.
+Tracking is **armed automatically** once consent is given and the accessibility service is
+enabled. A master switch on **Status** pauses or resumes it.
 
 1. **Onboarding consent** — read the summary, tick the checkbox, tap
    *I consent — continue to setup*.
@@ -86,10 +86,10 @@ switch on the **Status** screen.
    *System-window fallback* toggle on Status.
 6. **Battery optimization** *(optional, recommended on OEM devices)* — set the app to
    **Unrestricted** so Android does not kill the collectors.
-7. **Screen capture OCR** *(optional)* — start it from Status. Android shows a capture
-   consent dialog every time. Accept it while a watched app is in the foreground.
-8. **Turn Collection ON** — the persistent notification and tracking indicator should appear
-   within about two seconds.
+7. **Auto-OCR** — on by default. It uses silent accessibility screenshots, so there is no
+   consent dialog and no screen-recording indicator.
+8. **Nothing else to toggle** — tracking arms itself when the accessibility service binds.
+   The persistent notification appears within about two seconds.
 
 Watched apps are listed on Status. The defaults are **YouTube** and **Instagram**. TikTok,
 X, and Chrome were removed from the defaults; custom packages can still be added, and their
@@ -129,7 +129,7 @@ Accessibility events ──► ScrollWatcherService (Director) ──► ReelTra
                                                 │
                                                 └─► OcrCheckpointScheduler (Photographer)
                                                       │
-                                                      └─► ScreenOcrService (one-shot capture)
+                                                      └─► AccessibilityScreenshotOcr (one-shot capture)
                                                             │
                                                             └─► ML Kit → normalize/dedup → Repository
 
@@ -151,7 +151,7 @@ com.dynobyte.mindscroll
 ├── collectors/
 │   ├── ScrollWatcherService.kt  Accessibility collector (A), reel tracker host, overlay host
 │   ├── UsageCollector.kt        UsageStats poller and session builder (C)
-│   ├── ScreenOcrService.kt      MediaProjection + ML Kit OCR (B) — one-shot, checkpoint-driven
+│   ├── AccessibilityScreenshotOcr.kt  takeScreenshot() + ML Kit OCR (B) — one-shot, checkpoint-driven
 │   ├── CollectionService.kt     Foreground service + notification + UsageCollector host
 │   └── ForegroundTracker.kt     Shared last-foreground package
 ├── reels/
@@ -260,19 +260,23 @@ include `reel_views` and the new correlation columns.
 3. **OcrCheckpointScheduler attaches** — schedules checkpoints at 600 ms, 15 s, 35 s, then every 20 s (capped at 10 per reel).
 4. **Comments sheet open** — stopwatch keeps running, but OCR checkpoints are skipped while open.
 5. **Reel closed** (`ReelTracker.onReelClosed`) — all pending checkpoints cancelled immediately.
-6. **ScreenOcrService.captureOneShot()** — acquires latest frame, crops status/nav bars, runs ML Kit, returns lines.
+6. **AccessibilityScreenshotOcr.captureOneShot()** — takes one silent accessibility screenshot, crops status/nav bars, runs ML Kit, returns lines.
 7. **Normalize & dedup** — lowercase, punctuation → space, collapse whitespace; token Jaccard ≥ 0.85 vs previous checkpoint for same `reelId` skips insert; empty lines skip insert.
 8. **Insert `OcrSnapshot`** — with `reelId`, `checkpointIndex`, actual `checkpointElapsedMs`.
-9. **Reel switch / app switch / screen off / collection off / Stop OCR / projection revoked / service teardown** — all cancel pending checkpoints; in-flight ML Kit tasks re-validate state before insert.
+9. **Reel switch / app switch / screen off / tracking paused / auto-OCR off / service teardown** — all cancel pending checkpoints; in-flight ML Kit tasks re-validate state before insert.
 
 ### Collector B details
 
-- The virtual display is **half resolution**; frames are read from an `ImageReader` in memory.
+- Frames come from `AccessibilityService.takeScreenshot()` (API 30+), so no consent dialog
+  and no screen-recording indicator appear.
 - OCR runs **only at checkpoints** driven by `OcrCheckpointScheduler`; no blind interval timer.
-- Status/navigation bar areas are cropped out before recognition.
-- Bitmaps are recycled after each frame. No image is written to disk.
-- The foreground service is started **before** `getMediaProjection`, as required by Android 14.
-- A `MediaProjection.Callback` stops the service if the system revokes capture.
+- Status/navigation bar areas are cropped out, then the frame is downscaled to at most 720 px
+  wide before recognition.
+- The `HardwareBuffer` is closed and every bitmap is recycled after each frame. No image is
+  written to disk.
+- Android allows about one screenshot per second. A rate-limited frame
+  (`ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT`) is skipped without an error.
+- Below Android 11 the engine stays off and the Status row says so.
 
 ### Logging
 
@@ -301,7 +305,7 @@ from visible node IDs, so the app must be showing the Reels player, not the Inst
 | 5 | Open the comments sheet for several seconds, then close it. Then leave Instagram or turn the screen off. | Reel count does not change while comments are open (comments tag shows); `REEL_CLOSE` appears without a giant dwell, and `MODE_OFF` is logged. |
 | 6 | Swipe up then back down once. Export JSON and CSV. | One FORWARD + one BACK transition, no duplicate rows; `reel_views` rows have epoch timestamps inside `app_sessions` ranges; CSV includes `reelId`, `checkpointIndex`, `checkpointElapsedMs`; overlay drag/tap/long-press/hide works; no `INTERNET` permission. |
 | 7 | Tap Like on a reel, then swipe. | Like count increments but **no new reelId** is created (phantom-reel guard). |
-| 8 | Start OCR on Status, accept consent, stay in Instagram Reels for 30 s. | OCR checkpoints fire at ~0.6 s, 15 s, 35 s; Live Feed shows REEL + OCR rows grouped by reel; Text Inspector shows `reelId` and checkpoint metadata. |
+| 8 | Keep Auto-OCR enabled on Status, stay in Instagram Reels for 30 s. | OCR checkpoints fire at ~0.6 s, 15 s, 35 s; Live Feed shows REEL + OCR rows grouped by reel; Text Inspector shows `reelId` and checkpoint metadata. |
 
 If Reels mode never turns on, enable **Discovery Mode** on **Logs & Export**, open Instagram
 Reels, and read the `MS_R` discovery dump: confirm the two mode IDs, author ID, like-count ID,
@@ -320,7 +324,7 @@ that enable OCR checkpoint sessions without per-reel identity.
 | UsageStats totals are zero | Usage access not granted, or the OEM restricts usage stats | Re-grant usage access; open the watched app after granting; press **Refresh** on Sessions. |
 | Sessions are missing or too long | UsageStats events are delayed, the app was not watched, or the screen was off | Sessions are only stored for watched apps; treat durations as approximate. |
 | OCR is black or returns no text | `FLAG_SECURE` window, screen off, foreground app not watched, or non-Latin text | Try a non-secure app; keep the screen on; check the OCR status row; ML Kit's bundled model is Latin-only. |
-| OCR stops by itself | Android 14 per-session capture consent was revoked, collection was turned off, or the notification **Stop** action was used | Start OCR again and accept consent; keep collection on. |
+| OCR stops by itself | Tracking was paused, the accessibility service was turned off, or the phone is below Android 11 | Resume tracking; re-enable the accessibility service; auto-OCR needs Android 11+. |
 | Notification is missing on Android 13+ | `POST_NOTIFICATIONS` denied | Grant it on Status; the foreground service can still run while hidden, but Android may be less stable. |
 | Collectors stop after a while | OEM battery optimisation or task removal | Set battery usage to **Unrestricted**; keep the persistent notification; reopen the app. |
 | Custom package shows its package name | Android 11+ package visibility hides non-default apps | Expected. Only the packages declared in `<queries>` are visible; capture still works when the app is accessible. |
@@ -352,7 +356,7 @@ that enable OCR checkpoint sessions without per-reel identity.
 
 - Accessibility tree quality varies by app; Compose, WebView, canvas, and game surfaces may
   expose little or no text.
-- OCR uses the bundled ML Kit Latin recognizer and half-resolution frames; small text and
+- OCR uses the bundled ML Kit Latin recognizer on downscaled frames; small text and
   non-Latin scripts will be missed.
 - `FLAG_SECURE` windows produce black frames by design.
 - UsageStats session boundaries are approximate, and sessions are stored only for watched

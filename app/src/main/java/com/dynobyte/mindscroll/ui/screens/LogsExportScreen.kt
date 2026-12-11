@@ -1,6 +1,9 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,9 +42,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.debug.DatasetReplay
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.LogLevel
 import com.dynobyte.mindscroll.debug.LogLine
+import com.dynobyte.mindscroll.debug.ReplaySummary
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.ScreenScaffold
 import com.dynobyte.mindscroll.ui.SectionCard
@@ -253,6 +259,113 @@ fun LogsExportScreen(viewModel: MindScrollViewModel) {
             }
 
             item {
+                SectionCard("Calibration & Replay") {
+                    var replayResult by remember { mutableStateOf<ReplaySummary?>(null) }
+                    var replayBusy by remember { mutableStateOf(false) }
+                    var replayMessage by remember { mutableStateOf<String?>(null) }
+
+                    fun runReplay(uri: Uri) {
+                        scope.launch {
+                            replayBusy = true
+                            replayMessage = null
+                            try {
+                                val summary = viewModel.replayDataset(uri)
+                                replayResult = summary
+                                replayMessage = "Replay complete: ${summary.rows} rows, ${summary.users.size} users"
+                            } catch (t: Throwable) {
+                                replayMessage = "Replay failed: ${t.message}"
+                            }
+                            replayBusy = false
+                        }
+                    }
+
+                    val replayLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocument()
+                    ) { uri: Uri? ->
+                        uri?.let { runReplay(it) }
+                    }
+
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    replayLauncher.launch(arrayOf("application/json", "text/plain"))
+                                },
+                                enabled = !replayBusy
+                            ) {
+                                Text("Run replay (pick reels.jsonl)")
+                            }
+                            if (replayBusy) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        if (replayMessage != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                replayMessage!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        replayResult?.let { summary ->
+                            val doomedTotal = summary.sessions.count { it.label == "DOOMED" }
+                            val engagedTotal = summary.sessions.count { it.label == "ENGAGED" }
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Replay Summary",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Rows: ${summary.rows} · Skipped: ${summary.skippedLines} · Users: ${summary.users.joinToString()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "DOOMED sessions reaching WATCHING: ${summary.doomedWatching}/$doomedTotal",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (summary.doomedWatching > 0) MaterialTheme.colorScheme.primary else StatusRed
+                                )
+                                Text(
+                                    "ENGAGED sessions reaching WATCHING: ${summary.engagedWatching}/$engagedTotal",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (summary.engagedWatching == 0) MaterialTheme.colorScheme.primary else StatusAmber
+                                )
+                                summary.topPhrasesByUser.forEach { (user, phrases) ->
+                                    if (phrases.isNotEmpty()) {
+                                        val topPhrases = phrases.joinToString(", ")
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Top phrases for $user: $topPhrases",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                summary.sessions.forEach { session ->
+                                    val maxPFormatted = String.format("%.3f", session.maxP)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "${session.file}: ${session.label} reels=${session.reels} maxP=$maxPFormatted state=${session.finalState} nudgesDue=${session.nudgesDue}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -295,34 +408,35 @@ fun LogsExportScreen(viewModel: MindScrollViewModel) {
                     LogRow(line)
                 }
             }
-        }
-    }
-
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear all local data?") },
-            text = {
-                Text(
-                    "This deletes every captured row and the in-app log. " +
-                        "It cannot be undone."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearDialog = false
-                    viewModel.clearAllData()
-                    message = "Clearing local data…"
-                }) {
-                    Text("Clear all")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
+            item {
+                if (showClearDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showClearDialog = false },
+                        title = { Text("Clear all local data?") },
+                        text = {
+                            Text(
+                                "This deletes every captured row and the in-app log. " +
+                                    "It cannot be undone."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showClearDialog = false
+                                viewModel.clearAllData()
+                                message = "Clearing local data…"
+                            }) {
+                                Text("Clear all")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showClearDialog = false }) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
                 }
             }
-        )
+        }
     }
 }
 

@@ -33,3 +33,9 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Dataset exports and mined analysis (personal data, keep local)
+DATASETS/
+analysis/
+__pycache__/
+mindscroll_export_*.json

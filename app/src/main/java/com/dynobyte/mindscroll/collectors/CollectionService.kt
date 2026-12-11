@@ -18,6 +18,7 @@ import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.learn.MaintenanceRuntime
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.NotificationChannels
 import com.dynobyte.mindscroll.util.PackageLabels
@@ -101,6 +102,7 @@ class CollectionService : Service() {
         var lastNotifyErrorLog = 0L
         while (currentCoroutineContext().isActive) {
             Counters.refresh()
+            MaintenanceRuntime.onCollectionTick(this)
             try {
                 NotificationManagerCompat.from(this)
                     .notify(NOTIFICATION_ID, buildNotification())

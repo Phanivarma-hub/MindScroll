@@ -560,3 +560,159 @@ The fallback only widens what is read in the same package that was already being
 - Capture still needs the user to re-enable the accessibility service once after a crash,
   because Android turns it off and does not turn it back on.
 - The caption rule and the like-jitter guard from the earlier entry are unchanged.
+
+---
+
+## Execution — 2026-12-11 09:15
+
+### Type
+FIX
+
+### Change
+The `Nudge & actions` card no longer clears the arm name after a card is resolved. The debug state keeps the last chosen arm, and the card now labels it `Last chosen arm`, so a shown card does not read as `none yet`.
+
+The nudges chip is now labelled `nudges this session`, because the detector resets that counter when a new Reels session starts.
+
+The card rules (8 reels and 60 s in one session, `p >= 0.65` on two reels in a row, at most 3 cards per session, 20 min after the last card) are now always shown in the card, not only when no action event exists yet. This explains why a high `p` alone does not show a card.
+
+### Scope
+- app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt
+- app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt
+
+### Status
+Completed implementation.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No network, permission, or data-exposure change. No new dependency.
+
+### Notes
+The `OPEN_HASHTAG` label comes from the first hashtag in the OCR text of the reel. The OCR text also contains the app's own floating overlay lines (for example `Last 2.8s | Avg 1.8s`), so overlay text is read as reel content. That issue was reported and not changed.
+
+## Execution — 2026-12-11 14:05
+
+### Type
+FIX
+
+### Change
+The nudge and action systems are now visible in the app and can no longer be stopped silently by one failed reel.
+
+A `Nudge & actions` card was added to the Reels screen. It shows the live probability `p`, the detector state, the session reel count, nudges this session, the chosen arm, per-arm scores, detector and filler versions, the digest count, and the last six action events with tap and reward values. It also states which conditions must hold before a card can appear.
+
+The `DigestBuilder` consumer now catches failures of `onCloseStarted` and `onDigestReady` per reel instead of losing the whole coroutine, because that coroutine is the only feed for both the detector and the card ranker.
+
+The coordinator now logs `NUDGE_WATCH` (probability and guard values while the state is `WATCHING`), `CARD_SKIP reason=rank`, `CARD_SKIP reason=no-uri` and `CARD_SKIP reason=attach-failed`, so the Logs screen explains why no card was shown.
+
+### Scope
+- app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt
+- app/src/main/java/com/dynobyte/mindscroll/understand/DigestBuilder.kt
+- app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt
+
+### Status
+Completed implementation.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No network, permission, or data-exposure change. The new card reads in-memory state and the local `action_event` table only. No new dependency.
+
+### Notes
+The doc-required calibration view (BUILD_PROMPT step 5) was missing: no screen read `IntelligenceState` or `recentActionEvents`, so neither system had any visible output. Also note the card gates from docs/NUDGE_PLAN: at least 8 reels and 60 s in one Reels session, `p >= 0.65` on two consecutive reels, at most 3 per session, 20 min after a dismiss. A replay of the shipped dataset with the app's own formula gives maxP 0.94-1.00 for DOOMED sessions and 0.00-0.01 for ENGAGED sessions, so slow watching is not supposed to nudge.
+
+## Execution — 2026-12-11 08:03
+
+### Type
+FIX
+
+### Change
+Fixed Kotlin compilation errors in Exporter.kt by replacing entity field names that do not exist with the actual fields of the current Room entities.
+
+`ReelDigestEntity.hashtagsJson`, `topPhrasesJson`, `cleanedWordsJson` and `modelVersion` were changed to `hashtags`, `topPhrases`, `rawWords`, `keptWords` (and the CSV header names were aligned with the entity columns). `WordPairEntity.word` and `pairWord` were changed to `wordA` and `wordB`. `SavedReelEntity.topPhrasesJson` was changed to `topPhrases`.
+
+### Scope
+- app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt
+
+### Status
+Completed implementation.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No security controls were changed. The export code stays debug-only and the CSV escaping helper is unchanged.
+
+### Notes
+The entity definitions in app/src/main/java/com/dynobyte/mindscroll/data/IntelligenceEntities.kt were used as the source of truth. docs/SYSTEM_UML.md still shows the older field names (`hashtagsJson`, `topPhrasesJson`, `cleanedWordsJson`, `modelVersion`, `word`, `pairWord`); that documentation was not changed because it is outside the requested scope.
+
+## Execution — 2026-12-10 14:30
+
+### Type
+FIX
+
+### Change
+Fixed Kotlin compilation error in LogsExportScreen.kt caused by nested lambda expressions in string templates. Extracted lambdas into local variables to resolve parser confusion with ${} braces inside string templates.
+
+### Scope
+- app/src/main/java/com/dynobyte/mindscroll/ui/screens/LogsExportScreen.kt
+- app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt
+- app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt
+- app/src/main/java/com/dynobyte/mindscroll/decide/ActionRanker.kt
+- app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt
+
+### Status
+Completed implementation. KSP compilation task passes.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Basic validation, input handling, and relevant security controls were maintained. No security controls were disabled.
+
+### Notes
+The original error was 38+ compilation messages starting with "Expecting an element" and "Unexpected tokens" at lines 328-467 of LogsExportScreen.kt. The fix involved extracting nested lambda expressions (with curly braces) from string templates into local variables, since Kotlin's parser cannot distinguish ${} inside string templates when they contain nested {}. Also repositioned the runReplay() function definition and moved the showClearDialog AlertDialog inside the LazyColumn item block.
+
+## Execution — 2026-12-11 16:30
+
+### Type
+NEW FEATURE
+
+### Change
+Decoupled the doomscrolling nudge system from the activity recommendation system. They were previously gated on the same `nudgeDue` flag so the recommendation only ever appeared while the user was doomscrolling, and the nudge arrived with an action button bolted onto it. Now:
+
+**Fast-scroll nudge (doomscrolling only):**
+- Triggers after 3 consecutive reels flicked in under 2 seconds.
+- Shows a simple "Stop. Wait 5 seconds. Breathe." card with no action button.
+- Max 3 per session, 10-reel cooldown between nudges.
+- Resets on any real watch (>= 2s dwell) or new session.
+
+**Periodic activity recommendation (independent of doomscrolling):**
+- Triggers every 20 reels watched, regardless of how the user scrolls.
+- Shows an action card with one tap target chosen by the existing LinUCB bandit.
+- Max 5 per session, 10 min cooldown after dismiss.
+- Counter only advances on real watches (>= 5s dwell), so pure flicking does not accumulate toward a card.
+
+Both systems share one overlay (one card at a time) and the same action log. The nudge fires from `onCloseStarted` (dwell alone decides it), the activity fires from `onDigestReady` (needs the digest for arm selection).
+
+### Scope
+- app/src/main/java/com/dynobyte/mindscroll/decide/FastScrollNudgeDetector.kt (new)
+- app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt (new)
+- app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt (rewritten)
+- app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt (updated API)
+- app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt (wiring)
+- app/src/main/java/com/dynobyte/mindscroll/decide/IntelligenceState.kt (debug fields)
+- app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt (debug UI)
+
+### Status
+Completed implementation. Compilation succeeds.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No network, permission, or data-exposure change. No new dependency. Each system validates `watchedApp`, `commentsOpen`, and per-session caps before showing a card. The nudge card logs a `nudge_event` with `modelVersion`; the activity card logs an `action_event` and settles through the existing `RewardTracker`.
+
+### Notes
+The probabilistic `NudgeDetector` is still driven and persisted by `ModelTrainer` but no longer gates a card. Its EWMA baseline is standardised against the user's own recent reels, so a long fast session drags the baseline with it and `p` falls below the enter threshold — exactly when a nudge is wanted. The streak counter cannot drift that way.

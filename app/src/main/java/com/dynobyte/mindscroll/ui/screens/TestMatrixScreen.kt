@@ -127,11 +127,11 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
 
             item {
                 SectionCard("5-minute manual test") {
-                    Bullet("1. Grant Accessibility and Usage Access, then turn Collection ON.")
+                    Bullet("1. Grant Accessibility and Usage Access. Tracking arms itself.")
                     Bullet("2. Open YouTube Shorts or Instagram Reels and scroll for 30 seconds.")
                     Bullet("3. Tap Like or open a comment sheet, then return to MindScroll.")
-                    Bullet("4. Start OCR, accept capture consent, and stay in the watched app 10 seconds.")
-                    Bullet("5. Return here: Any, Scroll, Text, and (if started) OCR should be non-zero.")
+                    Bullet("4. Keep Auto-OCR on and stay in the watched app 10 seconds.")
+                    Bullet("5. Return here: Any, Scroll, Text, and OCR should be non-zero.")
                 }
             }
         }

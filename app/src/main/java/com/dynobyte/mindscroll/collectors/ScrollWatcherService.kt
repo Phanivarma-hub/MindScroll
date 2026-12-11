@@ -23,12 +23,26 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.decide.ActionLauncher
+import com.dynobyte.mindscroll.decide.ActionRanker
+import com.dynobyte.mindscroll.decide.ActivityRecommender
+import com.dynobyte.mindscroll.decide.FastScrollNudgeDetector
+import com.dynobyte.mindscroll.decide.GuidanceCoordinator
+import com.dynobyte.mindscroll.decide.NudgeDetector
+import com.dynobyte.mindscroll.learn.MaintenanceRuntime
+import com.dynobyte.mindscroll.learn.ModelTrainer
+import com.dynobyte.mindscroll.overlay.GuidanceCardController
 import com.dynobyte.mindscroll.overlay.ReelOverlayController
 import com.dynobyte.mindscroll.reels.CurrentReel
+import com.dynobyte.mindscroll.reels.OcrCheckpointScheduler
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
 import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.reels.ReelsFingerprints
+import com.dynobyte.mindscroll.understand.DigestBuilder
+import com.dynobyte.mindscroll.understand.FillerScorer
+import com.dynobyte.mindscroll.understand.TextCleaner
+import com.dynobyte.mindscroll.understand.WordStatsStore
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.Permissions
 import java.nio.charset.StandardCharsets
@@ -36,6 +50,10 @@ import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.HashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 private const val TAG = "MS_R"
 
@@ -55,6 +73,13 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     private var lastImeRefresh = 0L
     private lateinit var repository: Repository
     private var overlayController: ReelOverlayController? = null
+    private var ocrScheduler: OcrCheckpointScheduler? = null
+    private var screenshotOcr: AccessibilityScreenshotOcr? = null
+
+    private var intelligenceScope: CoroutineScope? = null
+    private var modelTrainer: ModelTrainer? = null
+    private var guidanceCoordinator: GuidanceCoordinator? = null
+    private var digestBuilder: DigestBuilder? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val rawScrollSeq = AtomicLong(System.currentTimeMillis())
@@ -87,6 +112,8 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         HealthState.setAccessibilityConnected(true)
         ReelTracker.attach(this, repository)
         ReelTracker.registerObserver(this)
+        startAutoCapture()
+        startIntelligence()
         // The receiver only reports future transitions; seed the current screen state.
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (power.isInteractive) {
@@ -130,8 +157,108 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         unregisterScreenReceiver()
         overlayController?.detach()
         overlayController = null
+        stopAutoCapture()
+        stopIntelligence()
         ReelTracker.unregisterObserver(this)
         ReelTracker.detach()
+    }
+
+    /**
+     * Arms the app when Android binds the accessibility service, including after a reboot.
+     * A user pause is stored in preferences and is respected here.
+     */
+    private fun startAutoCapture() {
+        if (AppPrefs.consentGiven.value && AppPrefs.collectionEnabled.value) {
+            CollectionService.start(this)
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            DebugLog.w("MS_B", "Auto-OCR needs Android 11 (API 30); OCR stays off")
+            HealthState.setScreenCaptureRunning(false)
+            return
+        }
+
+        if (ocrScheduler == null) {
+            val capturer = AccessibilityScreenshotOcr(this)
+            val scheduler = OcrCheckpointScheduler(repository, capturer)
+            screenshotOcr = capturer
+            ocrScheduler = scheduler
+            ReelTracker.registerObserver(scheduler)
+            DebugLog.i("MS_B", "Auto-OCR scheduler registered (accessibility screenshots)")
+        }
+        HealthState.setScreenCaptureRunning(true)
+    }
+
+    private fun stopAutoCapture() {
+        ocrScheduler?.let { scheduler ->
+            scheduler.shutdown()
+            ReelTracker.unregisterObserver(scheduler)
+            DebugLog.i("MS_B", "Auto-OCR scheduler unregistered")
+        }
+        ocrScheduler = null
+        screenshotOcr?.release()
+        screenshotOcr = null
+        HealthState.setScreenCaptureRunning(false)
+    }
+
+    /**
+     * Builds the understand/decide/learn loop. DigestBuilder and the coordinator are
+     * registered as reel observers only after the service's own observer, so the OCR
+     * snapshot for a closed reel is already requested before the digest barrier runs.
+     */
+    private fun startIntelligence() {
+        if (digestBuilder != null || guidanceCoordinator != null) return
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val filler = FillerScorer()
+        val stats = WordStatsStore(repository, filler)
+        val cleaner = TextCleaner(stats)
+        val detector = NudgeDetector()
+        val fastNudge = FastScrollNudgeDetector()
+        val ranker = ActionRanker()
+        val activityRecommender = ActivityRecommender()
+        val trainer = ModelTrainer(repository, stats, filler, detector, ranker, scope)
+        val cardController = GuidanceCardController(this)
+        val coordinator = GuidanceCoordinator(
+            repository = repository,
+            filler = filler,
+            detector = detector,
+            nudge = fastNudge,
+            activity = activityRecommender,
+            ranker = ranker,
+            trainer = trainer,
+            card = cardController,
+            launcher = ActionLauncher(this)
+        )
+        val digest = DigestBuilder(repository, stats, cleaner, coordinator)
+
+        ReelTracker.registerObserver(coordinator)
+        ReelTracker.registerObserver(digest)
+
+        intelligenceScope = scope
+        modelTrainer = trainer
+        guidanceCoordinator = coordinator
+        digestBuilder = digest
+        MaintenanceRuntime.attach(trainer)
+        DebugLog.i("MS_DECIDE", "Intelligence loop attached")
+    }
+
+    private fun stopIntelligence() {
+        digestBuilder?.let {
+            ReelTracker.unregisterObserver(it)
+            it.shutdown()
+        }
+        guidanceCoordinator?.let {
+            ReelTracker.unregisterObserver(it)
+            it.shutdown()
+        }
+        modelTrainer?.let { MaintenanceRuntime.detach(it) }
+        intelligenceScope?.cancel()
+        intelligenceScope = null
+        modelTrainer = null
+        guidanceCoordinator = null
+        digestBuilder = null
+        DebugLog.i("MS_DECIDE", "Intelligence loop detached")
     }
 
     private fun registerScreenReceiver() {

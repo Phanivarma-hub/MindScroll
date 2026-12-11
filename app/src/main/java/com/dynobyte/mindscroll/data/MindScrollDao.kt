@@ -2,6 +2,7 @@ package com.dynobyte.mindscroll.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
@@ -167,6 +168,165 @@ abstract class MindScrollDao {
     @Query("SELECT * FROM reel_views ORDER BY startEpoch ASC")
     abstract suspend fun getAllReelViews(): List<ReelView>
 
+    // ---- v4: understand / decide / learn ----
+
+    @Query("SELECT * FROM ocr_snapshots WHERE reelId = :reelId ORDER BY timestamp ASC")
+    abstract suspend fun getOcrSnapshotsForReel(reelId: Long): List<OcrSnapshot>
+
+    /**
+     * Generic reels in YouTube Shorts and TikTok are stored with reelId = 0. Their OCR
+     * rows are correlated with a time window. `timestamp - checkpointElapsedMs` is the
+     * wall-clock reel start, so it stays stable even when OCR processing finishes late.
+     */
+    @Query(
+        """
+        SELECT * FROM ocr_snapshots
+        WHERE packageName = :packageName
+          AND (reelId = 0 OR reelId IS NULL)
+          AND checkpointElapsedMs IS NOT NULL
+          AND (timestamp - checkpointElapsedMs) BETWEEN :startEpoch AND :endEpoch
+        ORDER BY timestamp ASC
+        """
+    )
+    abstract suspend fun getOcrSnapshotsForWindow(
+        packageName: String,
+        startEpoch: Long,
+        endEpoch: Long
+    ): List<OcrSnapshot>
+
+    @Insert
+    abstract suspend fun insertReelDigest(item: ReelDigestEntity): Long
+
+    @Query("SELECT * FROM reel_digest ORDER BY createdAt DESC LIMIT :limit")
+    abstract suspend fun getRecentReelDigests(limit: Int): List<ReelDigestEntity>
+
+    @Query("SELECT * FROM reel_digest ORDER BY createdAt DESC LIMIT :limit")
+    abstract fun observeRecentReelDigests(limit: Int): Flow<List<ReelDigestEntity>>
+
+    @Query("SELECT * FROM reel_digest ORDER BY createdAt ASC")
+    abstract suspend fun getAllReelDigests(): List<ReelDigestEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertWordStats(items: List<WordStatEntity>)
+
+    @Query("SELECT * FROM word_stat")
+    abstract suspend fun getAllWordStats(): List<WordStatEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertWordAuthors(items: List<WordAuthorEntity>)
+
+    @Query("SELECT * FROM word_author")
+    abstract suspend fun getAllWordAuthors(): List<WordAuthorEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertWordPairs(items: List<WordPairEntity>)
+
+    @Query("SELECT * FROM word_pair")
+    abstract suspend fun getAllWordPairs(): List<WordPairEntity>
+
+    @Query("DELETE FROM word_stat WHERE lastSeen < :cutoff")
+    abstract suspend fun deleteWordStatsBefore(cutoff: Long): Int
+
+    @Query("DELETE FROM word_author WHERE word NOT IN (SELECT word FROM word_stat)")
+    abstract suspend fun deleteOrphanWordAuthors(): Int
+
+    @Query(
+        """
+        DELETE FROM word_pair
+        WHERE wordA NOT IN (SELECT word FROM word_stat)
+           OR wordB NOT IN (SELECT word FROM word_stat)
+        """
+    )
+    abstract suspend fun deleteOrphanWordPairs(): Int
+
+    @Insert
+    abstract suspend fun insertNudgeEvent(event: NudgeEventEntity): Long
+
+    @Query("UPDATE nudge_event SET dismissed = :dismissed, acted = :acted WHERE id = :id")
+    abstract suspend fun updateNudgeEventOutcome(id: Long, dismissed: Boolean, acted: Boolean): Int
+
+    @Query("SELECT MAX(atEpoch) FROM nudge_event WHERE dismissed = 1")
+    abstract suspend fun getLastDismissedEpoch(): Long?
+
+    @Query("SELECT * FROM nudge_event ORDER BY atEpoch DESC LIMIT :limit")
+    abstract suspend fun getRecentNudgeEvents(limit: Int): List<NudgeEventEntity>
+
+    @Query("SELECT * FROM nudge_event ORDER BY atEpoch ASC")
+    abstract suspend fun getAllNudgeEvents(): List<NudgeEventEntity>
+
+    @Query("SELECT * FROM nudge_event ORDER BY atEpoch DESC LIMIT :limit")
+    abstract fun observeRecentNudgeEvents(limit: Int): Flow<List<NudgeEventEntity>>
+
+    @Insert
+    abstract suspend fun insertActionEvent(event: ActionEventEntity): Long
+
+    @Query("UPDATE action_event SET tappedAt = :tappedAt WHERE id = :id")
+    abstract suspend fun updateActionEventTap(id: Long, tappedAt: Long): Int
+
+    @Query("UPDATE action_event SET returnDwellMs = :dwellMs, reward = :reward WHERE id = :id")
+    abstract suspend fun updateActionEventSettlement(
+        id: Long,
+        dwellMs: Long?,
+        reward: Float
+    ): Int
+
+    @Query("SELECT * FROM action_event ORDER BY shownAt DESC LIMIT :limit")
+    abstract suspend fun getRecentActionEvents(limit: Int): List<ActionEventEntity>
+
+    @Query("SELECT * FROM action_event ORDER BY shownAt DESC LIMIT :limit")
+    abstract fun observeRecentActionEvents(limit: Int): Flow<List<ActionEventEntity>>
+
+    @Query("SELECT * FROM action_event ORDER BY shownAt ASC")
+    abstract suspend fun getAllActionEvents(): List<ActionEventEntity>
+
+    @Query("SELECT * FROM action_event WHERE shownAt >= :since AND shownAt < :until ORDER BY shownAt ASC")
+    abstract suspend fun getActionEventsBetween(since: Long, until: Long): List<ActionEventEntity>
+
+    @Insert
+    abstract suspend fun insertSavedReel(item: SavedReelEntity): Long
+
+    @Query("SELECT * FROM saved_reel ORDER BY savedAt DESC LIMIT :limit")
+    abstract suspend fun getRecentSavedReels(limit: Int): List<SavedReelEntity>
+
+    @Query("SELECT * FROM saved_reel ORDER BY savedAt ASC")
+    abstract suspend fun getAllSavedReels(): List<SavedReelEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertModelState(state: ModelStateEntity)
+
+    @Query("SELECT * FROM model_state WHERE `key` = :key")
+    abstract suspend fun getModelState(key: String): ModelStateEntity?
+
+    @Query("SELECT * FROM model_state")
+    abstract suspend fun getAllModelStates(): List<ModelStateEntity>
+
+    @Query("SELECT * FROM model_state")
+    abstract fun observeModelStates(): Flow<List<ModelStateEntity>>
+
+    @Query("DELETE FROM reel_digest")
+    abstract suspend fun clearReelDigests(): Int
+
+    @Query("DELETE FROM word_stat")
+    abstract suspend fun clearWordStats(): Int
+
+    @Query("DELETE FROM word_author")
+    abstract suspend fun clearWordAuthors(): Int
+
+    @Query("DELETE FROM word_pair")
+    abstract suspend fun clearWordPairs(): Int
+
+    @Query("DELETE FROM nudge_event")
+    abstract suspend fun clearNudgeEvents(): Int
+
+    @Query("DELETE FROM action_event")
+    abstract suspend fun clearActionEvents(): Int
+
+    @Query("DELETE FROM saved_reel")
+    abstract suspend fun clearSavedReels(): Int
+
+    @Query("DELETE FROM model_state")
+    abstract suspend fun clearModelStates(): Int
+
     @Query("DELETE FROM scroll_events WHERE timestamp < :cutoff")
     abstract suspend fun deleteOldScrollEvents(cutoff: Long): Int
 
@@ -221,5 +381,13 @@ abstract class MindScrollDao {
         clearAppSessions()
         clearOcrSnapshots()
         clearReelViews()
+        clearReelDigests()
+        clearWordStats()
+        clearWordAuthors()
+        clearWordPairs()
+        clearNudgeEvents()
+        clearActionEvents()
+        clearSavedReels()
+        clearModelStates()
     }
 }

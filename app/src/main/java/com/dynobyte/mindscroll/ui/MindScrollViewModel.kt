@@ -1,17 +1,19 @@
 package com.dynobyte.mindscroll.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dynobyte.mindscroll.BuildConfig
 import com.dynobyte.mindscroll.collectors.CollectionService
-import com.dynobyte.mindscroll.collectors.ScreenOcrService
 import com.dynobyte.mindscroll.collectors.UsageCollector
+import com.dynobyte.mindscroll.data.ActionEventEntity
 import com.dynobyte.mindscroll.data.AppSession
 import com.dynobyte.mindscroll.data.ClickEvent
 import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.OcrSnapshot
 import com.dynobyte.mindscroll.data.PackageCount
+import com.dynobyte.mindscroll.data.ReelDigestEntity
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ScrollEvent
@@ -19,10 +21,14 @@ import com.dynobyte.mindscroll.data.TextItem
 import com.dynobyte.mindscroll.data.TextSnapshot
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
+import com.dynobyte.mindscroll.debug.DatasetReplay
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.debug.LogLevel
+import com.dynobyte.mindscroll.debug.ReplaySummary
+import com.dynobyte.mindscroll.decide.IntelligenceDebug
+import com.dynobyte.mindscroll.decide.IntelligenceState
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
@@ -52,12 +58,21 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
     val discoveryMode: StateFlow<Boolean> = AppPrefs.discoveryMode
     val verboseLogging: StateFlow<Boolean> = AppPrefs.verboseLogging
+    val autoOcrEnabled: StateFlow<Boolean> = AppPrefs.autoOcrEnabled
 
     val overlayAttached: StateFlow<Boolean> = HealthState.overlayAttached
     val reelsStats: StateFlow<com.dynobyte.mindscroll.reels.ReelStats> = ReelTracker.stats
     val reelsInMode: StateFlow<Boolean> = ReelTracker.inReelsMode
     val recentReelViews: StateFlow<List<com.dynobyte.mindscroll.data.ReelView>> =
         repository.observeRecentReelViews(60)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val intelligence: StateFlow<IntelligenceDebug> = IntelligenceState.debug
+    val recentActionEvents: StateFlow<List<ActionEventEntity>> =
+        repository.observeRecentActionEvents(10)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val recentReelDigests: StateFlow<List<ReelDigestEntity>> =
+        repository.observeRecentReelDigests(30)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _manualGroundTruth = MutableStateFlow(0)
@@ -225,6 +240,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun giveConsent() {
         AppPrefs.setConsentGiven(true)
+        if (AppPrefs.collectionEnabled.value) {
+            CollectionService.start(app)
+        }
         DebugLog.i("MS_UI", "Onboarding consent accepted")
     }
 
@@ -234,9 +252,13 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             CollectionService.start(app)
         } else {
             CollectionService.stop(app)
-            ScreenOcrService.stop(app)
         }
         DebugLog.i("MS_UI", "Collection ${if (enabled) "ON" else "OFF"}")
+    }
+
+    fun setAutoOcrEnabled(enabled: Boolean) {
+        AppPrefs.setAutoOcrEnabled(enabled)
+        DebugLog.i("MS_B", "Auto-OCR ${if (enabled) "ON" else "OFF"}")
     }
 
     fun setOverlayEnabled(enabled: Boolean) {
@@ -292,6 +314,16 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     suspend fun exportCsv(): List<File> = Exporter.exportCsv(app, repository)
 
     suspend fun shareLogsFile(): File = Exporter.writeLogsTxt(app)
+
+    /**
+     * Runs the local dataset replay against a user-picked `reels.jsonl`. The SAF grant
+     * is read-only and temporary; the file is not copied into the app's storage.
+     */
+    suspend fun replayDataset(uri: Uri): ReplaySummary = withContext(Dispatchers.IO) {
+        val text = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: throw IllegalArgumentException("Could not open the selected file.")
+        DatasetReplay.run(text)
+    }
 
     fun clearAllData() {
         viewModelScope.launch {

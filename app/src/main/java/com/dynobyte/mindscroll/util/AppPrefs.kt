@@ -18,6 +18,7 @@ object AppPrefs {
     private const val KEY_OVERLAY_Y = "overlay_y"
     private const val KEY_DISCOVERY = "discovery_mode"
     private const val KEY_VERBOSE = "verbose_logging"
+    private const val KEY_AUTO_OCR = "auto_ocr_enabled"
 
     private lateinit var prefs: SharedPreferences
 
@@ -45,22 +46,33 @@ object AppPrefs {
     private val _verboseLogging = MutableStateFlow(false)
     val verboseLogging: StateFlow<Boolean> = _verboseLogging.asStateFlow()
 
+    private val _autoOcrEnabled = MutableStateFlow(true)
+    val autoOcrEnabled: StateFlow<Boolean> = _autoOcrEnabled.asStateFlow()
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        _consentGiven.value = prefs.getBoolean(KEY_CONSENT, false)
-        _collectionEnabled.value = prefs.getBoolean(KEY_COLLECTION, false)
+        val consent = prefs.getBoolean(KEY_CONSENT, false)
+        _consentGiven.value = consent
+        // Set-it-and-forget-it: once consent is given the app is armed by default. A user
+        // pause is stored explicitly and survives restarts.
+        _collectionEnabled.value = prefs.getBoolean(KEY_COLLECTION, consent)
         _overlayEnabled.value = prefs.getBoolean(KEY_OVERLAY, false)
         _overlayDetailed.value = prefs.getBoolean(KEY_OVERLAY_DETAILED, false)
         _overlayUseSystemWindow.value = prefs.getBoolean(KEY_OVERLAY_USE_SYSTEM, false)
         _overlayShowAlways.value = prefs.getBoolean(KEY_OVERLAY_SHOW_ALWAYS, false)
         _discoveryMode.value = prefs.getBoolean(KEY_DISCOVERY, false)
         _verboseLogging.value = prefs.getBoolean(KEY_VERBOSE, false)
+        _autoOcrEnabled.value = prefs.getBoolean(KEY_AUTO_OCR, true)
     }
 
     fun setConsentGiven(value: Boolean) {
         _consentGiven.value = value
         prefs.edit().putBoolean(KEY_CONSENT, value).apply()
+        // First consent arms collection unless the user already made a choice.
+        if (value && !prefs.contains(KEY_COLLECTION)) {
+            setCollectionEnabled(true)
+        }
     }
 
     fun setCollectionEnabled(value: Boolean) {
@@ -107,5 +119,10 @@ object AppPrefs {
     fun setVerboseLogging(value: Boolean) {
         _verboseLogging.value = value
         prefs.edit().putBoolean(KEY_VERBOSE, value).apply()
+    }
+
+    fun setAutoOcrEnabled(value: Boolean) {
+        _autoOcrEnabled.value = value
+        prefs.edit().putBoolean(KEY_AUTO_OCR, value).apply()
     }
 }

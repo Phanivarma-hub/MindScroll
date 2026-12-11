@@ -25,6 +25,13 @@ data class ExportBundle(
     val appSessions: List<com.dynobyte.mindscroll.data.AppSession>,
     val ocrSnapshots: List<com.dynobyte.mindscroll.data.OcrSnapshot>,
     val reelViews: List<com.dynobyte.mindscroll.data.ReelView>,
+    val reelDigests: List<com.dynobyte.mindscroll.data.ReelDigestEntity>,
+    val actionEvents: List<com.dynobyte.mindscroll.data.ActionEventEntity>,
+    val modelStates: List<com.dynobyte.mindscroll.data.ModelStateEntity>,
+    val wordStats: List<com.dynobyte.mindscroll.data.WordStatEntity>,
+    val wordAuthors: List<com.dynobyte.mindscroll.data.WordAuthorEntity>,
+    val wordPairs: List<com.dynobyte.mindscroll.data.WordPairEntity>,
+    val savedReels: List<com.dynobyte.mindscroll.data.SavedReelEntity>,
     val logs: List<LogLine>
 )
 
@@ -34,6 +41,14 @@ object Exporter {
     suspend fun exportJson(context: Context, repository: Repository): File =
         withContext(Dispatchers.IO) {
             val all = repository.snapshotAll()
+            val reelDigests = repository.getAllReelDigests()
+            val actionEvents = repository.getAllActionEvents()
+            val modelStates = repository.getAllModelStates()
+            val wordStats = repository.getAllWordStats()
+            val wordAuthors = repository.getAllWordAuthors()
+            val wordPairs = repository.getAllWordPairs()
+            val savedReels = repository.getAllSavedReels()
+
             val bundle = ExportBundle(
                 exportedAt = System.currentTimeMillis(),
                 appVersion = BuildConfig.VERSION_NAME,
@@ -45,6 +60,13 @@ object Exporter {
                 appSessions = all.appSessions,
                 ocrSnapshots = all.ocrSnapshots,
                 reelViews = all.reelViews,
+                reelDigests = reelDigests,
+                actionEvents = actionEvents,
+                modelStates = modelStates,
+                wordStats = wordStats,
+                wordAuthors = wordAuthors,
+                wordPairs = wordPairs,
+                savedReels = savedReels,
                 logs = DebugLog.lines.value
             )
             val file = File(
@@ -170,8 +192,110 @@ object Exporter {
                 }
             )
 
+            val reelDigestFile = File(dir, "reel_digest.csv")
+            val reelDigests = repository.getAllReelDigests()
+            writeCsv(
+                reelDigestFile,
+                listOf(
+                    "id", "reelId", "packageName", "author", "topic", "place",
+                    "hashtags", "topPhrases", "wantedWeight", "topicConfidence",
+                    "rawWords", "keptWords", "createdAt"
+                ),
+                reelDigests.map { it ->
+                    listOf(
+                        it.id, it.reelId, it.packageName, it.author, it.topic, it.place,
+                        it.hashtags, it.topPhrases, it.wantedWeight,
+                        it.topicConfidence, it.rawWords, it.keptWords,
+                        it.createdAt
+                    )
+                }
+            )
+
+            val actionEventFile = File(dir, "action_event.csv")
+            val actionEvents = repository.getAllActionEvents()
+            writeCsv(
+                actionEventFile,
+                listOf(
+                    "id", "reelId", "arm", "shownAt", "tappedAt", "returnDwellMs",
+                    "reward", "modelVersion"
+                ),
+                actionEvents.map { it ->
+                    listOf(
+                        it.id, it.reelId, it.arm, it.shownAt, it.tappedAt,
+                        it.returnDwellMs, it.reward, it.modelVersion
+                    )
+                }
+            )
+
+            val modelStateFile = File(dir, "model_state.csv")
+            val modelStates = repository.getAllModelStates()
+            writeCsv(
+                modelStateFile,
+                listOf(
+                    "key", "version", "weightsJson", "muJson", "sdJson", "banditJson",
+                    "samples", "updatedAt", "prevWeightsJson"
+                ),
+                modelStates.map { it ->
+                    listOf(
+                        it.key, it.version, it.weightsJson, it.muJson, it.sdJson,
+                        it.banditJson, it.samples, it.updatedAt, it.prevWeightsJson
+                    )
+                }
+            )
+
+            val wordStatFile = File(dir, "word_stat.csv")
+            val wordStats = repository.getAllWordStats()
+            writeCsv(
+                wordStatFile,
+                listOf(
+                    "word", "df", "stayHits", "skipHits", "users", "firstSeen",
+                    "lastSeen", "score", "decision", "modelVersion"
+                ),
+                wordStats.map { it ->
+                    listOf(
+                        it.word, it.df, it.stayHits, it.skipHits, it.users,
+                        it.firstSeen, it.lastSeen, it.score, it.decision,
+                        it.modelVersion
+                    )
+                }
+            )
+
+            val wordAuthorFile = File(dir, "word_author.csv")
+            val wordAuthors = repository.getAllWordAuthors()
+            writeCsv(
+                wordAuthorFile,
+                listOf("word", "author", "count"),
+                wordAuthors.map { it -> listOf(it.word, it.author, it.count) }
+            )
+
+            val wordPairFile = File(dir, "word_pair.csv")
+            val wordPairs = repository.getAllWordPairs()
+            writeCsv(
+                wordPairFile,
+                listOf("wordA", "wordB", "count"),
+                wordPairs.map { it -> listOf(it.wordA, it.wordB, it.count) }
+            )
+
+            val savedReelFile = File(dir, "saved_reel.csv")
+            val savedReels = repository.getAllSavedReels()
+            writeCsv(
+                savedReelFile,
+                listOf(
+                    "id", "reelId", "packageName", "author", "topic",
+                    "topPhrases", "savedAt"
+                ),
+                savedReels.map { it ->
+                    listOf(
+                        it.id, it.reelId, it.packageName, it.author, it.topic,
+                        it.topPhrases, it.savedAt
+                    )
+                }
+            )
+
             val files = listOf(
-                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile, logsFile
+                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile,
+                logsFile, reelDigestFile, actionEventFile, modelStateFile,
+                wordStatFile, wordAuthorFile, wordPairFile, savedReelFile
             )
             DebugLog.i("MS_UI", "Exported CSV files to ${dir.absolutePath}")
             files

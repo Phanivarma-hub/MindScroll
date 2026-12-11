@@ -96,6 +96,8 @@ object ReelTracker {
     private val lastSeqByPackage = HashMap<String, Long>()
     private val lastIndexByPackage = HashMap<String, Int>()
     private val lastCreditedSeqByPackage = HashMap<String, Long>()
+    /** Last raw scroll already turned into a generic (no-author) reel, per package. */
+    private val genericReelSeqByPackage = HashMap<String, Long>()
 
     /** The reel currently being watched, or null when no reel is confirmed. */
     val currentReel: CurrentReel? get() = current
@@ -207,6 +209,7 @@ object ReelTracker {
         val searchable = listOfNotNull(viewId, text, contentDescription).joinToString(" ")
         if (searchable.isBlank() || !ENGAGEMENT_REGEX.containsMatchIn(searchable)) return
 
+        reel.clickCount++
         if (!reel.engaged) {
             reel.engaged = true
             DebugLog.i(TAG, "REEL_ENGAGED key=${reel.key} author=${reel.author}")
@@ -408,6 +411,7 @@ object ReelTracker {
                 activeReel?.let { reel ->
                     if (!reel.commentsOpen) {
                         reel.commentsOpen = true
+                        reel.commentsOpened = true
                         DebugLog.i(TAG, "REEL_COMMENTS_OPEN key=${reel.key}")
                         lifecycleObservers.forEach { it.onReelCommentsOpened(reel) }
                         publishStats()
@@ -439,6 +443,11 @@ object ReelTracker {
             }
 
             enterModeIfNeeded(packageName, nowElapsed, nowEpoch, trigger)
+
+            if (fingerprint.authorId.isBlank()) {
+                handleGenericFeed(packageName, toIndex, rawScrollSeq, nowElapsed, nowEpoch)
+                return
+            }
 
             val author = findCenterAuthor(root, fingerprint.authorId)
             if (author == null) {
@@ -502,6 +511,48 @@ object ReelTracker {
         lastDwellClass = null
         quickSkipStreak = 0
         DebugLog.i(TAG, "SESSION_START id=$sessionId")
+    }
+
+    /**
+     * YouTube Shorts and TikTok expose no per-reel author or like-count IDs. Each raw scroll
+     * inside the short-form container counts as one reel so the OCR checkpoint schedule still
+     * runs. These reels carry reelId = 0 and an empty author.
+     */
+    private fun handleGenericFeed(
+        packageName: String,
+        toIndex: Int?,
+        rawScrollSeq: Long?,
+        nowElapsed: Long,
+        nowEpoch: Long
+    ) {
+        val active = current
+        val sameFeed = active != null && active.packageName == packageName && active.reelId == 0L
+        if (sameFeed && (rawScrollSeq == null || genericReelSeqByPackage[packageName] == rawScrollSeq)) {
+            return
+        }
+
+        if (active != null) {
+            closeCurrentAt(nowElapsed, "new-reel")
+        }
+        if (rawScrollSeq != null) {
+            genericReelSeqByPackage[packageName] = rawScrollSeq
+        }
+        current = CurrentReel(
+            packageName = packageName,
+            key = "generic|$packageName|${toIndex ?: "-"}",
+            author = "",
+            startElapsed = nowElapsed,
+            startEpoch = nowEpoch,
+            likeCountText = "",
+            indexAtStart = toIndex,
+            direction = ReelDirection.FORWARD,
+            reelId = 0
+        )
+        pending = null
+        countConfirmed(ReelDirection.FORWARD, nowElapsed)
+        DebugLog.i(TAG, "REEL_CONFIRMED generic pkg=$packageName idx=${toIndex ?: "-"}")
+        publishStats()
+        lifecycleObservers.forEach { it.onReelStarted(current!!) }
     }
 
     private fun handleCandidate(

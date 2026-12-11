@@ -56,7 +56,7 @@ fun OnboardingScreen(onAccept: () -> Unit) {
             SectionCard("What this build does") {
                 Bullet("Captures scroll, click, and visible-text events from the apps you explicitly watch.")
                 Bullet("Uses Android UsageStats to record foreground sessions and today's totals.")
-                Bullet("Optionally runs on-device ML Kit OCR on half-resolution screen frames.")
+                Bullet("Runs on-device ML Kit OCR on silent in-memory screenshots at reel checkpoints.")
                 Bullet("Keeps all data on this device for 24 hours, then deletes it automatically.")
             }
 
@@ -68,10 +68,11 @@ fun OnboardingScreen(onAccept: () -> Unit) {
             }
 
             SectionCard("Your controls") {
-                Bullet("Collection starts OFF. You turn it on from the Status screen.")
-                Bullet("A persistent notification is shown while collection is on.")
+                Bullet("Tracking is armed automatically after setup and sleeps outside watched apps.")
+                Bullet("A master switch on Status pauses or resumes everything.")
+                Bullet("A persistent notification is shown while tracking is armed.")
                 Bullet("You can clear all data or export JSON/CSV at any time from Logs & Export.")
-                Bullet("Accessibility, Usage Access, and screen-capture consent are requested separately.")
+                Bullet("Accessibility and Usage Access are requested separately.")
             }
 
             Surface(
@@ -105,8 +106,8 @@ fun OnboardingScreen(onAccept: () -> Unit) {
 
             Spacer(Modifier.height(4.dp))
             Text(
-                "By continuing you agree to enable the collectors yourself. " +
-                    "Nothing is captured until you flip the master switch.",
+                "By continuing you agree to enable the accessibility service yourself. " +
+                    "Capture starts only while a watched app is open.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

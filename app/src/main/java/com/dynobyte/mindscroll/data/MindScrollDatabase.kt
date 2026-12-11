@@ -12,9 +12,17 @@ import androidx.room.RoomDatabase
         TextSnapshot::class,
         AppSession::class,
         OcrSnapshot::class,
-        ReelView::class
+        ReelView::class,
+        ReelDigestEntity::class,
+        WordStatEntity::class,
+        WordAuthorEntity::class,
+        WordPairEntity::class,
+        NudgeEventEntity::class,
+        ActionEventEntity::class,
+        SavedReelEntity::class,
+        ModelStateEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MindScrollDatabase : RoomDatabase() {
@@ -31,12 +39,11 @@ abstract class MindScrollDatabase : RoomDatabase() {
                     MindScrollDatabase::class.java,
                     "mindscroll.db"
                 )
-                    // Version 2 changes every stored timestamp to epoch ms and adds
-                    // reel_views. Version 3 adds reel correlation and OCR checkpoint
-                    // columns. Existing rows cannot be linked retroactively, so both
-                    // upgrades intentionally clear all local data. Exports keep working.
-                    // Feasibility prototype: schema changes intentionally reset local data.
-                    .fallbackToDestructiveMigration()
+                    // Version 3 -> 4 is additive (MIGRATION_3_4). Versions 1 and 2
+                    // predate the current schema and cannot be linked retroactively,
+                    // so those installs intentionally reset local data. Exports keep working.
+                    .addMigrations(MIGRATION_3_4)
+                    .fallbackToDestructiveMigrationFrom(1, 2)
                     .build()
                     .also { instance = it }
             }

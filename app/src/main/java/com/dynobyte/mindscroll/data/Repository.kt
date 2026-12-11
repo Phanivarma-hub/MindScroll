@@ -6,6 +6,7 @@ import com.dynobyte.mindscroll.debug.DebugLog
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,7 @@ class Repository private constructor(context: Context) {
             val rawScrollSeq: Long,
             val reelId: Long
         ) : DbWrite
+        data class Barrier(val done: CompletableDeferred<Unit>) : DbWrite
     }
 
     init {
@@ -156,6 +158,128 @@ class Repository private constructor(context: Context) {
     fun observeEngagementClicksSince(since: Long): Flow<List<ClickEvent>> =
         dao.observeEngagementClicksSince(since)
 
+    /**
+     * FIFO barrier: returns only after every write enqueued before this call has been
+     * inserted. DigestBuilder uses it before reading OCR snapshots, because the write
+     * consumer runs asynchronously and a plain query can race a pending OCR insert.
+     */
+    suspend fun awaitWrites() {
+        val done = CompletableDeferred<Unit>()
+        pending.incrementAndGet()
+        val result = writeChannel.trySend(DbWrite.Barrier(done))
+        if (result.isFailure) {
+            try {
+                writeChannel.send(DbWrite.Barrier(done))
+            } catch (t: Throwable) {
+                pending.decrementAndGet()
+                throw t
+            }
+        }
+        done.await()
+    }
+
+    suspend fun getOcrSnapshotsForReel(reelId: Long): List<OcrSnapshot> =
+        dao.getOcrSnapshotsForReel(reelId)
+
+    suspend fun getOcrSnapshotsForWindow(
+        packageName: String,
+        startEpoch: Long,
+        endEpoch: Long
+    ): List<OcrSnapshot> =
+        dao.getOcrSnapshotsForWindow(packageName, startEpoch, endEpoch)
+
+    suspend fun insertReelDigest(item: ReelDigestEntity): Long = dao.insertReelDigest(item)
+
+    fun observeRecentReelDigests(limit: Int = 30): Flow<List<ReelDigestEntity>> =
+        dao.observeRecentReelDigests(limit)
+
+    suspend fun getRecentReelDigests(limit: Int): List<ReelDigestEntity> =
+        dao.getRecentReelDigests(limit)
+
+    suspend fun getAllReelDigests(): List<ReelDigestEntity> = dao.getAllReelDigests()
+
+    suspend fun loadWordStats(): List<WordStatEntity> = dao.getAllWordStats()
+
+    suspend fun upsertWordStats(items: List<WordStatEntity>) {
+        if (items.isNotEmpty()) dao.upsertWordStats(items)
+    }
+
+    suspend fun loadWordAuthors(): List<WordAuthorEntity> = dao.getAllWordAuthors()
+
+    suspend fun upsertWordAuthors(items: List<WordAuthorEntity>) {
+        if (items.isNotEmpty()) dao.upsertWordAuthors(items)
+    }
+
+    suspend fun loadWordPairs(): List<WordPairEntity> = dao.getAllWordPairs()
+
+    suspend fun upsertWordPairs(items: List<WordPairEntity>) {
+        if (items.isNotEmpty()) dao.upsertWordPairs(items)
+    }
+
+    suspend fun getAllWordStats(): List<WordStatEntity> = dao.getAllWordStats()
+
+    suspend fun getAllWordAuthors(): List<WordAuthorEntity> = dao.getAllWordAuthors()
+
+    suspend fun getAllWordPairs(): List<WordPairEntity> = dao.getAllWordPairs()
+
+    suspend fun getRecentSavedReels(limit: Int): List<SavedReelEntity> =
+        dao.getRecentSavedReels(limit)
+
+    suspend fun getAllSavedReels(): List<SavedReelEntity> = dao.getAllSavedReels()
+
+    suspend fun getAllActionEvents(): List<ActionEventEntity> = dao.getAllActionEvents()
+
+    suspend fun pruneWordStats(cutoff: Long): Int {
+        val deleted = dao.deleteWordStatsBefore(cutoff)
+        if (deleted > 0) {
+            dao.deleteOrphanWordAuthors()
+            dao.deleteOrphanWordPairs()
+        }
+        return deleted
+    }
+
+    suspend fun insertNudgeEvent(event: NudgeEventEntity): Long =
+        dao.insertNudgeEvent(event)
+
+    suspend fun updateNudgeOutcome(id: Long, dismissed: Boolean, acted: Boolean): Int =
+        dao.updateNudgeEventOutcome(id, dismissed, acted)
+
+    suspend fun getLastDismissedEpoch(): Long? = dao.getLastDismissedEpoch()
+
+    suspend fun getRecentNudgeEvents(limit: Int): List<NudgeEventEntity> =
+        dao.getRecentNudgeEvents(limit)
+
+    suspend fun insertActionEvent(event: ActionEventEntity): Long =
+        dao.insertActionEvent(event)
+
+    suspend fun updateActionEventTap(id: Long, tappedAt: Long): Int =
+        dao.updateActionEventTap(id, tappedAt)
+
+    suspend fun updateActionEventSettlement(
+        id: Long,
+        dwellMs: Long?,
+        reward: Float
+    ): Int = dao.updateActionEventSettlement(id, dwellMs, reward)
+
+    suspend fun getRecentActionEvents(limit: Int): List<ActionEventEntity> =
+        dao.getRecentActionEvents(limit)
+
+    fun observeRecentActionEvents(limit: Int = 20): Flow<List<ActionEventEntity>> =
+        dao.observeRecentActionEvents(limit)
+
+    suspend fun getActionEventsBetween(since: Long, until: Long): List<ActionEventEntity> =
+        dao.getActionEventsBetween(since, until)
+
+    suspend fun insertSavedReel(item: SavedReelEntity): Long = dao.insertSavedReel(item)
+
+    suspend fun upsertModelState(state: ModelStateEntity) = dao.upsertModelState(state)
+
+    suspend fun getModelState(key: String): ModelStateEntity? = dao.getModelState(key)
+
+    suspend fun getAllModelStates(): List<ModelStateEntity> = dao.getAllModelStates()
+
+    fun observeModelStates(): Flow<List<ModelStateEntity>> = dao.observeModelStates()
+
     suspend fun clearAll() {
         dao.clearAll()
         DebugLog.i("MS_DB", "All local tables cleared")
@@ -167,7 +291,13 @@ class Repository private constructor(context: Context) {
         textSnapshots = dao.getAllTextSnapshots(),
         appSessions = dao.getAllAppSessions(),
         ocrSnapshots = dao.getAllOcrSnapshots(),
-        reelViews = dao.getAllReelViews()
+        reelViews = dao.getAllReelViews(),
+        reelDigests = dao.getAllReelDigests(),
+        wordStats = dao.getAllWordStats(),
+        nudgeEvents = dao.getAllNudgeEvents(),
+        actionEvents = dao.getAllActionEvents(),
+        savedReels = dao.getAllSavedReels(),
+        modelStates = dao.getAllModelStates()
     )
 
     private fun enqueue(write: DbWrite) {
@@ -193,35 +323,38 @@ class Repository private constructor(context: Context) {
     }
 
     private suspend fun insertBatch(batch: List<DbWrite>) {
-        val scrolls = batch.filterIsInstance<DbWrite.Scroll>().map { it.event }
-        val clicks = batch.filterIsInstance<DbWrite.Click>().map { it.event }
-        val texts = batch.filterIsInstance<DbWrite.Text>().map { it.event }
-        val sessions = batch.filterIsInstance<DbWrite.Session>().map { it.event }
-        val ocr = batch.filterIsInstance<DbWrite.Ocr>().map { it.event }
-        val reels = batch.filterIsInstance<DbWrite.Reel>().map { it.event }
-        val marks = batch.filterIsInstance<DbWrite.MarkScrollCounted>()
-        val assigns = batch.filterIsInstance<DbWrite.AssignScrollReel>()
-
         var inserted = 0
-        inserted += insertSafely("scroll", scrolls.size) { dao.insertScrollEvents(scrolls) }
-        inserted += insertSafely("click", clicks.size) { dao.insertClickEvents(clicks) }
-        inserted += insertSafely("text", texts.size) { dao.insertTextSnapshots(texts) }
-        inserted += insertSafely("session", sessions.size) { dao.insertAppSessions(sessions) }
-        inserted += insertSafely("ocr", ocr.size) { dao.insertOcrSnapshots(ocr) }
-        inserted += insertSafely("reel", reels.size) { dao.insertReelViews(reels) }
-        marks.forEach { mark ->
-            inserted += insertSafely("mark-scroll", 1) {
-                dao.markScrollCounted(mark.packageName, mark.rawScrollSeq, mark.reelId)
-            }
-        }
-        assigns.forEach { assign ->
-            inserted += insertSafely("assign-scroll", 1) {
-                dao.assignScrollReel(assign.packageName, assign.rawScrollSeq, assign.reelId)
-            }
-        }
+        try {
+            val scrolls = batch.filterIsInstance<DbWrite.Scroll>().map { it.event }
+            val clicks = batch.filterIsInstance<DbWrite.Click>().map { it.event }
+            val texts = batch.filterIsInstance<DbWrite.Text>().map { it.event }
+            val sessions = batch.filterIsInstance<DbWrite.Session>().map { it.event }
+            val ocr = batch.filterIsInstance<DbWrite.Ocr>().map { it.event }
+            val reels = batch.filterIsInstance<DbWrite.Reel>().map { it.event }
+            val marks = batch.filterIsInstance<DbWrite.MarkScrollCounted>()
+            val assigns = batch.filterIsInstance<DbWrite.AssignScrollReel>()
 
-        pending.addAndGet(-batch.size)
-        insertedSinceLog.addAndGet(inserted.toLong())
+            inserted += insertSafely("scroll", scrolls.size) { dao.insertScrollEvents(scrolls) }
+            inserted += insertSafely("click", clicks.size) { dao.insertClickEvents(clicks) }
+            inserted += insertSafely("text", texts.size) { dao.insertTextSnapshots(texts) }
+            inserted += insertSafely("session", sessions.size) { dao.insertAppSessions(sessions) }
+            inserted += insertSafely("ocr", ocr.size) { dao.insertOcrSnapshots(ocr) }
+            inserted += insertSafely("reel", reels.size) { dao.insertReelViews(reels) }
+            marks.forEach { mark ->
+                inserted += insertSafely("mark-scroll", 1) {
+                    dao.markScrollCounted(mark.packageName, mark.rawScrollSeq, mark.reelId)
+                }
+            }
+            assigns.forEach { assign ->
+                inserted += insertSafely("assign-scroll", 1) {
+                    dao.assignScrollReel(assign.packageName, assign.rawScrollSeq, assign.reelId)
+                }
+            }
+        } finally {
+            pending.addAndGet(-batch.size)
+            insertedSinceLog.addAndGet(inserted.toLong())
+            batch.filterIsInstance<DbWrite.Barrier>().forEach { it.done.complete(Unit) }
+        }
     }
 
     private suspend fun insertSafely(
