@@ -1,16 +1,20 @@
 package com.dynobyte.mindscroll.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,8 +24,6 @@ import com.dynobyte.mindscroll.R
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
-import com.dynobyte.mindscroll.reels.DwellClasses
-import com.dynobyte.mindscroll.reels.ReelMood
 import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
@@ -32,36 +34,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val TAG = "MS_R"
 
-// Overlay palette (soft cream card with a warm border).
-private const val COLOR_CREAM = 0xFFE9C7.toInt()
+// Warm cream pill palette with progressive border tints as reel count climbs.
+private const val COLOR_CREAM = 0xFFFFE9C7.toInt()
 private const val COLOR_BORDER = 0xFFF5CFA0.toInt()
 private const val COLOR_BORDER_AMBER = 0xFFE8B26A.toInt()
+private const val COLOR_BORDER_CORAL = 0xFFE0917A.toInt()
 private const val COLOR_BORDER_RED = 0xFFD97C7C.toInt()
 private const val COLOR_TEXT = 0xFF5A3A1E.toInt()
-private const val COLOR_MUTED = 0xFF8A6A4A.toInt()
 
-// Dwell-class chip colours (opaque here; the chip background applies its own alpha).
-private const val COLOR_CLASS_SKIP = 0xFFB4463C.toInt()
-private const val COLOR_CLASS_GLANCE = 0xFFB9770E.toInt()
-private const val COLOR_CLASS_WATCH = 0xFF3D7EA6.toInt()
-private const val COLOR_CLASS_ENGAGED = 0xFF2E7D32.toInt()
-
-private const val MIN_UPDATE_INTERVAL_MS = 250L
-private const val AUTO_COLLAPSE_MS = 4_000L
 private const val LONG_PRESS_MS = 650L
 private const val DRAG_SLOP_PX = 12f
+private const val TOP_MARGIN_DP = 8
+private const val PILL_STROKE_DP = 1.5f
+private const val PILL_MIN_WIDTH_DP = 104
+private const val MASCOT_SIZE_DP = 42
+private const val COUNT_TEXT_SP = 25f
 
 /**
- * Floating reel counter hosted by the accessibility service. Uses
- * TYPE_ACCESSIBILITY_OVERLAY by default (no permission needed) and falls back to
- * TYPE_APPLICATION_OVERLAY only when the user enables that mode and holds the permission.
+ * Floating top-center reel count pill hosted by the accessibility service.
+ * Displays only the Mindy mascot (stepping through progressively worse expressions as
+ * sessionCount increases) and the numeric session reel count. Uses TYPE_ACCESSIBILITY_OVERLAY
+ * by default and falls back to TYPE_APPLICATION_OVERLAY only when enabled and permitted.
  * All window mutations happen on the main thread.
  */
 class ReelOverlayController(private val serviceContext: AccessibilityService) {
@@ -76,21 +74,13 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private var panel: LinearLayout? = null
     private var brainView: ImageView? = null
     private var countView: TextView? = null
-    private var expandedContainer: LinearLayout? = null
-    private var expandedLast: TextView? = null
-    private var expandedRate: TextView? = null
-    private var expandedClass: TextView? = null
 
-    private var layoutParams: WindowManager.LayoutParams? = null
     private var attached = false
-    private var expanded = false
     private var lastCount = -1
-    private var lastSignature = ""
-    private var lastUpdateAt = 0L
+    private var lastDrawableRes = 0
+    private var lastBorderColor = 0
 
     private var syncJob: Job? = null
-    private var tickerJob: Job? = null
-    private var autoCollapse: Runnable? = null
     private var longPress: Runnable? = null
 
     private var downRawX = 0f
@@ -98,18 +88,15 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private var startX = 0
     private var startY = 0
     private var dragging = false
-    private var longPressFired = false
-    private var suppressTap = false
 
     fun attach() {
         if (syncJob != null) return
         val prefsFlow = combine(
             AppPrefs.collectionEnabled,
             AppPrefs.overlayEnabled,
-            AppPrefs.overlayShowAlways,
-            AppPrefs.overlayDetailed
-        ) { collectionEnabled, overlayEnabled, showAlways, detailed ->
-            PrefsInputs(collectionEnabled, overlayEnabled, showAlways, detailed)
+            AppPrefs.overlayShowAlways
+        ) { collectionEnabled, overlayEnabled, showAlways ->
+            PrefsInputs(collectionEnabled, overlayEnabled, showAlways)
         }
         syncJob = scope.launch {
             combine(
@@ -122,7 +109,6 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                     collectionEnabled = prefs.collectionEnabled,
                     overlayEnabled = prefs.overlayEnabled,
                     showAlways = prefs.showAlways,
-                    detailed = prefs.detailed,
                     stats = stats,
                     foreground = foreground,
                     screenOn = screenOn
@@ -131,23 +117,12 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                 reconcile(inputs)
             }
         }
-        tickerJob = scope.launch {
-            while (isActive) {
-                delay(1_000)
-                if (attached) {
-                    updateContent(ReelTracker.stats.value, force = false)
-                }
-            }
-        }
     }
 
     fun detach() {
-        tickerJob?.cancel()
-        tickerJob = null
         syncJob?.cancel()
         syncJob = null
         handler.removeCallbacksAndMessages(null)
-        autoCollapse = null
         longPress = null
         removeOverlay("detach")
         scope.cancel()
@@ -156,18 +131,22 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private data class PrefsInputs(
         val collectionEnabled: Boolean,
         val overlayEnabled: Boolean,
-        val showAlways: Boolean,
-        val detailed: Boolean
+        val showAlways: Boolean
     )
 
     private data class OverlayInputs(
         val collectionEnabled: Boolean,
         val overlayEnabled: Boolean,
         val showAlways: Boolean,
-        val detailed: Boolean,
         val stats: ReelStats,
         val foreground: String?,
         val screenOn: Boolean
+    )
+
+    private data class PillVisualState(
+        val drawableRes: Int,
+        val borderColor: Int,
+        val tierLabel: String
     )
 
     private fun reconcile(inputs: OverlayInputs) {
@@ -184,9 +163,8 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             return
         }
         if (!attached) {
-            addOverlay(inputs)
+            addOverlay()
         }
-        applyStyle(inputs.detailed)
         updateContent(inputs.stats, force = true)
     }
 
@@ -200,23 +178,26 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         else -> "hidden"
     }
 
-    private fun addOverlay(inputs: OverlayInputs) {
+    private fun addOverlay() {
         if (attached) return
+        val density = context.resources.displayMetrics.density
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             windowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             android.graphics.PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = AppPrefs.overlayX()
-            y = AppPrefs.overlayY()
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = (TOP_MARGIN_DP * density).roundToInt()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = WindowInsets.Type.statusBars() or
+                    WindowInsets.Type.navigationBars() or
+                    WindowInsets.Type.displayCutout()
+            }
         }
-        layoutParams = params
-
         val view = buildView()
         attachTouch(view, params)
         try {
@@ -224,16 +205,16 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             rootView = view
             attached = true
             HealthState.setOverlayAttached(true)
-            expanded = AppPrefs.overlayDetailed.value
-            // Re-attaching builds fresh views; forget the previous paint state so the
-            // first update always renders and a stale count cannot suppress the pop.
+            // Fresh view hierarchy: clear cached paint state so the first render always draws.
             lastCount = -1
-            lastSignature = ""
-            lastUpdateAt = 0L
-            applyStyle(AppPrefs.overlayDetailed.value)
+            lastDrawableRes = 0
+            lastBorderColor = 0
             DebugLog.i(TAG, "OVERLAY_SHOWN type=${windowType()}")
         } catch (t: Throwable) {
             rootView = null
+            panel = null
+            brainView = null
+            countView = null
             attached = false
             HealthState.setOverlayAttached(false)
             DebugLog.e(TAG, "OVERLAY_HIDDEN reason=add-failed", t)
@@ -242,10 +223,13 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
     private fun removeOverlay(reason: String) {
         val view = rootView ?: return
+        countView?.animate()?.cancel()
         rootView = null
+        panel = null
+        brainView = null
+        countView = null
         attached = false
         HealthState.setOverlayAttached(false)
-        cancelAutoCollapse()
         try {
             windowManager.removeView(view)
             DebugLog.i(TAG, "OVERLAY_HIDDEN reason=$reason")
@@ -268,79 +252,41 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         val density = context.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).roundToInt()
 
-        val compact = LinearLayout(context).apply {
+        val pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(4), dp(11), dp(4))
-            contentDescription = "MindScroll reel counter"
+            gravity = Gravity.CENTER
+            minimumWidth = dp(PILL_MIN_WIDTH_DP)
+            setPadding(dp(14), dp(7), dp(18), dp(7))
+            contentDescription = "MindScroll reel counter: 0"
+            elevation = dp(6).toFloat()
         }
-        brainView = ImageView(context).apply {
-            setImageResource(R.drawable.ic_brain_calm)
-            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+
+        val mascot = ImageView(context).apply {
+            setImageResource(R.drawable.mascot_overexcited)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(MASCOT_SIZE_DP), dp(MASCOT_SIZE_DP))
             contentDescription = null
         }
-        countView = TextView(context).apply {
+
+        val count = TextView(context).apply {
             text = "0"
             setTextColor(COLOR_TEXT)
-            textSize = 18f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(dp(6), 0, 0, 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, COUNT_TEXT_SP)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            includeFontPadding = false
+            setPadding(dp(8), 0, 0, 0)
             fontFeatureSettings = "tnum"
         }
-        compact.addView(brainView)
-        compact.addView(countView)
 
-        val expandedColumn = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(0, dp(2), 0, 0)
-        }
-        expandedLast = TextView(context).apply {
-            setTextColor(COLOR_TEXT)
-            textSize = 12f
-        }
-        expandedRate = TextView(context).apply {
-            setTextColor(COLOR_MUTED)
-            textSize = 11f
-        }
-        expandedClass = TextView(context).apply {
-            setTextColor(COLOR_TEXT)
-            textSize = 10f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(dp(6), dp(1), dp(6), dp(1))
-        }
-        expandedColumn.addView(expandedLast)
-        expandedColumn.addView(expandedRate)
-        expandedColumn.addView(expandedClass)
+        pill.addView(mascot)
+        pill.addView(count)
 
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        column.addView(compact)
-        column.addView(expandedColumn)
-        expandedContainer = expandedColumn
-
-        val background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(19).toFloat()
-            setColor(withAlpha(COLOR_CREAM, 0.92f))
-            setStroke((1.5f * density).roundToInt(), COLOR_BORDER)
-        }
-        column.background = background
-        column.elevation = dp(6).toFloat()
-
-        panel = column
-        return column
-    }
-
-    private fun applyStyle(detailed: Boolean) {
-        val container = expandedContainer ?: return
-        if (detailed) {
-            container.visibility = View.VISIBLE
-            expanded = true
-        } else if (!expanded) {
-            container.visibility = View.GONE
-        }
+        brainView = mascot
+        countView = count
+        panel = pill
+        applyPillBackground(COLOR_BORDER)
+        return pill
     }
 
     private fun attachTouch(view: View, params: WindowManager.LayoutParams) {
@@ -352,11 +298,7 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                     startX = params.x
                     startY = params.y
                     dragging = false
-                    longPressFired = false
-                    suppressTap = false
                     longPress = Runnable {
-                        longPressFired = true
-                        suppressTap = true
                         onLongPress()
                     }.also { handler.postDelayed(it, LONG_PRESS_MS) }
                     true
@@ -385,11 +327,6 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                     cancelLongPress()
                     if (dragging) {
                         clampToScreen(touched, params)
-                        AppPrefs.setOverlayPosition(params.x, params.y)
-                        suppressTap = true
-                    }
-                    if (!suppressTap && !longPressFired) {
-                        onTap()
                     }
                     true
                 }
@@ -411,45 +348,16 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
     private fun clampToScreen(view: View, params: WindowManager.LayoutParams) {
         val metrics = context.resources.displayMetrics
-        val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+        // Horizontal gravity is CENTER_HORIZONTAL, so x=0 is centered on the display.
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
-        params.x = params.x.coerceIn(0, maxX)
+        params.x = params.x.coerceIn(-maxOffsetX, maxOffsetX)
         params.y = params.y.coerceIn(0, maxY)
         try {
             windowManager.updateViewLayout(view, params)
         } catch (_: Throwable) {
             // Window detached mid-drag.
         }
-    }
-
-    private fun onTap() {
-        if (AppPrefs.overlayDetailed.value) return
-        expanded = !expanded
-        expandedContainer?.visibility = if (expanded) View.VISIBLE else View.GONE
-        if (expanded) {
-            updateContent(ReelTracker.stats.value, force = true)
-            scheduleAutoCollapse()
-        } else {
-            cancelAutoCollapse()
-        }
-    }
-
-    private fun scheduleAutoCollapse() {
-        cancelAutoCollapse()
-        val runnable = Runnable {
-            autoCollapse = null
-            if (!AppPrefs.overlayDetailed.value) {
-                expanded = false
-                expandedContainer?.visibility = View.GONE
-            }
-        }
-        autoCollapse = runnable
-        handler.postDelayed(runnable, AUTO_COLLAPSE_MS)
-    }
-
-    private fun cancelAutoCollapse() {
-        autoCollapse?.let { handler.removeCallbacks(it) }
-        autoCollapse = null
     }
 
     private fun onLongPress() {
@@ -461,90 +369,77 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private fun updateContent(stats: ReelStats, force: Boolean) {
         if (!attached) return
 
-        val signature = buildString {
-            append(stats.sessionCount)
-            append('|')
-            append(stats.mood)
-            append('|')
-            append(stats.lastDwellMs)
-            append('|')
-            append(stats.averageDwellMs)
-            append('|')
-            append(stats.reelsPerMinute)
-            append('|')
-            append(stats.quickSkipStreak)
-            append('|')
-            append(stats.commentsOpen)
-        }
-        if (!force && signature == lastSignature) return
+        val count = stats.sessionCount.coerceAtLeast(0)
+        if (!force && count == lastCount) return
 
-        val now = SystemClock.elapsedRealtime()
-        if (!force && now - lastUpdateAt < MIN_UPDATE_INTERVAL_MS) return
-        lastUpdateAt = now
-        val changed = signature != lastSignature
-        lastSignature = signature
+        val changed = count != lastCount
+        val increased = lastCount >= 0 && count > lastCount
+        lastCount = count
 
-        countView?.text = stats.sessionCount.toString()
-        if (lastCount >= 0 && stats.sessionCount > lastCount) {
+        countView?.text = count.toString()
+        panel?.contentDescription = "MindScroll reel counter: $count"
+        if (increased) {
             popCount()
         }
-        lastCount = stats.sessionCount
 
-        val brain = when (stats.mood) {
-            ReelMood.CALM -> R.drawable.ic_brain_calm
-            ReelMood.AMBER -> R.drawable.ic_brain_amber
-            ReelMood.RED -> R.drawable.ic_brain_red
+        val visual = visualStateForCount(count)
+        if (visual.drawableRes != lastDrawableRes) {
+            brainView?.setImageResource(visual.drawableRes)
+            lastDrawableRes = visual.drawableRes
         }
-        brainView?.setImageResource(brain)
-
-        val borderColor = when (stats.mood) {
-            ReelMood.CALM -> COLOR_BORDER
-            ReelMood.AMBER -> COLOR_BORDER_AMBER
-            ReelMood.RED -> COLOR_BORDER_RED
-        }
-        val density = context.resources.displayMetrics.density
-        val radius = (19 * density)
-        (panel?.background as? GradientDrawable)?.apply {
-            setColor(withAlpha(COLOR_CREAM, 0.92f))
-            cornerRadius = radius
-            setStroke((1.5f * density).roundToInt(), borderColor)
-        }
-
-        if (expandedContainer?.visibility == View.VISIBLE) {
-            val last = stats.lastDwellMs?.let { formatSeconds(it) } ?: "—"
-            val avg = stats.averageDwellMs?.let { formatSeconds(it) } ?: "—"
-            expandedLast?.text = "Last $last | Avg $avg"
-            val rate = stats.reelsPerMinute
-            val commentTag = if (stats.commentsOpen) " | comments" else ""
-            expandedRate?.text = "$rate/min | quick-skips: ${stats.quickSkipStreak}$commentTag"
-            val dwellClass = stats.lastDwellClass ?: DwellClasses.SKIP
-            expandedClass?.text = dwellClass
-            styleClassChip(dwellClass)
+        if (visual.borderColor != lastBorderColor) {
+            lastBorderColor = visual.borderColor
+            applyPillBackground(visual.borderColor)
         }
 
         if (changed) {
-            DebugLog.d(TAG, "OVERLAY_UPDATE count=${stats.sessionCount} mood=${stats.mood}")
+            DebugLog.d(TAG, "OVERLAY_UPDATE count=$count mascot=${visual.tierLabel}")
         }
     }
 
-    private fun styleClassChip(dwellClass: String) {
-        val view = expandedClass ?: return
-        val color = when (dwellClass) {
-            DwellClasses.SKIP -> COLOR_CLASS_SKIP
-            DwellClasses.GLANCE -> COLOR_CLASS_GLANCE
-            DwellClasses.WATCH -> COLOR_CLASS_WATCH
-            DwellClasses.ENGAGED, DwellClasses.LINGER -> COLOR_CLASS_ENGAGED
-            else -> COLOR_MUTED
-        }
+    private fun applyPillBackground(borderColor: Int) {
+        val target = panel ?: return
         val density = context.resources.displayMetrics.density
-        view.setTextColor(color)
-        view.background = GradientDrawable().apply {
-            cornerRadius = 7f * density
-            setColor(withAlpha(color, 0.16f))
+        val strokePx = (PILL_STROKE_DP * density).roundToInt().coerceAtLeast(1)
+        val drawable = (target.background as? GradientDrawable) ?: GradientDrawable().also {
+            it.shape = GradientDrawable.RECTANGLE
+            target.background = it
         }
+        drawable.cornerRadius = 999f * density
+        drawable.setColor(withAlpha(COLOR_CREAM, 0.94f))
+        drawable.setStroke(strokePx, borderColor)
+    }
+
+    private fun visualStateForCount(count: Int): PillVisualState = when {
+        count >= 30 -> PillVisualState(
+            drawableRes = R.drawable.mascot_depressed,
+            borderColor = COLOR_BORDER_RED,
+            tierLabel = "depressed"
+        )
+        count >= 20 -> PillVisualState(
+            drawableRes = R.drawable.mascot_sad,
+            borderColor = COLOR_BORDER_CORAL,
+            tierLabel = "sad"
+        )
+        count >= 10 -> PillVisualState(
+            drawableRes = R.drawable.mascot_normal,
+            borderColor = COLOR_BORDER_AMBER,
+            tierLabel = "normal"
+        )
+        count >= 5 -> PillVisualState(
+            drawableRes = R.drawable.mascot_excited,
+            borderColor = COLOR_BORDER,
+            tierLabel = "excited"
+        )
+        else -> PillVisualState(
+            drawableRes = R.drawable.mascot_overexcited,
+            borderColor = COLOR_BORDER,
+            tierLabel = "overexcited"
+        )
     }
 
     private fun popCount() {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
         val target = countView ?: return
         target.animate().cancel()
         target.scaleX = 1f
@@ -561,11 +456,6 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                     .start()
             }
             .start()
-    }
-
-    private fun formatSeconds(ms: Long): String {
-        val seconds = ms / 1000.0
-        return String.format(java.util.Locale.US, "%.1fs", seconds)
     }
 
     private fun withAlpha(color: Int, alpha: Float): Int {

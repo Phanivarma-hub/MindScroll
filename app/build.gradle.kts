@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -15,6 +17,27 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+
+        val localProps = Properties().apply {
+            val file = rootProject.file("local.properties")
+            if (file.exists()) file.inputStream().use { load(it) }
+        }
+        val groqApiKey = localProps.getProperty("GROQ_API_KEY", "").trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKey\"")
+        buildConfigField(
+            "String",
+            "GROQ_ENDPOINT",
+            "\"https://api.groq.com/openai/v1/chat/completions\""
+        )
+        // Groq retired llama-3.1-8b-instant on 2026-08-16 (free/developer tiers, HTTP 404
+        // model_not_found); openai/gpt-oss-20b is Groq's recommended replacement.
+        // Override with GROQ_MODEL in local.properties to try another model without a code change.
+        val groqModel = localProps.getProperty("GROQ_MODEL", "openai/gpt-oss-20b").trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GROQ_MODEL", "\"$groqModel\"")
     }
 
     buildTypes {
@@ -70,6 +93,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.gson)
+    implementation(libs.okhttp)
 
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }

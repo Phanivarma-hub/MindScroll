@@ -46,24 +46,8 @@ data class ReelView(
     val indexAtStart: Int?,
     val direction: String,
     val commentsOpen: Boolean,
-    val engaged: Boolean,
     val reelSessionId: Long,
     val reelId: Long = 0
-)
-
-@Entity(
-    tableName = "click_events",
-    indices = [Index("timestamp"), Index("packageName"), Index("reelId")]
-)
-data class ClickEvent(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val timestamp: Long,
-    val packageName: String,
-    val contentDescription: String?,
-    val text: String?,
-    val viewId: String?,
-    val isEngagement: Boolean,
-    val reelId: Long? = null
 )
 
 @Entity(
@@ -113,6 +97,23 @@ data class OcrSnapshot(
     val checkpointElapsedMs: Long? = null
 )
 
+@Entity(
+    tableName = "daily_summary",
+    primaryKeys = ["dayStartMs", "packageName"],
+    indices = [Index("dayStartMs"), Index("packageName")]
+)
+data class DailySummary(
+    val dayStartMs: Long,
+    val packageName: String,
+    val sessionCount: Int,
+    val sessionDurationMs: Long,
+    val reelCount: Int,
+    val reelDwellMs: Long,
+    val scrollCount: Int,
+    val lateNightDurationMs: Long,
+    val updatedAtMs: Long
+)
+
 data class TextItem(
     val text: String,
     val className: String?,
@@ -126,11 +127,16 @@ data class PackageCount(
 
 data class AllData(
     val scrollEvents: List<ScrollEvent>,
-    val clickEvents: List<ClickEvent>,
     val textSnapshots: List<TextSnapshot>,
     val appSessions: List<AppSession>,
     val ocrSnapshots: List<OcrSnapshot>,
-    val reelViews: List<ReelView>
+    val reelViews: List<ReelView>,
+    val reelDigests: List<ReelDigestEntity> = emptyList(),
+    val wordStats: List<WordStatEntity> = emptyList(),
+    val nudgeEvents: List<NudgeEventEntity> = emptyList(),
+    val savedReels: List<SavedReelEntity> = emptyList(),
+    val modelStates: List<ModelStateEntity> = emptyList(),
+    val dailySummaries: List<DailySummary> = emptyList()
 )
 
 object JsonCodec {

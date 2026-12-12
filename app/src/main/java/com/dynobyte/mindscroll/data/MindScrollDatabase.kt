@@ -8,13 +8,20 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         ScrollEvent::class,
-        ClickEvent::class,
         TextSnapshot::class,
         AppSession::class,
         OcrSnapshot::class,
-        ReelView::class
+        ReelView::class,
+        DailySummary::class,
+        ReelDigestEntity::class,
+        WordStatEntity::class,
+        WordAuthorEntity::class,
+        WordPairEntity::class,
+        NudgeEventEntity::class,
+        SavedReelEntity::class,
+        ModelStateEntity::class
     ],
-    version = 3,
+    version = 8,
     exportSchema = false
 )
 abstract class MindScrollDatabase : RoomDatabase() {
@@ -31,12 +38,18 @@ abstract class MindScrollDatabase : RoomDatabase() {
                     MindScrollDatabase::class.java,
                     "mindscroll.db"
                 )
-                    // Version 2 changes every stored timestamp to epoch ms and adds
-                    // reel_views. Version 3 adds reel correlation and OCR checkpoint
-                    // columns. Existing rows cannot be linked retroactively, so both
-                    // upgrades intentionally clear all local data. Exports keep working.
-                    // Feasibility prototype: schema changes intentionally reset local data.
-                    .fallbackToDestructiveMigration()
+                    // Versions 3->4->5->6 are additive and idempotent across both branches;
+                    // 6->7 drops bandit action_event and ModelStateEntity.banditJson;
+                    // 7->8 drops click_events and nudge_history, and drops engaged/engagementClickCount.
+                    // Versions 1 and 2 predate the current schema and reset local data.
+                    .addMigrations(
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
+                    .fallbackToDestructiveMigrationFrom(1, 2)
                     .build()
                     .also { instance = it }
             }

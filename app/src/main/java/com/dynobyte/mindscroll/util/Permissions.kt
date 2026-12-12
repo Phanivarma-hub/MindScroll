@@ -1,20 +1,16 @@
 package com.dynobyte.mindscroll.util
 
-import android.Manifest
-import android.app.Activity
 import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
-import androidx.core.app.NotificationManagerCompat
 import com.dynobyte.mindscroll.collectors.ScrollWatcherService
 import com.dynobyte.mindscroll.debug.DebugLog
 
@@ -22,7 +18,6 @@ object Permissions {
     private data class PermissionState(
         val accessibility: Boolean,
         val usageAccess: Boolean,
-        val notifications: Boolean,
         val overlay: Boolean,
         val batteryUnrestricted: Boolean
     )
@@ -74,15 +69,6 @@ object Permissions {
         }
     }
 
-    fun notificationsGranted(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        } else {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
-        }
-    }
-
     fun overlayGranted(context: Context): Boolean = Settings.canDrawOverlays(context)
 
     fun batteryOptimizationIgnored(context: Context): Boolean {
@@ -116,7 +102,6 @@ object Permissions {
         val current = PermissionState(
             accessibility = accessibilityEnabled(context),
             usageAccess = usageAccessGranted(context),
-            notifications = notificationsGranted(context),
             overlay = overlayGranted(context),
             batteryUnrestricted = batteryOptimizationIgnored(context)
         )
@@ -127,7 +112,6 @@ object Permissions {
                     "MS_PERM",
                     "Permission check: accessibility=${current.accessibility}, " +
                         "usageAccess=${current.usageAccess}, " +
-                        "notifications=${current.notifications}, " +
                         "overlay=${current.overlay}, " +
                         "batteryUnrestricted=${current.batteryUnrestricted}"
                 )
@@ -155,14 +139,9 @@ object Permissions {
             data = Uri.parse("package:${context.packageName}")
         }
 
-    fun notificationSettingsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
-
     fun safeStart(context: Context, intent: Intent): Boolean {
         return try {
-            if (context !is Activity) {
+            if (context !is android.app.Activity) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)

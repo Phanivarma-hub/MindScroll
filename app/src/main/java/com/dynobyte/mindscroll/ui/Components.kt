@@ -192,12 +192,10 @@ fun CodeText(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun feedColor(type: FeedType): Color = when (type) {
     FeedType.SCROLL -> MaterialTheme.colorScheme.primary
-    FeedType.CLICK -> StatusGreen
     FeedType.TEXT -> MaterialTheme.colorScheme.tertiary
     FeedType.SESSION -> StatusAmber
     FeedType.OCR -> MaterialTheme.colorScheme.secondary
     FeedType.REEL -> StatusGreen
-    FeedType.ERROR -> StatusRed
 }
 
 @Composable

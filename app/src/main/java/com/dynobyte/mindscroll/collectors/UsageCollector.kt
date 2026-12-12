@@ -5,20 +5,23 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import com.dynobyte.mindscroll.data.AppSession
 import com.dynobyte.mindscroll.data.Repository
+import com.dynobyte.mindscroll.data.SessionValidator
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.Permissions
 import com.dynobyte.mindscroll.util.TimeFormat
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 
-class UsageCollector(
-    private val context: Context,
-    private val repository: Repository
-) {
+/**
+ * On-demand UsageStats session collector.
+ * Queries system-buffered UsageEvents on watched-app transitions and UI resume
+ * instead of polling continuously in a background loop.
+ */
+object UsageCollector {
+    private const val MAX_LOOKBACK_MS = 24L * 60L * 60L * 1000L
+    private const val INITIAL_LOOKBACK_MS = 10_000L
+
     private data class UsageEvt(
         val packageName: String,
         val type: Int,
@@ -30,64 +33,78 @@ class UsageCollector(
         val startTime: Long
     )
 
+    private val syncLock = Any()
+
+    @Volatile
     private var currentSession: SessionBuilder? = null
 
-    suspend fun runLoop() {
-        var lastQueryEnd = System.currentTimeMillis() - 10_000L
-        var lastGranted: Boolean? = null
+    @Volatile
+    private var inMemoryCursor: Long = 0L
 
-        while (currentCoroutineContext().isActive) {
-            val granted = Permissions.usageAccessGranted(context)
-            if (granted != lastGranted) {
-                DebugLog.i("MS_C", "Usage access granted=$granted")
-                lastGranted = granted
+    fun syncRecentEvents(context: Context, repository: Repository) {
+        val appContext = context.applicationContext
+        synchronized(syncLock) {
+            if (!AppPrefs.consentGiven.value || !AppPrefs.collectionEnabled.value) {
+                closeActiveLocked(System.currentTimeMillis(), repository)
+                return
+            }
+            if (!Permissions.usageAccessGranted(appContext)) {
+                closeActiveLocked(System.currentTimeMillis(), repository)
+                return
             }
 
-            if (!granted) {
-                closeCurrent(System.currentTimeMillis())
-                delay(5_000)
-                continue
+            val now = System.currentTimeMillis()
+            val persisted = AppPrefs.lastUsageSyncMs()
+            val baseCursor = if (inMemoryCursor > 0L) inMemoryCursor else persisted
+            val start = if (baseCursor > 0L) {
+                baseCursor.coerceIn(now - MAX_LOOKBACK_MS, now)
+            } else {
+                now - INITIAL_LOOKBACK_MS
             }
+            if (now <= start) return
 
             try {
-                lastQueryEnd = poll(lastQueryEnd)
+                val manager =
+                    appContext.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val usageEvents = manager.queryEvents(start, now) ?: return
+                val events = ArrayList<UsageEvt>()
+                val event = UsageEvents.Event()
+                while (usageEvents.hasNextEvent()) {
+                    usageEvents.getNextEvent(event)
+                    val packageName = event.packageName ?: continue
+                    if (packageName.isBlank() || event.timeStamp <= 0L || event.timeStamp > now + 60_000L) {
+                        continue
+                    }
+                    events.add(UsageEvt(packageName, event.eventType, event.timeStamp))
+                }
+                events.sortBy { it.timestamp }
+                events.forEach { handleEventLocked(appContext, it, repository) }
+
+                inMemoryCursor = now
+                // Keep persisted cursor at any open session's start so a process kill does not lose its close event.
+                AppPrefs.setLastUsageSyncMs(currentSession?.startTime ?: now)
             } catch (t: Throwable) {
-                if (t is CancellationException) throw t
                 Counters.recordError()
-                DebugLog.e("MS_C", "UsageStats poll failed", t)
+                DebugLog.e("MS_C", "UsageStats sync failed", t)
             }
-            delay(5_000)
         }
     }
 
-    fun stop() {
-        closeCurrent(System.currentTimeMillis())
+    fun stop(repository: Repository) {
+        synchronized(syncLock) {
+            closeActiveLocked(System.currentTimeMillis(), repository)
+            inMemoryCursor = 0L
+            AppPrefs.setLastUsageSyncMs(0L)
+        }
     }
 
-    private fun poll(lastQueryEnd: Long): Long {
-        val end = maxOf(System.currentTimeMillis(), lastQueryEnd)
-        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val usageEvents = manager.queryEvents(lastQueryEnd, end) ?: return end
-        val events = ArrayList<UsageEvt>()
-        val event = UsageEvents.Event()
-        while (usageEvents.hasNextEvent()) {
-            usageEvents.getNextEvent(event)
-            val packageName = event.packageName ?: continue
-            events.add(UsageEvt(packageName, event.eventType, event.timeStamp))
-        }
-        events.sortBy { it.timestamp }
-        events.forEach { handleEvent(it) }
-        if (events.isNotEmpty()) {
-            DebugLog.v("MS_C", "Polled ${events.size} usage events")
-        }
-        return end
-    }
-
-    private fun handleEvent(event: UsageEvt) {
+    private fun handleEventLocked(
+        context: Context,
+        event: UsageEvt,
+        repository: Repository
+    ) {
         if (event.packageName == context.packageName) return
         if (Permissions.isImePackage(context, event.packageName)) return
-
-        ForegroundTracker.update(event.packageName, event.timestamp)
 
         val resumed = event.type == UsageEvents.Event.ACTIVITY_RESUMED ||
             event.type == UsageEvents.Event.MOVE_TO_FOREGROUND
@@ -97,7 +114,7 @@ class UsageCollector(
         if (resumed) {
             val active = currentSession
             if (active != null && active.packageName != event.packageName) {
-                closeCurrent(event.timestamp)
+                closeActiveLocked(event.timestamp, repository)
             }
             if (WatchedApps.isWatched(event.packageName) && currentSession == null) {
                 currentSession = SessionBuilder(event.packageName, event.timestamp)
@@ -105,53 +122,52 @@ class UsageCollector(
             }
         } else if (paused) {
             if (currentSession?.packageName == event.packageName) {
-                closeCurrent(event.timestamp)
+                closeActiveLocked(event.timestamp, repository)
             }
         }
     }
 
-    private fun closeCurrent(endTime: Long) {
+    private fun closeActiveLocked(endTime: Long, repository: Repository) {
         val session = currentSession ?: return
         currentSession = null
-        if (endTime <= session.startTime) return
-        val duration = endTime - session.startTime
-        repository.insertSession(
-            AppSession(
-                packageName = session.packageName,
-                startTime = session.startTime,
-                endTime = endTime,
-                durationMs = duration,
-                isWatched = true
-            )
+        val candidate = AppSession(
+            packageName = session.packageName,
+            startTime = session.startTime,
+            endTime = endTime,
+            durationMs = endTime - session.startTime,
+            isWatched = true
         )
-        Counters.recordSession(session.packageName, endTime)
+        val duration = SessionValidator.validSessionDurationMs(candidate) ?: return
+        val normalizedEnd = session.startTime + duration
+        repository.insertSession(
+            candidate.copy(endTime = normalizedEnd, durationMs = duration)
+        )
+        Counters.recordSession(session.packageName, normalizedEnd)
         DebugLog.d(
             "MS_C",
             "SESSION pkg=${session.packageName} start=${session.startTime} " +
-                "end=$endTime duration=${duration}ms"
+                "end=$normalizedEnd duration=${duration}ms"
         )
     }
 
-    companion object {
-        fun todayForegroundTotals(context: Context): Map<String, Long> {
-            if (!Permissions.usageAccessGranted(context)) return emptyMap()
-            return try {
-                val manager =
-                    context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val start = TimeFormat.todayStart()
-                val end = System.currentTimeMillis()
-                val stats = manager.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY,
-                    start,
-                    end
-                ) ?: return emptyMap()
-                stats.asSequence()
-                    .filter { WatchedApps.isWatched(it.packageName) }
-                    .associate { it.packageName to it.totalTimeInForeground }
-            } catch (t: Throwable) {
-                DebugLog.e("MS_C", "queryUsageStats failed", t)
-                emptyMap()
-            }
+    fun todayForegroundTotals(context: Context): Map<String, Long> {
+        if (!Permissions.usageAccessGranted(context)) return emptyMap()
+        return try {
+            val manager =
+                context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val start = TimeFormat.todayStart()
+            val end = System.currentTimeMillis()
+            val stats = manager.queryUsageStats(
+                UsageStatsManager.INTERVAL_DAILY,
+                start,
+                end
+            ) ?: return emptyMap()
+            stats.asSequence()
+                .filter { WatchedApps.isWatched(it.packageName) }
+                .associate { it.packageName to it.totalTimeInForeground }
+        } catch (t: Throwable) {
+            DebugLog.e("MS_C", "queryUsageStats failed", t)
+            emptyMap()
         }
     }
 }

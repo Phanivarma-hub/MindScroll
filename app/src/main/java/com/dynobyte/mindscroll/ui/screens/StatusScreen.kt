@@ -1,12 +1,6 @@
 package com.dynobyte.mindscroll.ui.screens
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.media.projection.MediaProjectionManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dynobyte.mindscroll.collectors.ScreenOcrService
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.ui.MetricChip
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
@@ -76,12 +69,12 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val accessibilityConnected by viewModel.accessibilityConnected.collectAsStateWithLifecycle()
     val screenCaptureRunning by viewModel.screenCaptureRunning.collectAsStateWithLifecycle()
     val lastOcrAt by viewModel.lastOcrAt.collectAsStateWithLifecycle()
-    val serviceRunning by viewModel.collectionServiceRunning.collectAsStateWithLifecycle()
     val reelsStats by viewModel.reelsStats.collectAsStateWithLifecycle()
     val overlayAttached by viewModel.overlayAttached.collectAsStateWithLifecycle()
     val overlayDetailed by viewModel.overlayDetailed.collectAsStateWithLifecycle()
     val overlayUseSystemWindow by viewModel.overlayUseSystemWindow.collectAsStateWithLifecycle()
     val overlayShowAlways by viewModel.overlayShowAlways.collectAsStateWithLifecycle()
+    val autoOcrEnabled by viewModel.autoOcrEnabled.collectAsStateWithLifecycle()
 
     var permissionRefresh by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -103,9 +96,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val usageGranted = remember(permissionRefresh) {
         Permissions.usageAccessGranted(context)
     }
-    val notificationsGranted = remember(permissionRefresh) {
-        Permissions.notificationsGranted(context)
-    }
     val overlayGranted = remember(permissionRefresh) {
         Permissions.overlayGranted(context)
     }
@@ -122,37 +112,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     var customInput by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
-
-    val projectionManager = remember {
-        context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-    }
-
-    val projectionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val data = result.data
-        if (result.resultCode == Activity.RESULT_OK && data != null) {
-            val started = ScreenOcrService.start(context, result.resultCode, data)
-            statusMessage = if (started) {
-                "Screen capture OCR starting…"
-            } else {
-                "Failed to start the OCR foreground service."
-            }
-        } else {
-            statusMessage = "Screen capture consent was denied."
-        }
-    }
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionRefresh++
-        statusMessage = if (granted) {
-            "Notification permission granted."
-        } else {
-            "Notification permission denied. The foreground notification may be hidden."
-        }
-    }
 
     val watchedPackages = remember(watchedEnabled, customPackages) {
         WatchedApps.allKnownPackages().sortedBy { PackageLabels.label(it) }
@@ -184,19 +143,19 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (collectionEnabled) "Collection is ON" else "Collection is OFF",
+                            if (collectionEnabled) "Tracking is armed" else "Tracking is paused",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             if (collectionEnabled) {
-                                if (serviceRunning) {
-                                    "Foreground service running. UsageStats polls every 5 s."
+                                if (accessibilityGranted && accessibilityConnected) {
+                                    "Armed. Accessibility is scoped to watched apps; UsageStats syncs on transitions & resume."
                                 } else {
-                                    "Enabled, waiting for the foreground service to start."
+                                    "Armed, waiting for the Accessibility service to connect."
                                 }
                             } else {
-                                "Nothing is captured while this is off. Turn it on after granting permissions."
+                                "Paused. Nothing is captured until you resume."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -207,9 +166,9 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                         onCheckedChange = { enabled ->
                             viewModel.setCollectionEnabled(enabled)
                             statusMessage = if (enabled) {
-                                "Collection enabled. Keep the notification visible."
+                                "Tracking armed."
                             } else {
-                                "Collection disabled. OCR stopped."
+                                "Tracking paused. Nothing is captured."
                             }
                         }
                     )
@@ -220,7 +179,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MetricChip("scrolls", counters.scrollTotal.toString())
-                    MetricChip("clicks", counters.clickTotal.toString())
                     MetricChip("text", counters.textTotal.toString())
                     MetricChip("sessions", counters.sessionTotal.toString())
                     MetricChip("OCR", counters.ocrTotal.toString())
@@ -237,7 +195,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     } else if (accessibilityGranted) {
                         "Enabled in settings, but the service is not connected yet."
                     } else {
-                        "Required for scroll, click, and text capture."
+                        "Required for scroll and text capture."
                     },
                     actionLabel = "Open",
                     onAction = {
@@ -255,34 +213,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     actionLabel = "Open",
                     onAction = {
                         Permissions.safeStart(context, Permissions.usageAccessSettingsIntent(context))
-                    }
-                )
-                PermissionRow(
-                    title = "Notifications",
-                    granted = notificationsGranted,
-                    detail = if (notificationsGranted) {
-                        "Foreground collection notification can be shown."
-                    } else {
-                        "Android 13+ needs permission for the persistent notification."
-                    },
-                    actionLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !notificationsGranted
-                    ) {
-                        "Allow"
-                    } else {
-                        "Open"
-                    },
-                    onAction = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !notificationsGranted
-                        ) {
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            Permissions.safeStart(
-                                context,
-                                Permissions.notificationSettingsIntent(context)
-                            )
-                        }
                     }
                 )
                 PermissionRow(
@@ -340,7 +270,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                 )
                 Text(
                     "Per-minute A/C: ${counters.scrollPerMin} scrolls, " +
-                        "${counters.clickPerMin} clicks, ${counters.textPerMin} text, " +
+                        "${counters.textPerMin} text, " +
                         "${counters.sessionPerMin} sessions, ${counters.ocrPerMin} OCR",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -479,11 +409,13 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
             }
 
             SectionCard("Capture pipeline") {
-                if (reelsStats.inReelsMode && reelsStats.currentReelId != null) {
+                if (reelsStats.inReelsMode) {
                     StatusRow(
                         status = RowStatus.OK,
                         title = "Active reel",
-                        value = "reelId=${reelsStats.currentReelId} · @${reelsStats.currentAuthor ?: "-"}"
+                        value = reelsStats.currentReelId?.let { id ->
+                            "reelId=$id · @${reelsStats.currentAuthor ?: "-"}"
+                        } ?: "generic short-form reel (no per-reel identity)"
                     )
                     StatusRow(
                         status = RowStatus.OK,
@@ -595,55 +527,64 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                 }
             }
 
-            SectionCard("Screen capture OCR (Collector B)") {
-                Text(
-                    "Half-resolution frames are read in memory and OCR'd on-device. " +
-                        "No image is persisted. Android shows a capture consent dialog each start." +
-                        "\n\nOCR now runs on a checkpoint schedule tied to reel sessions: " +
-                        "~600 ms, 15 s, 35 s, then every 20 s (max 10 checkpoints per reel). " +
-                        "Start OCR here, then open a watched short-form app.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (screenCaptureRunning) {
-                        OutlinedButton(onClick = {
-                            ScreenOcrService.stop(context)
-                            statusMessage = "Stopping screen capture OCR…"
-                        }) {
-                            Text("Stop OCR")
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                if (!collectionEnabled) {
-                                    statusMessage = "Turn collection ON before starting OCR."
-                                    return@Button
-                                }
-                                try {
-                                    projectionLauncher.launch(
-                                        projectionManager.createScreenCaptureIntent()
-                                    )
-                                } catch (t: Throwable) {
-                                    statusMessage =
-                                        "Cannot request screen capture: ${t.message}"
-                                }
-                            },
-                            enabled = collectionEnabled
-                        ) {
-                            Text("Start OCR")
-                        }
+            SectionCard("Auto-OCR on watched apps") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Auto-OCR on watched apps",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Silent in-memory screenshots through the accessibility service. " +
+                                "No consent popup, no screen-recording indicator, no image on disk.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    Switch(
+                        checked = autoOcrEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.setAutoOcrEnabled(enabled)
+                            statusMessage = if (enabled) {
+                                "Auto-OCR enabled. Checkpoints run on every reel."
+                            } else {
+                                "Auto-OCR disabled. No screenshots are taken."
+                            }
+                        }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                StatusRow(
+                    status = when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> RowStatus.WARN
+                        !autoOcrEnabled -> RowStatus.UNKNOWN
+                        accessibilityGranted && accessibilityConnected -> RowStatus.OK
+                        else -> RowStatus.WARN
+                    },
+                    title = "OCR engine",
+                    value = when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.R ->
+                            "Needs Android 11 or newer"
+                        !autoOcrEnabled -> "Off by toggle"
+                        accessibilityGranted && accessibilityConnected ->
+                            "Ready · checkpoints at 2.5 s, 15 s, 35 s, 60 s (max 4, 3 s cooldown)"
+                        else -> "Waiting for the accessibility service"
+                    }
+                )
+                StatusRow(
+                    status = if (lastOcrAt != null) RowStatus.OK else RowStatus.UNKNOWN,
+                    title = "Last OCR",
+                    value = if (lastOcrAt != null) {
+                        TimeFormat.relative(lastOcrAt)
+                    } else {
+                        "none yet"
+                    }
+                )
+                if (screenCaptureRunning && !autoOcrEnabled) {
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        if (screenCaptureRunning) {
-                            "Running · last OCR ${TimeFormat.relative(lastOcrAt)}"
-                        } else {
-                            "Stopped"
-                        },
+                        "The engine is bound but the toggle is off, so no frame is captured.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

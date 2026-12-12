@@ -38,7 +38,8 @@ data class CurrentReel(
     /** Unique reel ID assigned by ReelTracker. 0 for generic fallbacks. */
     val reelId: Long = 0,
     var commentsOpen: Boolean = false,
-    var engaged: Boolean = false
+    /** Sticky: true once comments were opened, even if they were closed again. */
+    var commentsOpened: Boolean = false
 )
 
 data class ReelStats(

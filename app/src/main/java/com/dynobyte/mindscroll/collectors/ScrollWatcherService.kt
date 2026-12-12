@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -13,7 +14,6 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
-import com.dynobyte.mindscroll.data.ClickEvent
 import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ScrollEvent
@@ -23,12 +23,26 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.decide.ActionLauncher
+import com.dynobyte.mindscroll.decide.ActivityRecommender
+import com.dynobyte.mindscroll.decide.FastScrollNudgeDetector
+import com.dynobyte.mindscroll.decide.GuidanceCoordinator
+import com.dynobyte.mindscroll.decide.LlmClient
+import com.dynobyte.mindscroll.decide.NudgeDetector
+import com.dynobyte.mindscroll.learn.MaintenanceRuntime
+import com.dynobyte.mindscroll.learn.ModelTrainer
+import com.dynobyte.mindscroll.overlay.GuidanceCardController
 import com.dynobyte.mindscroll.overlay.ReelOverlayController
 import com.dynobyte.mindscroll.reels.CurrentReel
+import com.dynobyte.mindscroll.reels.OcrCheckpointScheduler
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
 import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.reels.ReelsFingerprints
+import com.dynobyte.mindscroll.understand.DigestBuilder
+import com.dynobyte.mindscroll.understand.FillerScorer
+import com.dynobyte.mindscroll.understand.TextCleaner
+import com.dynobyte.mindscroll.understand.WordStatsStore
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.Permissions
 import java.nio.charset.StandardCharsets
@@ -36,6 +50,13 @@ import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.HashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 private const val TAG = "MS_R"
 
@@ -53,13 +74,28 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     private var imePackages: Set<String> = emptySet()
     private var lastImeRefresh = 0L
+    private var homePackages: Set<String> = emptySet()
+    private var lastHomeRefresh = 0L
     private lateinit var repository: Repository
     private var overlayController: ReelOverlayController? = null
+    private var ocrScheduler: OcrCheckpointScheduler? = null
+    private var screenshotOcr: AccessibilityScreenshotOcr? = null
+
+    private var serviceScope: CoroutineScope? = null
+    private var scopeSyncJob: Job? = null
+    private var watchdogSyncJob: Job? = null
+    private var intelligenceScope: CoroutineScope? = null
+    private var modelTrainer: ModelTrainer? = null
+    private var guidanceCardController: GuidanceCardController? = null
+    private var guidanceCoordinator: GuidanceCoordinator? = null
+    private var digestBuilder: DigestBuilder? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val rawScrollSeq = AtomicLong(System.currentTimeMillis())
-    private var discoveryScheduled = false
+    private var watchdogRunning = false
     private var receiverRegistered = false
+    private var lastCollectionOffLogAt = 0L
+    private var lastUsageSyncElapsed = 0L
 
     // Track if we've already emitted the forced t=0 snapshot for the current reel
     private var forcedTSnapshotForReelId: Long? = null
@@ -69,6 +105,9 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     ReelTracker.onScreenOff()
+                    stopWatchdog()
+                    syncUsageAsync(force = true)
+                    MaintenanceRuntime.maybeRunNightly(this@ScrollWatcherService)
                     DebugLog.i(TAG, "SCREEN_OFF")
                 }
 
@@ -83,10 +122,15 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     override fun onServiceConnected() {
         super.onServiceConnected()
         repository = Repository.get(this)
+        serviceScope?.cancel()
+        serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         refreshImePackages()
+        refreshHomePackages()
         HealthState.setAccessibilityConnected(true)
         ReelTracker.attach(this, repository)
         ReelTracker.registerObserver(this)
+        startAutoCapture()
+        startIntelligence()
         // The receiver only reports future transitions; seed the current screen state.
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (power.isInteractive) {
@@ -97,7 +141,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         overlayController?.detach()
         overlayController = ReelOverlayController(this).also { it.attach() }
         registerScreenReceiver()
-        scheduleDiscovery()
+        observeScopeAndWatchdog()
         DebugLog.i("MS_A", "Accessibility service connected")
         DebugLog.i(
             "MS_PERM",
@@ -126,12 +170,122 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     private fun teardown() {
         handler.removeCallbacksAndMessages(null)
-        discoveryScheduled = false
+        watchdogRunning = false
+        scopeSyncJob?.cancel()
+        scopeSyncJob = null
+        watchdogSyncJob?.cancel()
+        watchdogSyncJob = null
+        serviceScope?.cancel()
+        serviceScope = null
         unregisterScreenReceiver()
         overlayController?.detach()
         overlayController = null
+        stopAutoCapture()
+        stopIntelligence()
         ReelTracker.unregisterObserver(this)
         ReelTracker.detach()
+    }
+
+    /**
+     * Arms the app when Android binds the accessibility service, including after a reboot.
+     * A user pause is stored in preferences and is respected here.
+     */
+    private fun startAutoCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            DebugLog.w("MS_B", "Auto-OCR needs Android 11 (API 30); OCR stays off")
+            HealthState.setScreenCaptureRunning(false)
+            return
+        }
+
+        if (ocrScheduler == null) {
+            val capturer = AccessibilityScreenshotOcr(
+                service = this,
+                isOverlayBlocking = { guidanceCardController?.isNudgeShowing == true }
+            )
+            val scheduler = OcrCheckpointScheduler(repository, capturer)
+            screenshotOcr = capturer
+            ocrScheduler = scheduler
+            ReelTracker.registerObserver(scheduler)
+            DebugLog.i("MS_B", "Auto-OCR scheduler registered (accessibility screenshots)")
+        }
+        HealthState.setScreenCaptureRunning(true)
+    }
+
+    private fun stopAutoCapture() {
+        ocrScheduler?.let { scheduler ->
+            scheduler.shutdown()
+            ReelTracker.unregisterObserver(scheduler)
+            DebugLog.i("MS_B", "Auto-OCR scheduler unregistered")
+        }
+        ocrScheduler = null
+        screenshotOcr?.release()
+        screenshotOcr = null
+        HealthState.setScreenCaptureRunning(false)
+    }
+
+    /**
+     * Builds the understand/decide/learn loop. DigestBuilder and the coordinator are
+     * registered as reel observers only after the service's own observer, so the OCR
+     * snapshot for a closed reel is already requested before the digest barrier runs.
+     */
+    private fun startIntelligence() {
+        if (digestBuilder != null || guidanceCoordinator != null) return
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val filler = FillerScorer()
+        val stats = WordStatsStore(repository, filler)
+        val cleaner = TextCleaner(stats)
+        val detector = NudgeDetector()
+        val fastNudge = FastScrollNudgeDetector()
+        val llmClient = LlmClient()
+        val activityRecommender = ActivityRecommender(llmClient)
+        val trainer = ModelTrainer(repository, stats, filler, detector, scope)
+        val cardController = GuidanceCardController(this)
+        guidanceCardController = cardController
+        val coordinator = GuidanceCoordinator(
+            repository = repository,
+            filler = filler,
+            detector = detector,
+            nudge = fastNudge,
+            activity = activityRecommender,
+            trainer = trainer,
+            card = cardController,
+            launcher = ActionLauncher(this)
+        )
+        val digest = DigestBuilder(repository, stats, cleaner, coordinator)
+
+        ReelTracker.registerObserver(coordinator)
+        ReelTracker.registerObserver(digest)
+
+        intelligenceScope = scope
+        modelTrainer = trainer
+        guidanceCoordinator = coordinator
+        digestBuilder = digest
+        MaintenanceRuntime.attach(trainer)
+        DebugLog.i(
+            "MS_DECIDE",
+            "Intelligence loop attached consent=${AppPrefs.consentGiven.value} " +
+                "collection=${AppPrefs.collectionEnabled.value} watchedApps=${WatchedApps.enabled.value}"
+        )
+    }
+
+    private fun stopIntelligence() {
+        digestBuilder?.let {
+            ReelTracker.unregisterObserver(it)
+            it.shutdown()
+        }
+        guidanceCoordinator?.let {
+            ReelTracker.unregisterObserver(it)
+            it.shutdown()
+        }
+        modelTrainer?.let { MaintenanceRuntime.detach(it) }
+        intelligenceScope?.cancel()
+        intelligenceScope = null
+        modelTrainer = null
+        guidanceCardController = null
+        guidanceCoordinator = null
+        digestBuilder = null
+        DebugLog.i("MS_DECIDE", "Intelligence loop detached")
     }
 
     private fun registerScreenReceiver() {
@@ -168,8 +322,6 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     }
 
     private fun handleEvent(event: AccessibilityEvent) {
-        if (!AppPrefs.collectionEnabled.value) return
-
         val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         if (packageName == this.packageName) return
         if (isIme(packageName)) return
@@ -179,29 +331,43 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         val timestamp = System.currentTimeMillis()
 
         val watched = WatchedApps.isWatched(packageName)
+        val homeLauncher = isHomeLauncher(packageName)
         val foregroundEvent = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
-            event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
-            // A watched app that keeps emitting content changes is still the active app;
-            // this also seeds the foreground after the service reconnects.
-            (watched && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            // A watched app or home launcher emitting content changes confirms foreground state.
+            ((watched || homeLauncher) && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         if (foregroundEvent && !isSystemUiPackage(packageName)) {
+            val previousPackage = ForegroundTracker.current.value?.packageName
             ForegroundTracker.update(packageName, timestamp)
             // Any real foreground app change matters: an unwatched app also ends Reels
             // mode and should hide the overlay even though its events are not captured.
             ReelTracker.onForegroundChanged(packageName)
+            if (previousPackage != packageName &&
+                (watched || (previousPackage != null && WatchedApps.isWatched(previousPackage)))
+            ) {
+                syncUsageAsync(force = false)
+            }
+        }
+
+        if (!AppPrefs.consentGiven.value || !AppPrefs.collectionEnabled.value) {
+            if (watched) {
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (nowElapsed - lastCollectionOffLogAt >= 30_000L) {
+                    lastCollectionOffLogAt = nowElapsed
+                    DebugLog.w(
+                        "MS_DECIDE",
+                        "COLLECTION_OFF dropping watched app events pkg=$packageName " +
+                            "consent=${AppPrefs.consentGiven.value}"
+                    )
+                }
+            }
+            return
         }
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 if (watched) {
                     recordScroll(event, packageName, timestamp)
-                }
-            }
-
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                if (watched) {
-                    recordClick(event, packageName, timestamp)
                 }
             }
 
@@ -259,51 +425,6 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             "SCROLL pkg=$packageName gap=${gapMs ?: "-"} delta=${deltaY ?: "-"} " +
                 "from=${fromIndex ?: "-"} to=${toIndex ?: "-"} count=${itemCount ?: "-"} " +
                 "seq=$seq reelId=${reelId ?: "-"}"
-        )
-    }
-
-    private fun recordClick(event: AccessibilityEvent, packageName: String, timestamp: Long) {
-        val description = event.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-        val text = event.text.joinToString(" ").trim().takeIf { it.isNotEmpty() }
-        val source = event.source
-        val viewId = try {
-            source?.viewIdResourceName
-        } finally {
-            try {
-                source?.recycle()
-            } catch (_: Throwable) {
-                // Node was already recycled by the framework.
-            }
-        }
-        val searchable = listOfNotNull(description, text).joinToString(" ")
-        val isEngagement = ENGAGEMENT_REGEX.containsMatchIn(searchable)
-
-        // Attach current reelId if we're in an active confirmed reel
-        val reelId = ReelTracker.currentReel?.reelId?.takeIf { it > 0 }
-
-        repository.insertClick(
-            ClickEvent(
-                timestamp = timestamp,
-                packageName = packageName,
-                contentDescription = description,
-                text = text,
-                viewId = viewId,
-                isEngagement = isEngagement,
-                reelId = reelId
-            )
-        )
-        Counters.recordClick(packageName, timestamp)
-        ReelTracker.onClick(
-            packageName = packageName,
-            viewId = viewId,
-            text = text,
-            contentDescription = description,
-            timestampEpoch = timestamp
-        )
-        DebugLog.d(
-            "MS_A",
-            "CLICK pkg=$packageName engagement=$isEngagement " +
-                "viewId=${viewId ?: "-"} text=${(text ?: description ?: "").take(120)} reelId=${reelId ?: "-"}"
         )
     }
 
@@ -398,9 +519,13 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     // ReelLifecycleObserver implementation
     override fun onReelStarted(reel: CurrentReel) {
-        // Force a t=0 accessibility text snapshot, bypassing the 1 s throttle once per reel
-        if (forcedTSnapshotForReelId != reel.reelId) {
+        // Respect the 2.5 s throttle on t=0 tree walks so fast reel flicks do not saturate main-thread IPC.
+        val now = SystemClock.elapsedRealtime()
+        val last = lastDumpAt[reel.packageName]
+        val throttleAllows = last == null || now - last >= DUMP_THROTTLE_MS
+        if (throttleAllows && forcedTSnapshotForReelId != reel.reelId) {
             forcedTSnapshotForReelId = reel.reelId
+            lastDumpAt[reel.packageName] = now
             val root = try {
                 rootInActiveWindow
             } catch (_: Throwable) {
@@ -462,25 +587,133 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         // No-op: overlay and UI observe ReelTracker.stats directly.
     }
 
-    private fun scheduleDiscovery() {
-        if (discoveryScheduled) return
-        discoveryScheduled = true
-        handler.postDelayed(discoveryRunnable, DISCOVERY_INTERVAL_MS)
+    private fun observeScopeAndWatchdog() {
+        val scope = serviceScope ?: return
+        scopeSyncJob?.cancel()
+        scopeSyncJob = scope.launch {
+            combine(
+                AppPrefs.consentGiven,
+                AppPrefs.collectionEnabled,
+                WatchedApps.enabled
+            ) { consent, collection, watched ->
+                Triple(consent, collection, watched)
+            }.collect { (consent, collection, watched) ->
+                applyAccessibilityPackageScope(consent && collection, watched)
+            }
+        }
+        watchdogSyncJob?.cancel()
+        watchdogSyncJob = scope.launch {
+            combine(
+                ReelTracker.stats,
+                AppPrefs.discoveryMode,
+                AppPrefs.collectionEnabled
+            ) { stats, discovery, collection ->
+                (stats.inReelsMode || stats.sessionActive || (discovery && collection)) &&
+                    ReelTracker.screenOn.value
+            }.collect { shouldRun ->
+                if (shouldRun) startWatchdog() else stopWatchdog()
+            }
+        }
     }
 
-    private val discoveryRunnable = object : Runnable {
+    private fun applyAccessibilityPackageScope(active: Boolean, watched: Set<String>) {
+        val info = try {
+            serviceInfo
+        } catch (_: Throwable) {
+            null
+        } ?: return
+
+        val scopedPackages = if (active) {
+            if (homePackages.isEmpty()) refreshHomePackages()
+            (watched + homePackages + packageName).filter { it.isNotBlank() }.distinct().toTypedArray()
+        } else {
+            // Restrict to own package when paused/unconsented so unrelated apps never wake the service.
+            arrayOf(packageName)
+        }
+        val current = info.packageNames
+        if (current != null && current.contentEquals(scopedPackages)) return
+        info.packageNames = scopedPackages
+        try {
+            serviceInfo = info
+        } catch (t: Throwable) {
+            DebugLog.e("MS_A", "Failed to update accessibility packageNames", t)
+        }
+    }
+
+    private fun startWatchdog() {
+        if (watchdogRunning) return
+        watchdogRunning = true
+        handler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
+    }
+
+    private fun stopWatchdog() {
+        watchdogRunning = false
+        handler.removeCallbacks(watchdogRunnable)
+    }
+
+    private fun syncUsageAsync(force: Boolean) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!force && lastUsageSyncElapsed != 0L && nowElapsed - lastUsageSyncElapsed < USAGE_SYNC_DEBOUNCE_MS) {
+            return
+        }
+        lastUsageSyncElapsed = nowElapsed
+        serviceScope?.launch(Dispatchers.IO) {
+            UsageCollector.syncRecentEvents(applicationContext, repository)
+        }
+    }
+
+    private val watchdogRunnable = object : Runnable {
         override fun run() {
-            if (!discoveryScheduled) return
+            if (!watchdogRunning) return
             try {
-                // Keeps per-minute metrics fresh even when nothing scrolls.
+                // Detect direct app switches (e.g., via notification) that bypass scoped launchers while in Reels.
+                if (ReelTracker.inReelsMode.value) {
+                    val activeRoot = try {
+                        rootInActiveWindow
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (activeRoot != null) {
+                        val rootPkg = try {
+                            activeRoot.packageName?.toString()
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            try {
+                                activeRoot.recycle()
+                            } catch (_: Throwable) {
+                                // Already recycled.
+                            }
+                        }
+                        val reelsPkg = ReelTracker.reelsPackage.value
+                        if (!rootPkg.isNullOrBlank() &&
+                            rootPkg != reelsPkg &&
+                            !isSystemUiPackage(rootPkg) &&
+                            !isIme(rootPkg)
+                        ) {
+                            ForegroundTracker.update(rootPkg)
+                            ReelTracker.onForegroundChanged(rootPkg)
+                            syncUsageAsync(force = false)
+                        }
+                    }
+                }
                 ReelTracker.tick()
                 if (AppPrefs.discoveryMode.value && AppPrefs.collectionEnabled.value) {
                     runDiscoveryDump()
                 }
             } catch (t: Throwable) {
-                DebugLog.e(TAG, "Discovery dump failed", t)
+                DebugLog.e(TAG, "Watchdog tick failed", t)
             }
-            handler.postDelayed(this, DISCOVERY_INTERVAL_MS)
+            val stats = ReelTracker.stats.value
+            val keepRunning = watchdogRunning &&
+                ReelTracker.screenOn.value &&
+                (stats.inReelsMode || stats.sessionActive ||
+                    (AppPrefs.discoveryMode.value && AppPrefs.collectionEnabled.value))
+            if (keepRunning) {
+                handler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+            } else {
+                watchdogRunning = false
+            }
         }
     }
 
@@ -657,13 +890,6 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                     val key = "$combined|$className|$viewId"
                     if (seen.add(key)) {
                         items.add(TextItem(combined, className, viewId))
-                        if (DebugLog.verbose) {
-                            DebugLog.v(
-                                "MS_A",
-                                "node pkg=$packageName depth=$depth class=$className " +
-                                    "viewId=$viewId text=${combined.take(80)}"
-                            )
-                        }
                     }
                 }
 
@@ -745,6 +971,33 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         return imePackages.contains(packageName)
     }
 
+    private fun refreshHomePackages() {
+        homePackages = try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolvedDefault = packageManager
+                .resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo
+                ?.packageName
+            val queried = packageManager.queryIntentActivities(homeIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+            buildSet {
+                if (!resolvedDefault.isNullOrBlank()) add(resolvedDefault)
+                addAll(queried)
+            }
+        } catch (t: Throwable) {
+            DebugLog.e("MS_A", "Failed to query home launcher packages", t)
+            emptySet()
+        }
+        lastHomeRefresh = SystemClock.elapsedRealtime()
+    }
+
+    private fun isHomeLauncher(packageName: String): Boolean {
+        if (homePackages.isEmpty() || SystemClock.elapsedRealtime() - lastHomeRefresh > 60_000L) {
+            refreshHomePackages()
+        }
+        return homePackages.contains(packageName)
+    }
+
     /**
      * System panels (status bar clock updates, permission dialogs, the notification shade)
      * must not be treated as a foreground app switch. The IME is handled separately.
@@ -765,13 +1018,12 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         private const val MAX_NODES = 600
         private const val CAPTION_MIN_CHARS = 15
         private val CAPTION_EXCLUDED_PREFIXES = listOf("Comment number is", "Followed by")
-        private const val DUMP_THROTTLE_MS = 1000L
-        private const val DISCOVERY_INTERVAL_MS = 2_000L
+        private const val DUMP_THROTTLE_MS = 2_500L
+        private const val WATCHDOG_INTERVAL_MS = 2_000L
+        private const val USAGE_SYNC_DEBOUNCE_MS = 1_500L
         private const val DISCOVERY_MAX_DEPTH = 30
         private const val DISCOVERY_MAX_NODES = 250
         private const val CONTENT_PREVIEW_CHARS = 40
-        private val ENGAGEMENT_REGEX =
-            Regex("(like|comment|share|save|follow|subscribe|repost)", RegexOption.IGNORE_CASE)
         private val HASHTAG_REGEX = Regex("#[\\p{L}\\p{N}_]+")
     }
 }
