@@ -2460,3 +2460,73 @@ Not performed. Testing is the user's responsibility.
 
 ### Security
 UI-only relocation of existing `AppPrefs` controls (`reminderPersonality`, `reminderFrequency`, `preferredLanguage`, `humorEnabled`); no permissions, network calls, Room queries, or exports changed. Remaining risk: compile and Compose layout fit remain unverified until built and inspected by the user.
+
+
+---
+
+## Execution — 2026-12-12 20:06
+
+### Type
+BUG FIX
+
+### Change
+Fixed the reel scroll-back counting glitch across author-identified feeds (Instagram Reels) and generic short-form feeds (YouTube Shorts / TikTok):
+
+- Added `isRevisit: Boolean = false` to `CurrentReel` in `ReelModels.kt`.
+- Added pure-Kotlin `ReelSessionHistory.kt` (`inferScrollDirection`, `isLikeCountWithinJitter`, `VisitedReelHistory`, and `GenericFeedCursor`) to detect scroll direction from adapter indices (`toIndex`/`fromIndex`) and `scrollDeltaY`, track per-session visited reels (with `±1` like-count jitter tolerance and `maxIndexReached` / `maxPosition` frontiers), filter zero-delta micro-scrolls without index movement, and coalesce multi-event generic flings within `280 ms`.
+- Updated `ScrollWatcherService.kt` (`recordScroll`) to forward `fromIndex` and `scrollDeltaY` to `ReelTracker.onScroll`.
+- Updated `ReelTracker.kt` to pass `fromIndex` / `scrollDeltaY`, resolve latest `lastIndexByPackage` / `lastFromIndexByPackage` inside delayed `scheduleScrollRecheck` and `maybeScheduleStabilityCheck` runnables, reuse `isLikeCountWithinJitter`, keep `sessionCount` / `confirmedElapsed` / `markCounted` unchanged on `isRevisit = true` (incrementing `sessionBack` on back scrolls), and clear session history/cursor maps on session start, timeout, reset, and detach.
+- Updated `GuidanceCoordinator.kt` (`onCloseStarted`, `onDigestReady`) to drain `factsQueue` and skip advancing `FastScrollNudgeDetector` / `ActivityRecommender` when `reel.isRevisit` is true.
+- Added JUnit 4 unit tests in `ReelSessionHistoryTest.kt`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelSessionHistory.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/reels/ReelSessionHistoryTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or unit test execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and `.\gradlew.bat testDebugUnitTest --console=plain`).
+
+### Security
+Dedicated security reasoning pass completed: reviewed input handling (`fromIndex`, `toIndex`, `scrollDeltaY` bounds/null checks, in-memory session-scoped `HashMap`/`HashSet` state cleared on session end/reset/detach), checked that no new permissions, exports, PII fields, or accessibility actions were introduced, and noted no change to `ScrollWatcherService` watched-app/consent gating. Remaining risk: Kotlin compilation, unit test results, and real-device OEM accessibility event quirks across Instagram/YouTube versions are not verified until built and tested by the user.
+
+
+---
+
+## Execution — 2026-12-12 20:48
+
+### Type
+BUG FIX & UPDATE / MODIFICATION
+
+### Change
+Fixed premature dismissal of the full-screen pause intervention when tapping/focusing the screen and extended its wait duration from 5 seconds to 10 seconds:
+
+- Updated `ScrollWatcherService.kt` (`watchdogRunnable` and `handleEvent`):
+  - Ignored `rootInActiveWindow` pointing to MindScroll's own package when it is an `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` window or while `guidanceCardController?.isNudgeShowing == true`, preventing the 2-second watchdog from treating focus on the pause overlay as an app switch (`onForegroundChanged` → `exitMode("foreground-change")` → `card.hide("state-lost")`).
+  - Gated watched-app `TYPE_VIEW_SCROLLED`, `TYPE_WINDOW_CONTENT_CHANGED`, and `TYPE_WINDOW_STATE_CHANGED` background dump/tracker triggers while `guidanceCardController?.isNudgeShowing == true` so occluded app updates behind the pause screen cannot close Reels mode (`mode-ids-missing`).
+- Updated `GuidanceCardController.kt`:
+  - Extended `NUDGE_WAIT_SECONDS` from `5` to `10` and `NUDGE_WAIT_DURATION_MS` from `5_000L` to `10_000L`, synchronized the subtitle `"Scrolling is paused for $NUDGE_WAIT_SECONDS seconds"` with the constant, and updated card comments/docs.
+  - Registered `dismissButton.setOnClickListener` before setting `isClickable = false` (since `View.setOnClickListener` resets `isClickable = true`) and guarded the click callback with `if (root.dismissUnlocked)`.
+- Updated `FastScrollNudgeDetector.kt` (`CARD_MESSAGE`) from `"Stop. Wait 5 seconds. Breathe."` to `"Stop. Wait 10 seconds. Breathe."`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/FastScrollNudgeDetector.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or runtime execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and device test).
+
+### Security
+Dedicated security reasoning pass completed: verified `isOwnOverlay` only exempts `this@ScrollWatcherService.packageName` when `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` or `isNudgeShowing == true` (so real foreground switches to launchers or other apps still exit Reels mode and hide overlays), and `dismissUnlocked` continues to gate both Dismiss clicks and system Back gestures until the 10-second `elapsedRealtime()` timer expires. Remaining risk: Kotlin compilation and live OEM window-focus behavior remain unverified until built and run by the user.

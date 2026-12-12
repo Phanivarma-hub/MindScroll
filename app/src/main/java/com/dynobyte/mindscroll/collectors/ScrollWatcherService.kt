@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.Repository
@@ -366,14 +367,14 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                if (watched) {
+                if (watched && guidanceCardController?.isNudgeShowing != true) {
                     recordScroll(event, packageName, timestamp)
                 }
             }
 
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (watched) {
+                if (watched && guidanceCardController?.isNudgeShowing != true) {
                     dumpTreeIfAllowed(packageName, timestamp)
                     ReelTracker.onWindowChanged(packageName)
                 }
@@ -418,7 +419,9 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             packageName = packageName,
             toIndex = toIndex,
             rawScrollSeq = seq,
-            eventElapsed = SystemClock.elapsedRealtime()
+            eventElapsed = SystemClock.elapsedRealtime(),
+            fromIndex = fromIndex,
+            scrollDeltaY = deltaY
         )
         DebugLog.d(
             "MS_A",
@@ -674,7 +677,21 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                         null
                     }
                     if (activeRoot != null) {
+                        var activeWindowType: Int? = null
                         val rootPkg = try {
+                            val activeWindow = activeRoot.window
+                            if (activeWindow != null) {
+                                try {
+                                    activeWindowType = activeWindow.type
+                                } finally {
+                                    try {
+                                        @Suppress("DEPRECATION")
+                                        activeWindow.recycle()
+                                    } catch (_: Throwable) {
+                                        // Already recycled.
+                                    }
+                                }
+                            }
                             activeRoot.packageName?.toString()
                         } catch (_: Throwable) {
                             null
@@ -686,8 +703,14 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                             }
                         }
                         val reelsPkg = ReelTracker.reelsPackage.value
+                        // Clicking or focusing our own full-screen nudge overlay shifts
+                        // rootInActiveWindow to MindScroll; do not treat that as leaving Reels.
+                        val isOwnOverlay = rootPkg == this@ScrollWatcherService.packageName &&
+                            (activeWindowType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
+                                guidanceCardController?.isNudgeShowing == true)
                         if (!rootPkg.isNullOrBlank() &&
                             rootPkg != reelsPkg &&
+                            !isOwnOverlay &&
                             !isSystemUiPackage(rootPkg) &&
                             !isIme(rootPkg)
                         ) {

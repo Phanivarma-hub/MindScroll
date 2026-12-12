@@ -104,6 +104,15 @@ class GuidanceCoordinator(
         ensureStarted()
         val facts = takeFacts() ?: fallbackFacts(reel)
         trainer.onSessionSeen(facts.sessionId)
+        if (reel.isRevisit) {
+            pending = null
+            DebugLog.i(
+                TAG,
+                "REVISIT_SKIP pkg=${reel.packageName} key=${reel.key} " +
+                    "dwell=${dwellMs}ms dir=${reel.direction} reason=$reason"
+            )
+            return
+        }
 
         // Driven for its baseline and the debug view; no longer the gate for a card.
         val model = detector.ingest(dwellMs, atEpoch, facts)
@@ -175,6 +184,7 @@ class GuidanceCoordinator(
         digest: ReelDigest?,
         atEpoch: Long
     ) {
+        if (reel.isRevisit) return
         val currentPending = pending
         if (currentPending == null) {
             DebugLog.w(TAG, "DIGEST_READY_SKIP reason=pending-null reel=${reel.key}")

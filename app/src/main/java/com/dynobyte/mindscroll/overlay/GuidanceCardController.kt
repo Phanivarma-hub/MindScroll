@@ -62,13 +62,13 @@ private const val COLOR_NUDGE_LIME = 0xFFC6E477.toInt()
 
 /** Type of card to show. */
 enum class CardType {
-    NUDGE,      // Full-screen 5s circular countdown + message; Dismiss appears after 5s
+    NUDGE,      // Full-screen 10s circular countdown + message; Dismiss appears after 10s
     ACTIVITY    // LLM-recommended link card - action label + dismiss
 }
 
 /**
  * Overlay card controller supporting two card types:
- * - NUDGE: full-screen scroll-blocking breathing pause with a 5s circular countdown before
+ * - NUDGE: full-screen scroll-blocking breathing pause with a 10s circular countdown before
  *   the Dismiss button appears
  * - ACTIVITY: compact action recommendation card with primary button + dismiss
  */
@@ -97,7 +97,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     val showingType: CardType? get() = if (rootView != null) currentType else null
 
     /**
-     * Shows a full-screen nudge screen (5-second circular countdown before Dismiss appears).
+     * Shows a full-screen nudge screen (10-second circular countdown before Dismiss appears).
      * Returns true only after it was added to the window manager.
      */
     fun showNudge(
@@ -397,7 +397,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         val dismissButton: TextView
     )
 
-    /** Full-screen nudge pause view: blocks scrolling, shows 5s circular timer + message, reveals Dismiss at 0s. */
+    /** Full-screen nudge pause view: blocks scrolling, shows 10s circular timer + message, reveals Dismiss at 0s. */
     private fun buildNudgeView(
         message: String,
         onDismissAction: () -> Unit
@@ -501,7 +501,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         )
 
         val hintView = TextView(context).apply {
-            text = "Scrolling is paused for 5 seconds"
+            text = "Scrolling is paused for $NUDGE_WAIT_SECONDS seconds"
             setTextColor(COLOR_NUDGE_TEXT_SECONDARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
@@ -529,10 +529,16 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 setColor(COLOR_NUDGE_AMBER)
             }
             contentDescription = "Dismiss nudge"
+            // Register click listener before disabling clickability because View.setOnClickListener
+            // sets isClickable = true internally.
+            setOnClickListener {
+                if (root.dismissUnlocked) {
+                    onDismissAction()
+                }
+            }
             visibility = View.INVISIBLE
             isEnabled = false
             isClickable = false
-            setOnClickListener { onDismissAction() }
         }
         contentContainer.addView(
             dismissButton,
@@ -881,8 +887,8 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     companion object {
-        const val NUDGE_WAIT_SECONDS = 5
-        const val NUDGE_WAIT_DURATION_MS = 5_000L
+        const val NUDGE_WAIT_SECONDS = 10
+        const val NUDGE_WAIT_DURATION_MS = 10_000L
         private const val COUNTDOWN_FRAME_MS = 16L
         const val ACTIVITY_AUTO_DISMISS_MS = 15_000L  // 15 seconds for activity
     }
