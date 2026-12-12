@@ -2379,3 +2379,84 @@ Changed/untracked files were scanned for common secret/key patterns (`gsk_`, `gh
 ### Notes
 - Remote Pull Request #2 (`UserInterface` -> `main`) remains open on GitHub even though its commit (`7f77316`) is now an ancestor of `origin/main` via `d76d68f` and PR #3 (`3250e76`), and was left untouched as outside explicit request scope.
 - Branch `feat/nudge-recommender-battery-and-ui-plan` was kept intact (not deleted) to avoid unrequested branch deletion.
+
+
+---
+
+## Execution — 2026-12-12 19:25
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Completed the 7-chunk **Visual-First Maximalist UI Redesign** across MindScroll's consumer screens, design system, navigation dock, and in-Reels overlays while preserving all data pipelines, Room v8 schema, exports, Groq activity recommender, and 7 `dev/*` diagnostic screens (with zero voice/TTS/audio features for Mindy):
+
+- **Chunk 1 — Design System, 3D Tactile Depth & Motion (`ui/theme/`, `ui/designsystem/`)**: Added 3D bottom-lip color/spacing tokens (`Color.kt`, `Spacing.kt`, `Theme.kt`), `displayLarge`/`displayMedium` tabular-numeral (`tnum`) typography (`Type.kt`), spring motion specs + staggered reveals + `rememberCountUpInt` + one-shot `ConfettiBurstOverlay` (`MindScrollMotion.kt`), 3D tactile depressible buttons/cards, selection-pop chips, self-drawing/pulsing `MindScrollScoreRing`, shared `MindScrollSegmentedPill` and `MindScrollExpandableSection` (`MindScrollComponents.kt`), and `AnimatedContent` expression swaps + tap-to-poke squash-and-stretch on the 5 supplied Mindy PNGs (`MindyMascot.kt`).
+- **Chunk 2 — Navigation Shell (`ui/MindScrollRoot.kt`)**: Replaced weight-shifting dock tabs with equal-width slots, a sliding 3D Amber pill indicator (`animateDpAsState` spring), tab icon bounce, and directional `NavHost` transitions gated on `rememberReducedMotion()`.
+- **Chunk 3 — Home Dashboard (`ui/screens/HomeScreen.kt`, `ui/designsystem/MindyReactions.kt`)**: Added text-only `MindyReactions`, oversized animated MSS score with interactive tap-to-poke `MindyMascot` + `ConfettiBurstOverlay` inside `152.dp` score ring, `ⓘ` disclaimer dialog, 7 active-day dots, tap-to-inspect 7-day arch bars, and expandable app/topic sections.
+- **Chunk 4 — Trends & Session Detail (`ui/screens/TrendsScreen.kt`, `ui/screens/SessionDetailScreen.kt`)**: Added horizontal-drag/tap scrubbable and tap-to-expand `InteractiveTrendCanvas`, sliding `MindScrollSegmentedPill` window switcher, expandable app/MSS/topic sections, compact horizontal 3-hour timestamp session windows (`SessionsByTimeHorizontalSection` + `SessionVisitChipCard`), `h:mm a` consumer clock formatting, `isHourLateNight` fix for `0..5` bedtimes, and dwell-proportioned `SessionDetailScreen`.
+- **Chunk 5 — Goals (`ui/screens/GoalsScreen.kt`)**: Added oversized daily target readout, live-reacting `MindyMascot` during slider/stepper adjustments, horizontal bedtime pill strip (no accordion jump), unified `MindyPreferencesCard` with instant tone/humor preview, collapsible custom swap/package drawers, and milestone tap confetti.
+- **Chunk 6 — Onboarding (`ui/screens/OnboardingScreen.kt`)**: Added animated linear progress bar, `OnboardingMindyStage` reacting to selections across steps, tactile `VisualOptionCard`s, monogrammed app tiles, 2-step permission readiness bar, and `CompletionStep` confetti celebration.
+- **Chunk 7 — Profile, Privacy Center & Overlays (`ui/screens/ProfileScreen.kt`, `ui/screens/PrivacyCenterScreen.kt`, `overlay/ReelOverlayController.kt`, `overlay/GuidanceCardController.kt`)**: Replaced hardcoded `HAPPY` on Profile with live `pickMascotExpressionForState` + `"Why this face?"` dialog, added two-stage Mindy persuasion/scolding logout confirmation (`MindyLogoutStepOneDialog` → `MindyLogoutScoldDialog`) before `logoutAndClearLocalData()`, updated Privacy Center with 4-permission meter and accurate on-device + Groq suggestion network copy, and added mascot tier-swap pop (`ReelOverlayController`) plus larger `mascot_sad` → `mascot_excited` unlock pop and slide-up break card (`GuidanceCardController`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Color.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Spacing.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Type.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Theme.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollMotion.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyReactions.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/SessionDetailScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across all 7 chunks. No Gradle build, lint, or on-device execution was performed by the agent; compilation and runtime behavior remain inferred until built and tested by the user.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: verified zero new permissions, dependencies, or TTS/audio/microphone features were added; `MindyReactions` is purely in-memory text copy; `ProfileScreen` preserves explicit two-step confirmation before `logoutAndClearLocalData()` and confirmation dialogs before baseline reset or data deletion; `PrivacyCenterScreen` accurately states on-device log storage vs. optional Groq break-suggestion calls; `GuidanceCardController` and `ReelOverlayController` retain `WindowManager` flags, `UrlSafety`, and `isNudgeShowing` OCR guards. Remaining risks: compilation, Compose layout fit across densities, and live overlay animations remain unverified until built and run by the user.
+
+### Notes
+- `Plus Jakarta Sans` `.ttf` files are not yet present in `app/src/main/res/font/`; `Type.kt` retains `FontFamily.SansSerif` fallback until the user drops the font files in.
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-12 19:28
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Moved Mindy style customization (`Tone`, `Nudge pace`, `Language`, `Playful humor`, and the live Mindy tone preview) from `GoalsScreen.kt` to `ProfileScreen.kt`:
+
+- Removed `MindyPreferencesCard`, `GoalPersonalityOptions`, `GoalFrequencyOptions`, and `GoalLanguageOptions` from `GoalsScreen.kt`, keeping `GoalLimitsHeroCard` (still reading `reminderPersonality` and `humorEnabled` for live slider quips), `OfflineSwapsCard`, `TrackedAppsCard`, and `GoalMilestoneCard`.
+- Added `ProfileMindyStyleCard` under **Mindy style** in `ProfileScreen.kt` wired to `viewModel.setReminderPersonality`, `viewModel.setReminderFrequency`, `viewModel.setPreferredLanguage`, and `viewModel.setHumorEnabled`, paired with a compact `Daily target & tracked apps` shortcut to `Goals`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or runtime execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+UI-only relocation of existing `AppPrefs` controls (`reminderPersonality`, `reminderFrequency`, `preferredLanguage`, `humorEnabled`); no permissions, network calls, Room queries, or exports changed. Remaining risk: compile and Compose layout fit remain unverified until built and inspected by the user.
