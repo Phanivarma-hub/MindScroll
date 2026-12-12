@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,16 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,25 +50,31 @@ import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollConfirmDialog
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
+import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
+import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
+import com.dynobyte.mindscroll.ui.theme.MindScrollCoralLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollErrorContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmberContainer
+import com.dynobyte.mindscroll.ui.theme.MindScrollOnCoral
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnErrorContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
 import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
-import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.Permissions
@@ -89,6 +91,7 @@ fun PrivacyCenterScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberReducedMotion()
 
     val readiness by viewModel.captureReadiness.collectAsStateWithLifecycle()
     val tableCounts by viewModel.tableCounts.collectAsStateWithLifecycle()
@@ -130,8 +133,13 @@ fun PrivacyCenterScreen(
         context.startActivity(Intent.createChooser(intent, title))
     }
 
-    val reducedMotion = rememberReducedMotion()
     val backInteraction = remember { MutableInteractionSource() }
+    val readyCount = listOf(
+        readiness.usageAccessEnabled,
+        readiness.accessibilityEnabled,
+        readiness.overlayEnabled,
+        readiness.batteryUnrestricted
+    ).count { it }
 
     LazyColumn(
         modifier = Modifier
@@ -139,14 +147,16 @@ fun PrivacyCenterScreen(
             .background(MindScrollBackground),
         contentPadding = PaddingValues(
             horizontal = MindScrollSpacing.lg,
-            vertical = MindScrollSpacing.lg
+            vertical = MindScrollSpacing.md
         ),
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.lg)
+        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
     ) {
-        // 1. Contextual Header
+        // 1. Header
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .mindScrollStaggerEnter(0, reducedMotion),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -186,8 +196,9 @@ fun PrivacyCenterScreen(
                     color = MindScrollLimeContainer
                 ) {
                     Text(
-                        text = "Offline",
+                        text = "On-Device",
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MindScrollOnLimeContainer,
                         modifier = Modifier.padding(
                             horizontal = MindScrollSpacing.md,
@@ -198,30 +209,39 @@ fun PrivacyCenterScreen(
             }
         }
 
-        // 2. Mindy as Transparent Guide
+        // 2. Mindy Honest Privacy Stage
         item {
             MindScrollCard(
+                modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion),
+                elevated = true,
                 shape = RoundedCornerShape(MindScrollRadii.xxl),
+                borderColor = MindScrollLime.copy(alpha = 0.45f),
                 contentPadding = PaddingValues(MindScrollSpacing.lg)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MindyMascot(expression = MindyExpression.CURIOUS, size = 64.dp)
+                    MindyMascot(
+                        expression = if (readyCount == 4) MindyExpression.PROUD else MindyExpression.CURIOUS,
+                        size = 76.dp,
+                        showAccentRing = true,
+                        ambientFloat = true
+                    )
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
                     ) {
                         Text(
-                            text = "Zero cloud. Zero trackers.",
+                            text = "App-private storage",
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MindScrollLime
                         )
                         Text(
-                            text = "\"Everything I learn about your scrolling lives in app-private storage right here on your Android phone. Nothing ever leaves unless you export it.\"",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Raw logs stay in app-private storage on this phone. Only short aggregated topic hints are sent for optional 10-reel break suggestions.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MindScrollTextPrimary
                         )
                     }
@@ -229,38 +249,63 @@ fun PrivacyCenterScreen(
             }
         }
 
-        // 3. What / Why / Where Cards
+        // 3. Visual Storage & What/Why/Where Pillars
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)) {
+            Column(
+                modifier = Modifier.mindScrollStaggerEnter(2, reducedMotion),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
                 PrivacyPillarCard(
                     icon = Icons.Filled.CheckCircle,
                     iconTint = MindScrollAmber,
-                    title = "What MindScroll collects",
-                    body = "App open/close timestamps, session durations, and scroll-velocity patterns for apps you explicitly choose to track. Never messages, passwords, or private keystrokes."
+                    title = "What is collected",
+                    body = "App open/close times, session lengths, and scroll-pace patterns for apps you choose. Never messages, passwords, or private typing."
                 )
                 PrivacyPillarCard(
                     icon = Icons.Filled.Info,
                     iconTint = MindScrollCoral,
-                    title = "Why data is collected",
-                    body = "Solely to compute your Mindless Scroll Score, calibrate your personal baseline, spot late-night drift, and trigger Reels pause breaks."
+                    title = "Why it is used",
+                    body = "To compute your Mindless Scroll Score, personal baseline, late-night overlap, and in-Reels pause breaks."
                 )
                 PrivacyPillarCard(
                     icon = Icons.Filled.Lock,
                     iconTint = MindScrollLime,
-                    title = "Where data is stored",
-                    body = "100% on-device local database ($dbSizeLabel on disk · ${tableCounts.sessions} sessions, ${tableCounts.reels} reels). Raw logs purge after 24 hours; zero server sync."
+                    title = "Local storage ($dbSizeLabel)",
+                    body = "${tableCounts.sessions} sessions · ${tableCounts.reels} reels stored in Android app sandbox. Raw rows auto-purge after 24h."
                 )
             }
         }
 
-        // 4. Live Android Permission Status
+        // 4. Visual Permission Readiness Meter + Rows
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)) {
-                Text(
-                    text = "Permission status",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MindScrollTextPrimary
+            Column(
+                modifier = Modifier.mindScrollStaggerEnter(3, reducedMotion),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Permissions",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MindScrollTextPrimary
+                    )
+                    Text(
+                        text = "$readyCount / 4 ready",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (readyCount == 4) MindScrollLime else MindScrollAmber
+                    )
+                }
+
+                MindScrollProgressBar(
+                    progress = readyCount / 4f,
+                    accentColor = if (readyCount == 4) MindScrollLime else MindScrollAmber,
+                    height = 8.dp
                 )
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(MindScrollRadii.xl),
@@ -276,7 +321,7 @@ fun PrivacyCenterScreen(
                                 Permissions.safeStart(context, Permissions.usageAccessSettingsIntent(context))
                             }
                         )
-                        HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
+                        HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
                         PrivacyPermissionRow(
                             title = "Accessibility Service",
                             subtitle = "Detects Reels pace & scroll loops",
@@ -285,19 +330,19 @@ fun PrivacyCenterScreen(
                                 Permissions.safeStart(context, Permissions.accessibilitySettingsIntent())
                             }
                         )
-                        HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
+                        HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
                         PrivacyPermissionRow(
                             title = "Display Over Apps",
-                            subtitle = "Shows floating Reel counter overlay",
+                            subtitle = "Optional fallback for floating counter",
                             granted = readiness.overlayEnabled,
                             onClick = {
                                 Permissions.safeStart(context, Permissions.overlaySettingsIntent(context))
                             }
                         )
-                        HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
+                        HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
                         PrivacyPermissionRow(
                             title = "Battery Unrestricted",
-                            subtitle = "Prevents OS from pausing collector",
+                            subtitle = "Prevents OS from killing collector",
                             granted = readiness.batteryUnrestricted,
                             onClick = {
                                 Permissions.safeStart(context, Permissions.batteryOptimizationSettingsIntent())
@@ -308,15 +353,19 @@ fun PrivacyCenterScreen(
             }
         }
 
-        // 5. Data Control Actions (Real JSON/CSV Exports & Delete Data)
+        // 5. Tactile 3D Export & Delete Pair
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)) {
+            Column(
+                modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                val busy = busyExportKind != null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
                 ) {
-                    val busy = busyExportKind != null
-                    OutlinedButton(
+                    MindScrollPrimaryButton(
+                        text = "Export JSON",
                         onClick = {
                             scope.launch {
                                 busyExportKind = "json"
@@ -336,28 +385,11 @@ fun PrivacyCenterScreen(
                             }
                         },
                         enabled = !busy,
-                        shape = RoundedCornerShape(MindScrollRadii.pill),
-                        border = BorderStroke(1.dp, MindScrollBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MindScrollSurfaceElevated,
-                            contentColor = MindScrollTextPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        if (busyExportKind == "json") {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MindScrollAmber
-                            )
-                        } else {
-                            Text("Export JSON", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-
-                    OutlinedButton(
+                        loading = busyExportKind == "json",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MindScrollSecondaryButton(
+                        text = if (busyExportKind == "csv") "Exporting..." else "Export CSV",
                         onClick = {
                             scope.launch {
                                 busyExportKind = "csv"
@@ -377,26 +409,8 @@ fun PrivacyCenterScreen(
                             }
                         },
                         enabled = !busy,
-                        shape = RoundedCornerShape(MindScrollRadii.pill),
-                        border = BorderStroke(1.dp, MindScrollBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MindScrollSurfaceElevated,
-                            contentColor = MindScrollTextPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        if (busyExportKind == "csv") {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MindScrollAmber
-                            )
-                        } else {
-                            Text("Export CSV", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 if (exportToast != null) {
@@ -412,31 +426,20 @@ fun PrivacyCenterScreen(
                             color = if (exportIsError) MindScrollOnErrorContainer else MindScrollOnLimeContainer,
                             modifier = Modifier.padding(
                                 horizontal = MindScrollSpacing.lg,
-                                vertical = MindScrollSpacing.md
+                                vertical = MindScrollSpacing.sm
                             )
                         )
                     }
                 }
 
-                Button(
+                MindScrollPrimaryButton(
+                    text = "Delete all usage data",
                     onClick = { showDeleteDataDialog = true },
-                    shape = RoundedCornerShape(MindScrollRadii.pill),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MindScrollErrorContainer,
-                        contentColor = MindScrollOnErrorContainer
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.size(MindScrollSpacing.xs))
-                    Text("Delete all data", style = MaterialTheme.typography.labelMedium)
-                }
+                    containerColor = MindScrollCoral,
+                    contentColor = MindScrollOnCoral,
+                    lipColor = MindScrollCoralLip,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -451,7 +454,7 @@ private fun PrivacyPillarCard(
 ) {
     MindScrollCard(
         shape = RoundedCornerShape(MindScrollRadii.xl),
-        contentPadding = PaddingValues(MindScrollSpacing.lg)
+        contentPadding = PaddingValues(MindScrollSpacing.md)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -461,18 +464,18 @@ private fun PrivacyPillarCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MindScrollTextPrimary
             )
         }
-        Spacer(Modifier.size(MindScrollSpacing.xxs))
+        Spacer(Modifier.height(MindScrollSpacing.xxs))
         Text(
             text = body,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MindScrollTextSecondary
         )
     }
@@ -489,7 +492,7 @@ private fun PrivacyPermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(MindScrollSpacing.lg),
+            .padding(MindScrollSpacing.md),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -501,7 +504,7 @@ private fun PrivacyPermissionRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MindScrollTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -520,6 +523,7 @@ private fun PrivacyPermissionRow(
             Text(
                 text = if (granted) "Granted" else "Needed",
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
                 color = if (granted) MindScrollOnLimeContainer else MindScrollOnAmberContainer,
                 modifier = Modifier.padding(
                     horizontal = MindScrollSpacing.md,

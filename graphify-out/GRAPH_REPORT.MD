@@ -2379,3 +2379,154 @@ Changed/untracked files were scanned for common secret/key patterns (`gsk_`, `gh
 ### Notes
 - Remote Pull Request #2 (`UserInterface` -> `main`) remains open on GitHub even though its commit (`7f77316`) is now an ancestor of `origin/main` via `d76d68f` and PR #3 (`3250e76`), and was left untouched as outside explicit request scope.
 - Branch `feat/nudge-recommender-battery-and-ui-plan` was kept intact (not deleted) to avoid unrequested branch deletion.
+
+
+---
+
+## Execution — 2026-12-12 19:25
+
+### Type
+UPDATE / UI REDESIGN
+
+### Change
+Completed the 7-chunk **Visual-First Maximalist UI Redesign** across MindScroll's consumer screens, design system, navigation dock, and in-Reels overlays while preserving all data pipelines, Room v8 schema, exports, Groq activity recommender, and 7 `dev/*` diagnostic screens (with zero voice/TTS/audio features for Mindy):
+
+- **Chunk 1 — Design System, 3D Tactile Depth & Motion (`ui/theme/`, `ui/designsystem/`)**: Added 3D bottom-lip color/spacing tokens (`Color.kt`, `Spacing.kt`, `Theme.kt`), `displayLarge`/`displayMedium` tabular-numeral (`tnum`) typography (`Type.kt`), spring motion specs + staggered reveals + `rememberCountUpInt` + one-shot `ConfettiBurstOverlay` (`MindScrollMotion.kt`), 3D tactile depressible buttons/cards, selection-pop chips, self-drawing/pulsing `MindScrollScoreRing`, shared `MindScrollSegmentedPill` and `MindScrollExpandableSection` (`MindScrollComponents.kt`), and `AnimatedContent` expression swaps + tap-to-poke squash-and-stretch on the 5 supplied Mindy PNGs (`MindyMascot.kt`).
+- **Chunk 2 — Navigation Shell (`ui/MindScrollRoot.kt`)**: Replaced weight-shifting dock tabs with equal-width slots, a sliding 3D Amber pill indicator (`animateDpAsState` spring), tab icon bounce, and directional `NavHost` transitions gated on `rememberReducedMotion()`.
+- **Chunk 3 — Home Dashboard (`ui/screens/HomeScreen.kt`, `ui/designsystem/MindyReactions.kt`)**: Added text-only `MindyReactions`, oversized animated MSS score with interactive tap-to-poke `MindyMascot` + `ConfettiBurstOverlay` inside `152.dp` score ring, `ⓘ` disclaimer dialog, 7 active-day dots, tap-to-inspect 7-day arch bars, and expandable app/topic sections.
+- **Chunk 4 — Trends & Session Detail (`ui/screens/TrendsScreen.kt`, `ui/screens/SessionDetailScreen.kt`)**: Added horizontal-drag/tap scrubbable and tap-to-expand `InteractiveTrendCanvas`, sliding `MindScrollSegmentedPill` window switcher, expandable app/MSS/topic sections, compact horizontal 3-hour timestamp session windows (`SessionsByTimeHorizontalSection` + `SessionVisitChipCard`), `h:mm a` consumer clock formatting, `isHourLateNight` fix for `0..5` bedtimes, and dwell-proportioned `SessionDetailScreen`.
+- **Chunk 5 — Goals (`ui/screens/GoalsScreen.kt`)**: Added oversized daily target readout, live-reacting `MindyMascot` during slider/stepper adjustments, horizontal bedtime pill strip (no accordion jump), unified `MindyPreferencesCard` with instant tone/humor preview, collapsible custom swap/package drawers, and milestone tap confetti.
+- **Chunk 6 — Onboarding (`ui/screens/OnboardingScreen.kt`)**: Added animated linear progress bar, `OnboardingMindyStage` reacting to selections across steps, tactile `VisualOptionCard`s, monogrammed app tiles, 2-step permission readiness bar, and `CompletionStep` confetti celebration.
+- **Chunk 7 — Profile, Privacy Center & Overlays (`ui/screens/ProfileScreen.kt`, `ui/screens/PrivacyCenterScreen.kt`, `overlay/ReelOverlayController.kt`, `overlay/GuidanceCardController.kt`)**: Replaced hardcoded `HAPPY` on Profile with live `pickMascotExpressionForState` + `"Why this face?"` dialog, added two-stage Mindy persuasion/scolding logout confirmation (`MindyLogoutStepOneDialog` → `MindyLogoutScoldDialog`) before `logoutAndClearLocalData()`, updated Privacy Center with 4-permission meter and accurate on-device + Groq suggestion network copy, and added mascot tier-swap pop (`ReelOverlayController`) plus larger `mascot_sad` → `mascot_excited` unlock pop and slide-up break card (`GuidanceCardController`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Color.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Spacing.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Type.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/theme/Theme.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollMotion.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyReactions.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/SessionDetailScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across all 7 chunks. No Gradle build, lint, or on-device execution was performed by the agent; compilation and runtime behavior remain inferred until built and tested by the user.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: verified zero new permissions, dependencies, or TTS/audio/microphone features were added; `MindyReactions` is purely in-memory text copy; `ProfileScreen` preserves explicit two-step confirmation before `logoutAndClearLocalData()` and confirmation dialogs before baseline reset or data deletion; `PrivacyCenterScreen` accurately states on-device log storage vs. optional Groq break-suggestion calls; `GuidanceCardController` and `ReelOverlayController` retain `WindowManager` flags, `UrlSafety`, and `isNudgeShowing` OCR guards. Remaining risks: compilation, Compose layout fit across densities, and live overlay animations remain unverified until built and run by the user.
+
+### Notes
+- `Plus Jakarta Sans` `.ttf` files are not yet present in `app/src/main/res/font/`; `Type.kt` retains `FontFamily.SansSerif` fallback until the user drops the font files in.
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-12 19:28
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Moved Mindy style customization (`Tone`, `Nudge pace`, `Language`, `Playful humor`, and the live Mindy tone preview) from `GoalsScreen.kt` to `ProfileScreen.kt`:
+
+- Removed `MindyPreferencesCard`, `GoalPersonalityOptions`, `GoalFrequencyOptions`, and `GoalLanguageOptions` from `GoalsScreen.kt`, keeping `GoalLimitsHeroCard` (still reading `reminderPersonality` and `humorEnabled` for live slider quips), `OfflineSwapsCard`, `TrackedAppsCard`, and `GoalMilestoneCard`.
+- Added `ProfileMindyStyleCard` under **Mindy style** in `ProfileScreen.kt` wired to `viewModel.setReminderPersonality`, `viewModel.setReminderFrequency`, `viewModel.setPreferredLanguage`, and `viewModel.setHumorEnabled`, paired with a compact `Daily target & tracked apps` shortcut to `Goals`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or runtime execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+UI-only relocation of existing `AppPrefs` controls (`reminderPersonality`, `reminderFrequency`, `preferredLanguage`, `humorEnabled`); no permissions, network calls, Room queries, or exports changed. Remaining risk: compile and Compose layout fit remain unverified until built and inspected by the user.
+
+
+---
+
+## Execution — 2026-12-12 20:06
+
+### Type
+BUG FIX
+
+### Change
+Fixed the reel scroll-back counting glitch across author-identified feeds (Instagram Reels) and generic short-form feeds (YouTube Shorts / TikTok):
+
+- Added `isRevisit: Boolean = false` to `CurrentReel` in `ReelModels.kt`.
+- Added pure-Kotlin `ReelSessionHistory.kt` (`inferScrollDirection`, `isLikeCountWithinJitter`, `VisitedReelHistory`, and `GenericFeedCursor`) to detect scroll direction from adapter indices (`toIndex`/`fromIndex`) and `scrollDeltaY`, track per-session visited reels (with `±1` like-count jitter tolerance and `maxIndexReached` / `maxPosition` frontiers), filter zero-delta micro-scrolls without index movement, and coalesce multi-event generic flings within `280 ms`.
+- Updated `ScrollWatcherService.kt` (`recordScroll`) to forward `fromIndex` and `scrollDeltaY` to `ReelTracker.onScroll`.
+- Updated `ReelTracker.kt` to pass `fromIndex` / `scrollDeltaY`, resolve latest `lastIndexByPackage` / `lastFromIndexByPackage` inside delayed `scheduleScrollRecheck` and `maybeScheduleStabilityCheck` runnables, reuse `isLikeCountWithinJitter`, keep `sessionCount` / `confirmedElapsed` / `markCounted` unchanged on `isRevisit = true` (incrementing `sessionBack` on back scrolls), and clear session history/cursor maps on session start, timeout, reset, and detach.
+- Updated `GuidanceCoordinator.kt` (`onCloseStarted`, `onDigestReady`) to drain `factsQueue` and skip advancing `FastScrollNudgeDetector` / `ActivityRecommender` when `reel.isRevisit` is true.
+- Added JUnit 4 unit tests in `ReelSessionHistoryTest.kt`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelSessionHistory.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/reels/ReelSessionHistoryTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or unit test execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and `.\gradlew.bat testDebugUnitTest --console=plain`).
+
+### Security
+Dedicated security reasoning pass completed: reviewed input handling (`fromIndex`, `toIndex`, `scrollDeltaY` bounds/null checks, in-memory session-scoped `HashMap`/`HashSet` state cleared on session end/reset/detach), checked that no new permissions, exports, PII fields, or accessibility actions were introduced, and noted no change to `ScrollWatcherService` watched-app/consent gating. Remaining risk: Kotlin compilation, unit test results, and real-device OEM accessibility event quirks across Instagram/YouTube versions are not verified until built and tested by the user.
+
+
+---
+
+## Execution — 2026-12-12 20:48
+
+### Type
+BUG FIX & UPDATE / MODIFICATION
+
+### Change
+Fixed premature dismissal of the full-screen pause intervention when tapping/focusing the screen and extended its wait duration from 5 seconds to 10 seconds:
+
+- Updated `ScrollWatcherService.kt` (`watchdogRunnable` and `handleEvent`):
+  - Ignored `rootInActiveWindow` pointing to MindScroll's own package when it is an `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` window or while `guidanceCardController?.isNudgeShowing == true`, preventing the 2-second watchdog from treating focus on the pause overlay as an app switch (`onForegroundChanged` → `exitMode("foreground-change")` → `card.hide("state-lost")`).
+  - Gated watched-app `TYPE_VIEW_SCROLLED`, `TYPE_WINDOW_CONTENT_CHANGED`, and `TYPE_WINDOW_STATE_CHANGED` background dump/tracker triggers while `guidanceCardController?.isNudgeShowing == true` so occluded app updates behind the pause screen cannot close Reels mode (`mode-ids-missing`).
+- Updated `GuidanceCardController.kt`:
+  - Extended `NUDGE_WAIT_SECONDS` from `5` to `10` and `NUDGE_WAIT_DURATION_MS` from `5_000L` to `10_000L`, synchronized the subtitle `"Scrolling is paused for $NUDGE_WAIT_SECONDS seconds"` with the constant, and updated card comments/docs.
+  - Registered `dismissButton.setOnClickListener` before setting `isClickable = false` (since `View.setOnClickListener` resets `isClickable = true`) and guarded the click callback with `if (root.dismissUnlocked)`.
+- Updated `FastScrollNudgeDetector.kt` (`CARD_MESSAGE`) from `"Stop. Wait 5 seconds. Breathe."` to `"Stop. Wait 10 seconds. Breathe."`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/FastScrollNudgeDetector.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, or runtime execution was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and device test).
+
+### Security
+Dedicated security reasoning pass completed: verified `isOwnOverlay` only exempts `this@ScrollWatcherService.packageName` when `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` or `isNudgeShowing == true` (so real foreground switches to launchers or other apps still exit Reels mode and hide overlays), and `dismissUnlocked` continues to gate both Dismiss clicks and system Back gestures until the 10-second `elapsedRealtime()` timer expires. Remaining risk: Kotlin compilation and live OEM window-focus behavior remain unverified until built and run by the user.

@@ -37,6 +37,8 @@ data class CurrentReel(
     val direction: ReelDirection,
     /** Unique reel ID assigned by ReelTracker. 0 for generic fallbacks. */
     val reelId: Long = 0,
+    /** True when this reel was already visited earlier in the current session. */
+    val isRevisit: Boolean = false,
     var commentsOpen: Boolean = false,
     /** Sticky: true once comments were opened, even if they were closed again. */
     var commentsOpened: Boolean = false

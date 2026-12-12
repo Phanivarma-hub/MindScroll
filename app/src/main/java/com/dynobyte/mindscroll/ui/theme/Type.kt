@@ -6,17 +6,36 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Uses system sans-serif until Plus Jakarta Sans and Inter font files are placed in res/font/.
+// Uses system sans-serif until Plus Jakarta Sans .ttf files are placed in app/src/main/res/font/
+// (plus_jakarta_sans_medium.ttf, plus_jakarta_sans_semibold.ttf, plus_jakarta_sans_bold.ttf,
+// plus_jakarta_sans_extrabold.ttf). Once added, replace SansSerif with FontFamily(Font(R.font.*)).
 val MindScrollHeadingFont: FontFamily = FontFamily.SansSerif
 val MindScrollBodyFont: FontFamily = FontFamily.SansSerif
 
 val Typography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = MindScrollHeadingFont,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 48.sp,
+        lineHeight = 52.sp,
+        letterSpacing = (-1.4).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displayMedium = TextStyle(
+        fontFamily = MindScrollHeadingFont,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 40.sp,
+        lineHeight = 44.sp,
+        letterSpacing = (-1.1).sp,
+        fontFeatureSettings = "tnum"
+    ),
     displaySmall = TextStyle(
         fontFamily = MindScrollHeadingFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 32.sp,
         lineHeight = 36.sp,
-        letterSpacing = (-0.8).sp
+        letterSpacing = (-0.8).sp,
+        fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
         fontFamily = MindScrollHeadingFont,

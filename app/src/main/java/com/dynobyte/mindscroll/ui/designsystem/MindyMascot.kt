@@ -1,15 +1,24 @@
 package com.dynobyte.mindscroll.ui.designsystem
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dynobyte.mindscroll.R
@@ -38,7 +53,6 @@ import com.dynobyte.mindscroll.intelligence.MssBand
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
-import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
@@ -46,6 +60,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import kotlinx.coroutines.launch
 
 enum class MindyExpression {
     HAPPY,
@@ -89,8 +104,9 @@ enum class MindyExpression {
 }
 
 /**
- * Displays the supplied Mindy illustration matching [expression], with optional Stitch
- * ambient float motion (disabled automatically when reduced motion is enabled).
+ * Displays the supplied Mindy PNG matching [expression] with smooth crossfade transitions,
+ * optional ambient breathing float, and optional tap-to-poke squash-and-stretch bounce.
+ * Respects [rememberReducedMotion].
  */
 @Composable
 fun MindyMascot(
@@ -98,9 +114,15 @@ fun MindyMascot(
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
     showAccentRing: Boolean = false,
-    ambientFloat: Boolean = false
+    ambientFloat: Boolean = false,
+    interactive: Boolean = false,
+    onTap: (() -> Unit)? = null,
+    reactionTick: Int = 0
 ) {
     val reducedMotion = rememberReducedMotion()
+    var localPokeTick by remember { mutableIntStateOf(0) }
+    val activeTrigger = reactionTick + localPokeTick
+
     val floatY: Float
     val floatRot: Float
     if (ambientFloat && !reducedMotion) {
@@ -114,41 +136,102 @@ fun MindyMascot(
             ),
             label = "mindyFloatPhase"
         )
-        floatY = -8f * phase
+        floatY = -7f * phase
         floatRot = -1.5f + 3f * phase
     } else {
         floatY = 0f
         floatRot = 0f
     }
 
+    val squashX = remember { Animatable(1f) }
+    val squashY = remember { Animatable(1f) }
+    val pokeTilt = remember { Animatable(0f) }
+
+    LaunchedEffect(activeTrigger) {
+        if (activeTrigger > 0 && !reducedMotion) {
+            launch {
+                squashX.snapTo(1.14f)
+                squashX.animateTo(1f, MindScrollSprings.MascotBounce)
+            }
+            launch {
+                squashY.snapTo(0.88f)
+                squashY.animateTo(1f, MindScrollSprings.MascotBounce)
+            }
+            launch {
+                pokeTilt.snapTo(-8f)
+                pokeTilt.animateTo(6f, tween(90))
+                pokeTilt.animateTo(0f, MindScrollSprings.MascotBounce)
+            }
+        }
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isClickable = interactive || onTap != null
+    val tapModifier = if (isClickable) {
+        Modifier
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button
+            ) {
+                localPokeTick++
+                onTap?.invoke()
+            }
+    } else {
+        Modifier
+    }
+
     val containerModifier = if (showAccentRing) {
         modifier
             .size(size)
+            .then(tapModifier)
             .clip(CircleShape)
             .background(MindScrollBackground)
             .padding(2.dp)
     } else {
-        modifier.size(size)
+        modifier
+            .size(size)
+            .then(tapModifier)
     }
 
     Surface(
         modifier = containerModifier,
         shape = CircleShape,
         color = if (showAccentRing) MindScrollBackground else Color.Transparent,
-        border = if (showAccentRing) BorderStroke(1.dp, MindScrollBorderSubtle) else null
+        border = if (showAccentRing) {
+            BorderStroke(1.5.dp, expression.accentColor().copy(alpha = 0.55f))
+        } else {
+            null
+        }
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Image(
-                painter = painterResource(id = expression.drawableRes()),
-                contentDescription = expression.accessibleLabel(),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(if (showAccentRing) size * 0.84f else size)
-                    .graphicsLayer {
-                        translationY = floatY
-                        rotationZ = floatRot
+            AnimatedContent(
+                targetState = expression,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (fadeIn(tween(180)) + scaleIn(initialScale = 0.84f, animationSpec = MindScrollSprings.MascotBounce))
+                            .togetherWith(fadeOut(tween(130)) + scaleOut(targetScale = 0.9f))
                     }
-            )
+                },
+                label = "mindyExpressionSwap"
+            ) { targetExpression ->
+                Image(
+                    painter = painterResource(id = targetExpression.drawableRes()),
+                    contentDescription = targetExpression.accessibleLabel(),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(if (showAccentRing) size * 0.84f else size)
+                        .graphicsLayer {
+                            translationY = floatY
+                            rotationZ = floatRot + pokeTilt.value
+                            scaleX = squashX.value
+                            scaleY = squashY.value
+                        }
+                )
+            }
         }
     }
 }
@@ -159,13 +242,16 @@ fun MindyMessageCard(
     message: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    elevated: Boolean = false
+    elevated: Boolean = false,
+    badge: String? = null,
+    onMascotTap: (() -> Unit)? = null
 ) {
+    val accent = expression.accentColor()
     MindScrollCard(
         modifier = modifier,
         elevated = elevated,
         shape = RoundedCornerShape(MindScrollRadii.xl),
-        borderColor = expression.accentColor().copy(alpha = 0.45f)
+        borderColor = accent.copy(alpha = 0.55f)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -174,12 +260,20 @@ fun MindyMessageCard(
         ) {
             MindyMascot(
                 expression = expression,
-                size = 64.dp,
-                showAccentRing = true
+                size = 68.dp,
+                showAccentRing = true,
+                ambientFloat = true,
+                interactive = onMascotTap != null,
+                onTap = onMascotTap
             )
             Surface(
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(MindScrollRadii.md),
+                shape = RoundedCornerShape(
+                    topStart = MindScrollRadii.sm,
+                    topEnd = MindScrollRadii.md,
+                    bottomEnd = MindScrollRadii.md,
+                    bottomStart = MindScrollRadii.md
+                ),
                 color = if (elevated) MindScrollBackground else MindScrollSurfaceElevated,
                 border = BorderStroke(1.dp, MindScrollBorder)
             ) {
@@ -190,9 +284,18 @@ fun MindyMessageCard(
                     ),
                     verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
                 ) {
+                    if (!badge.isNullOrBlank()) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         color = MindScrollTextPrimary
                     )
                     if (subtitle != null) {

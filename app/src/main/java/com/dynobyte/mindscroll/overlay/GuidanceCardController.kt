@@ -62,13 +62,13 @@ private const val COLOR_NUDGE_LIME = 0xFFC6E477.toInt()
 
 /** Type of card to show. */
 enum class CardType {
-    NUDGE,      // Full-screen 5s circular countdown + message; Dismiss appears after 5s
+    NUDGE,      // Full-screen 10s circular countdown + message; Dismiss appears after 10s
     ACTIVITY    // LLM-recommended link card - action label + dismiss
 }
 
 /**
  * Overlay card controller supporting two card types:
- * - NUDGE: full-screen scroll-blocking breathing pause with a 5s circular countdown before
+ * - NUDGE: full-screen scroll-blocking breathing pause with a 10s circular countdown before
  *   the Dismiss button appears
  * - ACTIVITY: compact action recommendation card with primary button + dismiss
  */
@@ -97,7 +97,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     val showingType: CardType? get() = if (rootView != null) currentType else null
 
     /**
-     * Shows a full-screen nudge screen (5-second circular countdown before Dismiss appears).
+     * Shows a full-screen nudge screen (10-second circular countdown before Dismiss appears).
      * Returns true only after it was added to the window manager.
      */
     fun showNudge(
@@ -246,10 +246,26 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     private fun unlockNudgeDismiss(ui: NudgeUiRefs) {
         ui.root.dismissUnlocked = true
         ui.hintView.text = "Ready when you are"
+        ui.mascotView.setImageResource(R.drawable.mascot_excited)
         ui.dismissButton.visibility = View.VISIBLE
         ui.dismissButton.isEnabled = true
         ui.dismissButton.isClickable = true
         if (ValueAnimator.areAnimatorsEnabled()) {
+            ui.mascotView.animate().cancel()
+            ui.mascotView.scaleX = 0.85f
+            ui.mascotView.scaleY = 0.85f
+            ui.mascotView.animate()
+                .scaleX(1.08f)
+                .scaleY(1.08f)
+                .setDuration(140L)
+                .withEndAction {
+                    ui.mascotView.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(100L)
+                        .start()
+                }
+                .start()
             ui.dismissButton.alpha = 0f
             ui.dismissButton.animate()
                 .alpha(1f)
@@ -288,6 +304,15 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         return try {
             windowManager.addView(view, params)
             rootView = view
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                view.translationY = dp(48).toFloat()
+                view.alpha = 0f
+                view.animate()
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setDuration(240L)
+                    .start()
+            }
             val runnable = Runnable {
                 autoDismiss = null
                 val timeout = pendingTimeout
@@ -366,12 +391,13 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     private data class NudgeUiRefs(
         val root: NudgeOverlayRootView,
+        val mascotView: ImageView,
         val countdownView: CircularCountdownView,
         val hintView: TextView,
         val dismissButton: TextView
     )
 
-    /** Full-screen nudge pause view: blocks scrolling, shows 5s circular timer + message, reveals Dismiss at 0s. */
+    /** Full-screen nudge pause view: blocks scrolling, shows 10s circular timer + message, reveals Dismiss at 0s. */
     private fun buildNudgeView(
         message: String,
         onDismissAction: () -> Unit
@@ -439,14 +465,14 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         )
 
         val mascotView = ImageView(context).apply {
-            setImageResource(R.drawable.mascot_normal)
+            setImageResource(R.drawable.mascot_sad)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Mindy"
         }
         contentContainer.addView(
             mascotView,
-            LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-                bottomMargin = dp(20)
+            LinearLayout.LayoutParams(dp(108), dp(108)).apply {
+                bottomMargin = dp(16)
             }
         )
 
@@ -475,7 +501,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         )
 
         val hintView = TextView(context).apply {
-            text = "Scrolling is paused for 5 seconds"
+            text = "Scrolling is paused for $NUDGE_WAIT_SECONDS seconds"
             setTextColor(COLOR_NUDGE_TEXT_SECONDARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
@@ -503,10 +529,16 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 setColor(COLOR_NUDGE_AMBER)
             }
             contentDescription = "Dismiss nudge"
+            // Register click listener before disabling clickability because View.setOnClickListener
+            // sets isClickable = true internally.
+            setOnClickListener {
+                if (root.dismissUnlocked) {
+                    onDismissAction()
+                }
+            }
             visibility = View.INVISIBLE
             isEnabled = false
             isClickable = false
-            setOnClickListener { onDismissAction() }
         }
         contentContainer.addView(
             dismissButton,
@@ -533,6 +565,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
         return NudgeUiRefs(
             root = root,
+            mascotView = mascotView,
             countdownView = countdownView,
             hintView = hintView,
             dismissButton = dismissButton
@@ -559,14 +592,28 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             contentDescription = "MindScroll suggestion"
         }
 
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mascotBadge = ImageView(context).apply {
+            setImageResource(R.drawable.mascot_excited)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Mindy"
+        }
         val headerView = TextView(context).apply {
             text = "MINDSCROLL · SUGGESTED BREAK"
             setTextColor(COLOR_MUTED)
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, 0, 0)
         }
-        column.addView(headerView)
+        headerRow.addView(
+            mascotBadge,
+            LinearLayout.LayoutParams(dp(30), dp(30))
+        )
+        headerRow.addView(headerView)
+        column.addView(headerRow)
 
         val messageView = TextView(context).apply {
             text = recommendation.message
@@ -840,8 +887,8 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     companion object {
-        const val NUDGE_WAIT_SECONDS = 5
-        const val NUDGE_WAIT_DURATION_MS = 5_000L
+        const val NUDGE_WAIT_SECONDS = 10
+        const val NUDGE_WAIT_DURATION_MS = 10_000L
         private const val COUNTDOWN_FRAME_MS = 16L
         const val ACTIVITY_AUTO_DISMISS_MS = 15_000L  // 15 seconds for activity
     }

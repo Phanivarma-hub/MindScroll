@@ -1,5 +1,17 @@
 package com.dynobyte.mindscroll.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,14 +19,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,10 +55,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -55,6 +74,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.screens.DevDiagnosticEntries
@@ -73,6 +95,7 @@ import com.dynobyte.mindscroll.ui.screens.TestMatrixScreen
 import com.dynobyte.mindscroll.ui.screens.TextInspectorScreen
 import com.dynobyte.mindscroll.ui.screens.TrendsScreen
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
+import com.dynobyte.mindscroll.ui.theme.MindScrollAmberLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
@@ -82,6 +105,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
 import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
+import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevatedLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 
 private data class MainDestination(
@@ -116,6 +140,10 @@ fun MindScrollRoot(
     val isDevRoute = currentRoute.startsWith("dev/")
     val isFullFocusRoute = currentRoute.startsWith("session_detail/")
     val lifecycleOwner = LocalLifecycleOwner.current
+    val reducedMotion = rememberReducedMotion()
+    val tabIndices = remember {
+        mapOf("home" to 0, "trends" to 1, "goals" to 2, "profile" to 3)
+    }
 
     LaunchedEffect(currentRoute) {
         viewModel.refreshConsumerSignals()
@@ -187,7 +215,64 @@ fun MindScrollRoot(
             startDestination = "home",
             modifier = Modifier
                 .padding(padding)
-                .consumeWindowInsets(padding)
+                .consumeWindowInsets(padding),
+            enterTransition = {
+                if (reducedMotion) {
+                    EnterTransition.None
+                } else {
+                    val fromIdx = tabIndices[initialState.destination.route]
+                    val toIdx = tabIndices[targetState.destination.route]
+                    if (fromIdx != null && toIdx != null && fromIdx != toIdx) {
+                        val dir = if (toIdx > fromIdx) 1 else -1
+                        slideInHorizontally(
+                            animationSpec = tween(220, easing = MindScrollEasings.SurfaceEnter),
+                            initialOffsetX = { (it * 0.18f * dir).toInt() }
+                        ) + fadeIn(tween(180))
+                    } else {
+                        slideInHorizontally(
+                            animationSpec = tween(260, easing = MindScrollEasings.SurfaceEnter),
+                            initialOffsetX = { (it * 0.25f).toInt() }
+                        ) + fadeIn(tween(200))
+                    }
+                }
+            },
+            exitTransition = {
+                if (reducedMotion) {
+                    ExitTransition.None
+                } else {
+                    val fromIdx = tabIndices[initialState.destination.route]
+                    val toIdx = tabIndices[targetState.destination.route]
+                    if (fromIdx != null && toIdx != null && fromIdx != toIdx) {
+                        val dir = if (toIdx > fromIdx) -1 else 1
+                        slideOutHorizontally(
+                            animationSpec = tween(200, easing = MindScrollEasings.SurfaceEnter),
+                            targetOffsetX = { (it * 0.14f * dir).toInt() }
+                        ) + fadeOut(tween(150))
+                    } else {
+                        fadeOut(tween(160))
+                    }
+                }
+            },
+            popEnterTransition = {
+                if (reducedMotion) {
+                    EnterTransition.None
+                } else {
+                    slideInHorizontally(
+                        animationSpec = tween(240, easing = MindScrollEasings.SurfaceEnter),
+                        initialOffsetX = { -(it * 0.16f).toInt() }
+                    ) + fadeIn(tween(180))
+                }
+            },
+            popExitTransition = {
+                if (reducedMotion) {
+                    ExitTransition.None
+                } else {
+                    slideOutHorizontally(
+                        animationSpec = tween(220, easing = MindScrollEasings.SurfaceEnter),
+                        targetOffsetX = { (it * 0.25f).toInt() }
+                    ) + fadeOut(tween(160))
+                }
+            }
         ) {
             composable("home") {
                 HomeScreen(
@@ -267,6 +352,12 @@ private fun MainNavigationBar(
     onSelectRoute: (String) -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
+    val pillShape = RoundedCornerShape(MindScrollRadii.pill)
+    val selectedIndex = mainDestinations.indexOfFirst { destination ->
+        currentRoute == destination.route ||
+            (destination.route == "profile" && currentRoute == "privacy_center")
+    }.coerceAtLeast(0)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -277,63 +368,118 @@ private fun MainNavigationBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 384.dp),
-            shape = RoundedCornerShape(MindScrollRadii.pill),
-            color = MindScrollSurfaceElevated,
+                .widthIn(max = 396.dp),
+            shape = pillShape,
+            color = MindScrollSurfaceElevatedLip,
             border = BorderStroke(1.dp, MindScrollBorder)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(MindScrollSpacing.xxs),
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                mainDestinations.forEach { destination ->
-                    val selected = currentRoute == destination.route ||
-                        (destination.route == "profile" && currentRoute == "privacy_center")
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val containerColor = if (selected) MindScrollAmber else Color.Transparent
-                    val contentColor = if (selected) MindScrollOnAmber else MindScrollTextSecondary
-                    val pillShape = RoundedCornerShape(MindScrollRadii.pill)
-
-                    Row(
+            Box(modifier = Modifier.padding(bottom = 3.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = pillShape,
+                    color = MindScrollSurfaceElevated
+                ) {
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .weight(if (selected) 1.15f else 0.95f)
-                            .heightIn(min = 48.dp)
-                            .mindScrollPressScale(interactionSource, reducedMotion = reducedMotion)
-                            .clip(pillShape)
-                            .background(containerColor)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                role = Role.Tab,
-                                onClick = { onSelectRoute(destination.route) }
-                            )
-                            .padding(
-                                horizontal = MindScrollSpacing.sm,
-                                vertical = MindScrollSpacing.sm
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            MindScrollSpacing.xxs,
-                            Alignment.CenterHorizontally
-                        ),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .padding(MindScrollSpacing.xxs)
+                            .height(50.dp)
                     ) {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = destination.label,
-                            tint = contentColor,
-                            modifier = Modifier.size(18.dp)
+                        val slotWidth = maxWidth / mainDestinations.size
+                        val indicatorOffset by animateDpAsState(
+                            targetValue = slotWidth * selectedIndex,
+                            animationSpec = if (reducedMotion) {
+                                tween(0)
+                            } else {
+                                spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            },
+                            label = "dockPillSlide"
                         )
-                        Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = contentColor,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+
+                        // Sliding Amber 3D active pill indicator
+                        Box(
+                            modifier = Modifier
+                                .offset(x = indicatorOffset)
+                                .width(slotWidth)
+                                .fillMaxHeight()
+                                .clip(pillShape)
+                                .background(MindScrollAmberLip)
+                                .padding(bottom = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(pillShape)
+                                    .background(MindScrollAmber)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            mainDestinations.forEachIndexed { index, destination ->
+                                val selected = index == selectedIndex
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (selected) MindScrollOnAmber else MindScrollTextSecondary,
+                                    animationSpec = tween(
+                                        durationMillis = if (reducedMotion) 0 else MindScrollDurations.FAST_MS
+                                    ),
+                                    label = "dockContentColor"
+                                )
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (selected && !reducedMotion) 1.14f else 1f,
+                                    animationSpec = if (reducedMotion) tween(0) else MindScrollSprings.MascotBounce,
+                                    label = "dockIconPop"
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .heightIn(min = 48.dp)
+                                        .mindScrollPressScale(interactionSource, reducedMotion = reducedMotion)
+                                        .clip(pillShape)
+                                        .clickable(
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.Tab,
+                                            onClick = { onSelectRoute(destination.route) }
+                                        )
+                                        .padding(horizontal = MindScrollSpacing.xs),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        MindScrollSpacing.xxs,
+                                        Alignment.CenterHorizontally
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = destination.label,
+                                        tint = contentColor,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                    Text(
+                                        text = destination.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = contentColor,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
