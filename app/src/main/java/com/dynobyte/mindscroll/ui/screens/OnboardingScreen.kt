@@ -1,11 +1,14 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -29,12 +32,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -48,7 +51,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,8 +64,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -70,23 +76,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.BuildConfig
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
+import com.dynobyte.mindscroll.ui.designsystem.ConfettiBurstOverlay
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
-import com.dynobyte.mindscroll.ui.designsystem.MindyMessageCard
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
+import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmber
+import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnCoral
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
@@ -101,10 +110,10 @@ import com.dynobyte.mindscroll.util.Permissions
 private const val TOTAL_ONBOARDING_STEPS = 11
 
 private val DailyHabitOptions = listOf(
-    "Under 1 hr",
-    "1–2 hrs",
-    "2–4 hrs",
-    "4+ hrs"
+    Triple("Under 1 hr", "Light", MindScrollLime),
+    Triple("1–2 hrs", "Balanced", MindScrollAmber),
+    Triple("2–4 hrs", "Heavy", MindScrollAmber),
+    Triple("4+ hrs", "Marathon", MindScrollCoral)
 )
 
 private val InterestOptions = listOf(
@@ -126,10 +135,10 @@ private val ScrollTimeOptions = listOf(
 )
 
 private val BedtimeOptions = listOf(
-    22 to "10:00 PM",
-    23 to "11:00 PM",
-    0 to "12:00 AM",
-    1 to "1:00 AM"
+    22 to "10 PM",
+    23 to "11 PM",
+    0 to "12 AM",
+    1 to "1 AM"
 )
 
 private val AlternativeOptions = listOf(
@@ -142,9 +151,9 @@ private val AlternativeOptions = listOf(
 )
 
 private val PersonalityOptions = listOf(
-    "Supportive" to "Warm encouragement without guilt trips.",
-    "Sarcastic" to "Playful reality checks with zero shaming.",
-    "Minimal" to "Short, quiet nudges only when needed."
+    Triple("Supportive", "Warm nudges, zero guilt.", MindScrollLime),
+    Triple("Sarcastic", "Sharp roasts, friendly heart.", MindScrollAmber),
+    Triple("Minimal", "Crisp stats, quiet alerts.", MindScrollTextSecondary)
 )
 
 private val FrequencyOptions = listOf("Gentle", "Balanced", "Proactive")
@@ -221,9 +230,8 @@ fun OnboardingScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = MindScrollSpacing.xl, vertical = MindScrollSpacing.lg)
+            .padding(horizontal = MindScrollSpacing.xl, vertical = MindScrollSpacing.md)
     ) {
-        // Stitch Top Editorial Bar & Progress Dots
         OnboardingTopBar(
             step = step,
             totalSteps = TOTAL_ONBOARDING_STEPS,
@@ -264,7 +272,7 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.lg)
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
             ) {
                 when (currentStep) {
                     0 -> StitchWelcomeStep()
@@ -323,7 +331,7 @@ fun OnboardingScreen(
                         watchedCount = watchedEnabled.size,
                         personality = personality,
                         bedtimeLabel = BedtimeOptions.firstOrNull { it.first == bedtimeHour }?.second
-                            ?: "11:00 PM"
+                            ?: "11 PM"
                     )
                 }
             }
@@ -331,10 +339,9 @@ fun OnboardingScreen(
 
         Spacer(Modifier.height(MindScrollSpacing.md))
 
-        // Thumb-friendly bottom actions matching Stitch pill CTA
         val primaryLabel = when (step) {
-            0 -> "Meet Mindy & set up profile  →"
-            9 -> "Continue to finish  →"
+            0 -> "Meet Mindy  →"
+            9 -> "Continue  →"
             10 -> "Enter MindScroll  →"
             else -> "Next  →"
         }
@@ -380,93 +387,153 @@ private fun OnboardingTopBar(
     onBack: () -> Unit,
     onSkip: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (step == 0) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MindScrollCoral),
-                    contentAlignment = Alignment.Center
+    Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (step == 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MindScrollCoral),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "M",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MindScrollOnCoral
+                        )
+                    }
                     Text(
-                        text = "M",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MindScrollOnCoral
+                        text = "MindScroll",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MindScrollTextPrimary
                     )
                 }
-                Text(
-                    text = "MindScroll",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MindScrollTextPrimary
-                )
-            }
-        } else {
-            TextButton(
-                onClick = onBack,
-                contentPadding = PaddingValues(horizontal = MindScrollSpacing.xs)
-            ) {
-                Text(
-                    text = "← Back",
-                    color = MindScrollTextSecondary,
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-        ) {
-            if (isOptional) {
+            } else {
                 TextButton(
-                    onClick = onSkip,
+                    onClick = onBack,
                     contentPadding = PaddingValues(horizontal = MindScrollSpacing.xs)
                 ) {
                     Text(
-                        text = "Skip",
-                        color = MindScrollAmber,
+                        text = "← Back",
+                        color = MindScrollTextSecondary,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
-            StitchProgressDots(currentStep = step, totalSteps = totalSteps)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+            ) {
+                if (isOptional) {
+                    TextButton(
+                        onClick = onSkip,
+                        contentPadding = PaddingValues(horizontal = MindScrollSpacing.xs)
+                    ) {
+                        Text(
+                            text = "Skip",
+                            color = MindScrollAmber,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.pill),
+                    color = MindScrollSurfaceElevated
+                ) {
+                    Text(
+                        text = "${step + 1}/$totalSteps",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MindScrollAmber,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        if (step > 0) {
+            MindScrollProgressBar(
+                progress = ((step + 1).toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f),
+                accentColor = if (step == totalSteps - 1) MindScrollLime else MindScrollAmber,
+                trackColor = MindScrollSurfaceElevated,
+                height = 8.dp
+            )
         }
     }
 }
 
 @Composable
-private fun StitchProgressDots(currentStep: Int, totalSteps: Int) {
-    // Group 11 steps into 4 clean Stitch indicator dots on step 0, or show exact 4-segment dots.
-    val activeSegment = ((currentStep * 4) / totalSteps).coerceIn(0, 3)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
+private fun OnboardingMindyStage(
+    expression: MindyExpression,
+    caption: String,
+    reactionTick: Int = 0
+) {
+    val reducedMotion = rememberReducedMotion()
+    var localPoke by remember { mutableIntStateOf(0) }
+    val accent = expression.accentColor()
+
+    MindScrollCard(
+        elevated = true,
+        shape = RoundedCornerShape(MindScrollRadii.xxl),
+        borderColor = accent.copy(alpha = 0.45f),
+        contentPadding = PaddingValues(MindScrollSpacing.md)
     ) {
-        for (idx in 0 until 4) {
-            val active = idx == activeSegment
-            val completed = idx < activeSegment
-            Box(
-                modifier = Modifier
-                    .width(if (active) 24.dp else 8.dp)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(MindScrollRadii.pill))
-                    .background(
-                        when {
-                            active -> MindScrollAmber
-                            completed -> MindScrollLime.copy(alpha = 0.7f)
-                            else -> MindScrollBorder
-                        }
-                    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MindyMascot(
+                expression = expression,
+                size = 94.dp,
+                showAccentRing = true,
+                ambientFloat = true,
+                interactive = true,
+                reactionTick = reactionTick + localPoke,
+                onTap = { localPoke++ }
             )
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(
+                    topStart = MindScrollRadii.sm,
+                    topEnd = MindScrollRadii.lg,
+                    bottomEnd = MindScrollRadii.lg,
+                    bottomStart = MindScrollRadii.lg
+                ),
+                color = MindScrollBackground,
+                border = BorderStroke(1.dp, MindScrollBorder)
+            ) {
+                AnimatedContent(
+                    targetState = caption,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+                        }
+                    },
+                    label = "onboardingMindyCaption"
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MindScrollTextPrimary,
+                        modifier = Modifier.padding(MindScrollSpacing.sm)
+                    )
+                }
+            }
         }
     }
 }
@@ -474,11 +541,11 @@ private fun StitchProgressDots(currentStep: Int, totalSteps: Int) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StitchWelcomeStep() {
+    var pokeTick by remember { mutableIntStateOf(0) }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.lg)
     ) {
-        // Asymmetric Hero Stage Card (rounded-2xl = 32.dp, surface #191A17, outline #36372F)
         MindScrollCard(
             shape = RoundedCornerShape(MindScrollRadii.xxl),
             borderColor = MindScrollBorder,
@@ -515,31 +582,31 @@ private fun StitchWelcomeStep() {
                     }
                 }
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME} · ANDROID",
+                    text = "v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
                     color = MindScrollTextSecondary
                 )
             }
 
             Spacer(Modifier.height(MindScrollSpacing.md))
 
-            // Mindy Character Stage (192.dp circle with animated mascot_overexcited.png)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 MindyMascot(
                     expression = MindyExpression.EXCITED,
-                    size = 192.dp,
+                    size = 188.dp,
                     showAccentRing = true,
-                    ambientFloat = true
+                    ambientFloat = true,
+                    interactive = true,
+                    reactionTick = pokeTick,
+                    onTap = { pokeTick++ }
                 )
             }
 
             Spacer(Modifier.height(MindScrollSpacing.md))
 
-            // Stitch Speech Bubble
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(MindScrollRadii.xl),
@@ -548,15 +615,10 @@ private fun StitchWelcomeStep() {
             ) {
                 val bubbleText = buildAnnotatedString {
                     append("\"Hey! I'm ")
-                    withStyle(
-                        SpanStyle(
-                            color = MindScrollAmber,
-                            fontWeight = FontWeight.Bold
-                        )
-                    ) {
+                    withStyle(SpanStyle(color = MindScrollAmber, fontWeight = FontWeight.Bold)) {
                         append("Mindy")
                     }
-                    append(". I live in your phone, track the doomscroll spirals, and roast you gently when you leave Reels.\"")
+                    append(". I live on your phone, spot scroll spirals, and nudge you back to life.\"")
                 }
                 Text(
                     text = bubbleText,
@@ -570,27 +632,18 @@ private fun StitchWelcomeStep() {
             }
         }
 
-        // Editorial Headline & Body
-        Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)) {
-            Text(
-                text = "Your brain called. It wants its attention back.",
-                style = MaterialTheme.typography.displaySmall,
-                color = MindScrollTextPrimary
-            )
-            Text(
-                text = "Spot mindless scroll loops, set chill daily boundaries, and get mindful break nudges instead of guilt trips.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MindScrollTextSecondary
-            )
-        }
+        Text(
+            text = "Your brain called. It wants its attention back.",
+            style = MaterialTheme.typography.displaySmall,
+            color = MindScrollTextPrimary
+        )
 
-        // Core Promises Pill Row
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
         ) {
             PromisePill(label = "Mindless Scroll Score", dotColor = MindScrollAmber)
-            PromisePill(label = "Telugu · Hindi · Tamil · EN", dotColor = MindScrollCoral)
+            PromisePill(label = "EN · Hinglish · HI · TE · TA", dotColor = MindScrollCoral)
             PromisePill(label = "JSON & CSV Export", dotColor = MindScrollLime)
         }
     }
@@ -663,56 +716,53 @@ private fun ProfileNameStep(
 ) {
     val mood = if (name.isNotBlank()) MindyExpression.HAPPY else MindyExpression.CURIOUS
     val reaction = if (name.isNotBlank()) {
-        "Nice to meet you, ${name.trim()}! Everything stays stored only on this phone."
+        "Nice to meet you, ${name.trim()}! Stored locally on this phone only."
     } else {
-        "What should I call you? Totally optional — you can skip anytime."
+        "What should I call you? Optional — skip anytime."
     }
 
-    StepHeader("Who's scrolling?", "Saved locally for greetings only.")
-    MindyMessageCard(expression = mood, message = reaction)
+    StepHeader("Who's scrolling?")
+    OnboardingMindyStage(expression = mood, caption = reaction)
     OutlinedTextField(
         value = name,
         onValueChange = onNameChange,
         singleLine = true,
-        label = { Text("Nickname (optional)") },
+        label = { Text("Nickname") },
         placeholder = { Text("e.g. Alex") },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MindScrollAmber,
-            unfocusedBorderColor = MindScrollBorder,
-            focusedLabelColor = MindScrollAmber,
-            unfocusedLabelColor = MindScrollTextSecondary,
-            focusedTextColor = MindScrollTextPrimary,
-            unfocusedTextColor = MindScrollTextPrimary
-        ),
+        colors = onboardingTextFieldColors(),
         modifier = Modifier.fillMaxWidth()
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DailyHabitStep(
     selected: String,
     onSelect: (String) -> Unit
 ) {
+    var tick by remember { mutableIntStateOf(0) }
     val (mood, reaction) = when (selected) {
-        "Under 1 hr" -> MindyExpression.PROUD to "Light scroller already. Let's keep it intentional."
-        "1–2 hrs" -> MindyExpression.HAPPY to "Pretty balanced — I'll help spot when feeds pull you in."
-        "2–4 hrs" -> MindyExpression.CURIOUS to "No judgment. Let's see which sessions actually feel worth it."
-        "4+ hrs" -> MindyExpression.SHOCKED to "Thumb marathon status! We'll take it one small nudge at a time."
-        else -> MindyExpression.CURIOUS to "Roughly how much time goes into short-form feeds each day?"
+        "Under 1 hr" -> MindyExpression.PROUD to "Light scroller already. Let's keep it sharp."
+        "1–2 hrs" -> MindyExpression.HAPPY to "Balanced pace — I'll watch for late spirals."
+        "2–4 hrs" -> MindyExpression.CURIOUS to "No judgment. Let's spot which sessions count."
+        "4+ hrs" -> MindyExpression.SHOCKED to "Thumb marathon status! One small nudge at a time."
+        else -> MindyExpression.CURIOUS to "Roughly how long do short feeds steal each day?"
     }
 
-    StepHeader("Daily scrolling habits", "Your rough estimate helps calibrate initial insights.")
-    MindyMessageCard(expression = mood, message = reaction)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-    ) {
-        DailyHabitOptions.forEach { option ->
-            MindScrollChip(
-                label = option,
-                selected = selected == option,
-                onClick = { onSelect(option) }
+    StepHeader("Daily scroll estimate?")
+    OnboardingMindyStage(expression = mood, caption = reaction, reactionTick = tick)
+
+    Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
+        DailyHabitOptions.forEach { (option, tag, accent) ->
+            val isSelected = selected == option
+            VisualOptionCard(
+                title = option,
+                badge = tag,
+                selected = isSelected,
+                accentColor = accent,
+                onClick = {
+                    onSelect(option)
+                    tick++
+                }
             )
         }
     }
@@ -727,92 +777,140 @@ private fun WatchedAppsStep(
 ) {
     var customInput by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
+    var showCustom by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    val reducedMotion = rememberReducedMotion()
 
     val mood = if (watchedEnabled.isEmpty()) MindyExpression.UNIMPRESSED else MindyExpression.EXCITED
     val message = if (watchedEnabled.isEmpty()) {
-        "Pick at least one app if you want MindScroll to watch sessions later."
+        "Pick at least one app so I know where to watch."
     } else {
-        "Watching ${watchedEnabled.size} app(s). Instagram supports per-reel tracking; YouTube tracks sessions and fallback OCR."
+        "Locked onto ${watchedEnabled.size} app(s). Instagram tracks per-reel dwell too."
     }
 
-    StepHeader("Frequently used apps", "Choose which apps MindScroll observes when collection is ON.")
-    MindyMessageCard(expression = mood, message = message)
+    StepHeader("Which apps should I watch?")
+    OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
 
     val allApps = (WatchedApps.DEFAULT_PACKAGES + customPackages).toList()
     allApps.forEach { pkg ->
         val selected = watchedEnabled.contains(pkg)
+        val label = PackageLabels.label(pkg)
+        val monogram = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
         MindScrollCard(
             elevated = selected,
             borderColor = if (selected) MindScrollAmber else MindScrollBorder,
-            onClick = { onToggle(pkg) }
+            onClick = {
+                onToggle(pkg)
+                tick++
+            },
+            contentPadding = PaddingValues(MindScrollSpacing.md)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                        color = if (selected) MindScrollAmberContainer else MindScrollSurfaceElevated
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = monogram,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MindScrollOnAmberContainer else MindScrollTextSecondary
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MindScrollTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = pkg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MindScrollTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.pill),
+                    color = if (selected) MindScrollLimeContainer else MindScrollSurfaceElevated
+                ) {
                     Text(
-                        text = PackageLabels.label(pkg),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MindScrollTextPrimary
-                    )
-                    Text(
-                        text = pkg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MindScrollTextSecondary
+                        text = if (selected) "ON" else "OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) MindScrollOnLimeContainer else MindScrollTextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                Text(
-                    text = if (selected) "Selected" else "Off",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) MindScrollLime else MindScrollTextSecondary
-                )
             }
         }
     }
 
-    MindScrollCard {
-        Text(
-            text = "Add another Android package (optional)",
-            style = MaterialTheme.typography.titleSmall,
-            color = MindScrollTextPrimary
-        )
-        Spacer(Modifier.height(MindScrollSpacing.xs))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = customInput,
-                onValueChange = {
-                    customInput = it
-                    customError = null
-                },
-                singleLine = true,
-                placeholder = { Text("com.example.app") },
-                modifier = Modifier.weight(1f)
-            )
-            MindScrollSecondaryButton(
-                text = "Add",
-                onClick = {
-                    val error = onAddCustom(customInput)
-                    if (error == null) {
-                        customInput = ""
-                    } else {
-                        customError = error
+    MindScrollSecondaryButton(
+        text = if (showCustom) "Hide custom package" else "+ Add custom package",
+        onClick = { showCustom = !showCustom },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    AnimatedVisibility(
+        visible = showCustom,
+        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
+        exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
+    ) {
+        MindScrollCard(contentPadding = PaddingValues(MindScrollSpacing.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = customInput,
+                    onValueChange = {
+                        customInput = it
+                        customError = null
+                    },
+                    singleLine = true,
+                    placeholder = { Text("com.example.app") },
+                    colors = onboardingTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                MindScrollSecondaryButton(
+                    text = "Add",
+                    onClick = {
+                        val error = onAddCustom(customInput)
+                        if (error == null) {
+                            customInput = ""
+                            showCustom = false
+                        } else {
+                            customError = error
+                        }
                     }
-                }
-            )
-        }
-        if (customError != null) {
-            Spacer(Modifier.height(MindScrollSpacing.xxs))
-            Text(
-                text = customError.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MindScrollCoral
-            )
+                )
+            }
+            if (customError != null) {
+                Spacer(Modifier.height(MindScrollSpacing.xxs))
+                Text(
+                    text = customError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollCoral
+                )
+            }
         }
     }
 }
@@ -823,15 +921,16 @@ private fun InterestsStep(
     selected: Set<String>,
     onToggle: (String) -> Unit
 ) {
+    var tick by remember { mutableIntStateOf(0) }
     val mood = if (selected.isEmpty()) MindyExpression.CURIOUS else MindyExpression.EXCITED
     val message = if (selected.isEmpty()) {
-        "What topics usually pull you into the feed?"
+        "What topics usually pull you into the rabbit hole?"
     } else {
-        "Got it — ${selected.size} topic(s) noted for personalized insights."
+        "${selected.size} topic(s) tagged for smarter break ideas."
     }
 
-    StepHeader("Content interests", "Pick any topics that show up in your feed.")
-    MindyMessageCard(expression = mood, message = message)
+    StepHeader("What hooks your feed?")
+    OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
@@ -840,7 +939,10 @@ private fun InterestsStep(
             MindScrollChip(
                 label = item,
                 selected = selected.contains(item),
-                onClick = { onToggle(item) }
+                onClick = {
+                    onToggle(item)
+                    tick++
+                }
             )
         }
     }
@@ -854,19 +956,20 @@ private fun ScrollTimesAndBedtimeStep(
     onToggleTime: (String) -> Unit,
     onSelectBedtime: (Int) -> Unit
 ) {
+    var tick by remember { mutableIntStateOf(0) }
     val lateNight = selectedTimes.contains("Late night") || bedtimeHour in listOf(0, 1)
     val mood = if (lateNight) MindyExpression.SAD else MindyExpression.HAPPY
     val message = if (lateNight) {
-        "Late-night scrolling hits sleep hard — we'll highlight bedtime overlap once data flows."
+        "Late-night scrolling hits sleep hard — I'll track bedtime overlap."
     } else {
-        "Knowing your wind-down window helps spot late-night loops gently."
+        "Pick your danger hours and target bedtime."
     }
 
-    StepHeader("Scroll times & bedtime", "When do feeds usually tempt you, and when do you aim to sleep?")
-    MindyMessageCard(expression = mood, message = message)
+    StepHeader("When do you scroll & sleep?")
+    OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
 
     Text(
-        text = "Typical times",
+        text = "Peak scroll windows",
         style = MaterialTheme.typography.titleSmall,
         color = MindScrollTextPrimary
     )
@@ -878,7 +981,10 @@ private fun ScrollTimesAndBedtimeStep(
             MindScrollChip(
                 label = slot,
                 selected = selectedTimes.contains(slot),
-                onClick = { onToggleTime(slot) }
+                onClick = {
+                    onToggleTime(slot)
+                    tick++
+                }
             )
         }
     }
@@ -897,7 +1003,10 @@ private fun ScrollTimesAndBedtimeStep(
                 label = label,
                 selected = bedtimeHour == hour,
                 accentColor = MindScrollLime,
-                onClick = { onSelectBedtime(hour) }
+                onClick = {
+                    onSelectBedtime(hour)
+                    tick++
+                }
             )
         }
     }
@@ -909,15 +1018,16 @@ private fun AlternativesStep(
     selected: Set<String>,
     onToggle: (String) -> Unit
 ) {
+    var tick by remember { mutableIntStateOf(0) }
     val mood = if (selected.isEmpty()) MindyExpression.CURIOUS else MindyExpression.PROUD
     val message = if (selected.isEmpty()) {
-        "What's something easy you'd rather do when taking a break?"
+        "Pick a few offline resets you actually enjoy."
     } else {
-        "Solid picks — break nudges & suggestions will draw from your ${selected.size} choice(s)."
+        "${selected.size} swap(s) queued for future break nudges!"
     }
 
-    StepHeader("Preferred redirections", "Pick offline resets you actually enjoy.")
-    MindyMessageCard(expression = mood, message = message)
+    StepHeader("Pick your offline resets")
+    OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
@@ -927,7 +1037,10 @@ private fun AlternativesStep(
                 label = item,
                 selected = selected.contains(item),
                 accentColor = MindScrollLime,
-                onClick = { onToggle(item) }
+                onClick = {
+                    onToggle(item)
+                    tick++
+                }
             )
         }
     }
@@ -941,41 +1054,33 @@ private fun PersonalityStep(
     onSelectPersonality: (String) -> Unit,
     onSelectFrequency: (String) -> Unit
 ) {
+    var tick by remember { mutableIntStateOf(0) }
     val (mood, preview) = when (personality) {
         "Sarcastic" -> MindyExpression.UNIMPRESSED to "\"17 reels in 4 minutes? Your thumb deserves overtime pay.\""
-        "Minimal" -> MindyExpression.CURIOUS to "\"15m session complete. Ready for a pause?\""
-        else -> MindyExpression.HAPPY to "\"Quick breather? You've got better things waiting.\""
+        "Minimal" -> MindyExpression.SLEEPY to "\"15m logged. Ready to pause?\""
+        else -> MindyExpression.HAPPY to "\"Quick breather? You've got cooler things waiting.\""
     }
 
-    StepHeader("Mindy's vibe & nudges", "Choose how reminders sound and how often they appear.")
-    MindyMessageCard(
-        expression = mood,
-        message = preview,
-        subtitle = "Tone: $personality · Frequency: $frequency"
-    )
+    StepHeader("How should Mindy talk?")
+    OnboardingMindyStage(expression = mood, caption = preview, reactionTick = tick)
 
-    PersonalityOptions.forEach { (option, description) ->
-        val selected = personality == option
-        MindScrollCard(
-            elevated = selected,
-            borderColor = if (selected) MindScrollAmber else MindScrollBorder,
-            onClick = { onSelectPersonality(option) }
-        ) {
-            Text(
-                text = option,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) MindScrollAmber else MindScrollTextPrimary
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MindScrollTextSecondary
+    Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
+        PersonalityOptions.forEach { (option, description, accent) ->
+            VisualOptionCard(
+                title = option,
+                badge = description,
+                selected = personality == option,
+                accentColor = accent,
+                onClick = {
+                    onSelectPersonality(option)
+                    tick++
+                }
             )
         }
     }
 
     Text(
-        text = "Nudge frequency",
+        text = "Nudge pace",
         style = MaterialTheme.typography.titleSmall,
         color = MindScrollTextPrimary
     )
@@ -999,10 +1104,12 @@ private fun LanguageStep(
     selected: String,
     onSelect: (String) -> Unit
 ) {
-    StepHeader("Language preference", "Used for nudges and Mindy messages.")
-    MindyMessageCard(
+    var tick by remember { mutableIntStateOf(0) }
+    StepHeader("Preferred language")
+    OnboardingMindyStage(
         expression = MindyExpression.EXCITED,
-        message = "Selected: $selected. Language preferences stay saved locally on your device."
+        caption = "$selected locked in — saved locally on this device.",
+        reactionTick = tick
     )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
@@ -1012,7 +1119,11 @@ private fun LanguageStep(
             MindScrollChip(
                 label = lang,
                 selected = selected == lang,
-                onClick = { onSelect(lang) }
+                accentColor = MindScrollLime,
+                onClick = {
+                    onSelect(lang)
+                    tick++
+                }
             )
         }
     }
@@ -1027,44 +1138,66 @@ private fun PrivacyAndPermissionsStep(
     onOpenAccessibility: () -> Unit,
     onOpenUsageAccess: () -> Unit
 ) {
-    StepHeader(
-        "Privacy & Android permissions",
-        "Permissions are explained before opening Android Settings. You can also configure them later in Status."
+    val grantedCount = (if (accessibilityOk) 1 else 0) + (if (usageOk) 1 else 0)
+    val mood = when (grantedCount) {
+        2 -> MindyExpression.PROUD
+        1 -> MindyExpression.HAPPY
+        else -> MindyExpression.CURIOUS
+    }
+
+    StepHeader("Permissions & local promise")
+    OnboardingMindyStage(
+        expression = mood,
+        caption = when (grantedCount) {
+            2 -> "Both permissions ready! Confirm below to finish."
+            1 -> "1 of 2 permissions ready — grant the second or finish anytime."
+            else -> "Grant Accessibility & Usage Access so I can observe watched apps locally."
+        }
     )
 
-    MindScrollCard {
-        Text(
-            text = "Local-only guardrails",
-            style = MaterialTheme.typography.titleSmall,
-            color = MindScrollTextPrimary
-        )
-        Spacer(Modifier.height(MindScrollSpacing.xxs))
-        BulletLine("No AD_ID; backups disabled. Raw tracking stays on device; network is used only for activity suggestions.")
-        BulletLine("Password fields, keyboards, and MindScroll itself are skipped.")
-        BulletLine("Raw tables automatically delete after 24 hours; pause anytime in Profile or Status.")
-    }
+    // Visual 2-step readiness bar
+    MindScrollProgressBar(
+        progress = grantedCount / 2f,
+        accentColor = if (grantedCount == 2) MindScrollLime else MindScrollAmber,
+        height = 8.dp
+    )
 
     PermissionExplainCard(
         title = "Accessibility service",
-        why = "Detects watched-app scrolling and Instagram Reels boundaries.",
+        why = "Detects watched-app scrolling and Instagram Reels.",
         granted = accessibilityOk,
         onOpenSettings = onOpenAccessibility
     )
     PermissionExplainCard(
         title = "Usage access",
-        why = "Measures foreground session lengths and today's per-app screen totals.",
+        why = "Measures session durations and today's totals.",
         granted = usageOk,
         onOpenSettings = onOpenUsageAccess
     )
 
+    MindScrollCard(contentPadding = PaddingValues(MindScrollSpacing.md)) {
+        Text(
+            text = "Local-first guardrails",
+            style = MaterialTheme.typography.titleSmall,
+            color = MindScrollTextPrimary
+        )
+        Spacer(Modifier.height(MindScrollSpacing.xxs))
+        BulletLine("No AD_ID; backups disabled. Network is used only for activity suggestions.")
+        BulletLine("Password fields, keyboards, and MindScroll itself are skipped.")
+        BulletLine("Raw logs purge after 24 hours; pause anytime in Profile.")
+    }
+
     MindScrollCard(
         elevated = true,
-        borderColor = if (understood) MindScrollLime else MindScrollAmber
+        borderColor = if (understood) MindScrollLime else MindScrollAmber,
+        contentPadding = PaddingValues(MindScrollSpacing.sm)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onUnderstoodChange(!understood) },
+                .clip(RoundedCornerShape(MindScrollRadii.md))
+                .clickable { onUnderstoodChange(!understood) }
+                .padding(MindScrollSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
@@ -1077,8 +1210,9 @@ private fun PrivacyAndPermissionsStep(
                 )
             )
             Text(
-                text = "I understand how MindScroll collects and stores data locally on this device.",
+                text = "I understand how MindScroll handles data on this device.",
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = MindScrollTextPrimary
             )
         }
@@ -1092,47 +1226,101 @@ private fun CompletionStep(
     personality: String,
     bedtimeLabel: String
 ) {
-    val greeting = if (displayName.isNotBlank()) "You're all set, $displayName!" else "You're all set!"
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
+    val greeting = if (displayName.isNotBlank()) "You're in, $displayName!" else "You're all set!"
+    var celebrateTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { celebrateTick = 1 }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
+        ) {
+            Spacer(Modifier.height(MindScrollSpacing.sm))
+            MindyMascot(
+                expression = MindyExpression.EXCITED,
+                size = 152.dp,
+                showAccentRing = true,
+                ambientFloat = true,
+                interactive = true,
+                reactionTick = celebrateTick,
+                onTap = { celebrateTick++ }
+            )
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.displaySmall,
+                color = MindScrollTextPrimary,
+                textAlign = TextAlign.Center
+            )
+            MindScrollCard(
+                elevated = true,
+                borderColor = MindScrollLime.copy(alpha = 0.45f)
+            ) {
+                SummaryRow("Watched apps", "$watchedCount selected")
+                SummaryRow("Mindy tone", personality)
+                SummaryRow("Target bedtime", bedtimeLabel)
+                SummaryRow("Capture state", "Armed (toggle anytime)")
+            }
+        }
+
+        ConfettiBurstOverlay(
+            trigger = celebrateTick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+        )
+    }
+}
+
+@Composable
+private fun VisualOptionCard(
+    title: String,
+    badge: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    MindScrollCard(
+        elevated = selected,
+        borderColor = if (selected) accentColor else MindScrollBorder,
+        onClick = onClick,
+        contentPadding = PaddingValues(MindScrollSpacing.md)
     ) {
-        Spacer(Modifier.height(MindScrollSpacing.sm))
-        MindyMascot(
-            expression = MindyExpression.PROUD,
-            size = 136.dp,
-            showAccentRing = true,
-            ambientFloat = true
-        )
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineLarge,
-            color = MindScrollTextPrimary
-        )
-        MindScrollCard(elevated = true) {
-            SummaryRow("Watched apps", "$watchedCount selected")
-            SummaryRow("Mindy tone", personality)
-            SummaryRow("Target bedtime", bedtimeLabel)
-            SummaryRow("Collection state", "Armed (toggle in Profile/Status)")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) accentColor else MindScrollTextPrimary
+                )
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollTextSecondary
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = accentColor
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun StepHeader(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MindScrollTextPrimary
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MindScrollTextSecondary
-        )
-    }
+private fun StepHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.headlineMedium,
+        color = MindScrollTextPrimary
+    )
 }
 
 @Composable
@@ -1143,7 +1331,8 @@ private fun PermissionExplainCard(
     onOpenSettings: () -> Unit
 ) {
     MindScrollCard(
-        borderColor = if (granted) MindScrollLime.copy(alpha = 0.6f) else MindScrollBorder
+        borderColor = if (granted) MindScrollLime.copy(alpha = 0.65f) else MindScrollBorder,
+        contentPadding = PaddingValues(MindScrollSpacing.md)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1167,14 +1356,32 @@ private fun PermissionExplainCard(
                 )
             }
             if (granted) {
-                Text(
-                    text = "Granted",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MindScrollLime
-                )
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.pill),
+                    color = MindScrollLimeContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "Granted",
+                            tint = MindScrollOnLimeContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Ready",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MindScrollOnLimeContainer
+                        )
+                    }
+                }
             } else {
                 MindScrollSecondaryButton(
-                    text = "Open",
+                    text = "Grant",
                     onClick = onOpenSettings
                 )
             }
@@ -1193,7 +1400,7 @@ private fun BulletLine(text: String) {
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MindScrollTextSecondary
         )
     }
@@ -1219,3 +1426,13 @@ private fun SummaryRow(label: String, value: String) {
         )
     }
 }
+
+@Composable
+private fun onboardingTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MindScrollAmber,
+    unfocusedBorderColor = MindScrollBorder,
+    focusedLabelColor = MindScrollAmber,
+    unfocusedLabelColor = MindScrollTextSecondary,
+    focusedTextColor = MindScrollTextPrimary,
+    unfocusedTextColor = MindScrollTextPrimary
+)

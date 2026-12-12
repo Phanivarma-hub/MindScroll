@@ -384,8 +384,13 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
         val visual = visualStateForCount(count)
         if (visual.drawableRes != lastDrawableRes) {
-            brainView?.setImageResource(visual.drawableRes)
+            val shouldAnimate = lastDrawableRes != 0 && ValueAnimator.areAnimatorsEnabled()
             lastDrawableRes = visual.drawableRes
+            if (shouldAnimate) {
+                popMascotSwap(visual.drawableRes)
+            } else {
+                brainView?.setImageResource(visual.drawableRes)
+            }
         }
         if (visual.borderColor != lastBorderColor) {
             lastBorderColor = visual.borderColor
@@ -436,6 +441,31 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             borderColor = COLOR_BORDER,
             tierLabel = "overexcited"
         )
+    }
+
+    private fun popMascotSwap(drawableRes: Int) {
+        val target = brainView ?: return
+        target.animate().cancel()
+        target.animate()
+            .scaleX(0.75f)
+            .scaleY(0.75f)
+            .setDuration(90L)
+            .withEndAction {
+                target.setImageResource(drawableRes)
+                target.animate()
+                    .scaleX(1.12f)
+                    .scaleY(1.12f)
+                    .setDuration(110L)
+                    .withEndAction {
+                        target.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(90L)
+                            .start()
+                    }
+                    .start()
+            }
+            .start()
     }
 
     private fun popCount() {

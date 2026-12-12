@@ -246,10 +246,26 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     private fun unlockNudgeDismiss(ui: NudgeUiRefs) {
         ui.root.dismissUnlocked = true
         ui.hintView.text = "Ready when you are"
+        ui.mascotView.setImageResource(R.drawable.mascot_excited)
         ui.dismissButton.visibility = View.VISIBLE
         ui.dismissButton.isEnabled = true
         ui.dismissButton.isClickable = true
         if (ValueAnimator.areAnimatorsEnabled()) {
+            ui.mascotView.animate().cancel()
+            ui.mascotView.scaleX = 0.85f
+            ui.mascotView.scaleY = 0.85f
+            ui.mascotView.animate()
+                .scaleX(1.08f)
+                .scaleY(1.08f)
+                .setDuration(140L)
+                .withEndAction {
+                    ui.mascotView.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(100L)
+                        .start()
+                }
+                .start()
             ui.dismissButton.alpha = 0f
             ui.dismissButton.animate()
                 .alpha(1f)
@@ -288,6 +304,15 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         return try {
             windowManager.addView(view, params)
             rootView = view
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                view.translationY = dp(48).toFloat()
+                view.alpha = 0f
+                view.animate()
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setDuration(240L)
+                    .start()
+            }
             val runnable = Runnable {
                 autoDismiss = null
                 val timeout = pendingTimeout
@@ -366,6 +391,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     private data class NudgeUiRefs(
         val root: NudgeOverlayRootView,
+        val mascotView: ImageView,
         val countdownView: CircularCountdownView,
         val hintView: TextView,
         val dismissButton: TextView
@@ -439,14 +465,14 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         )
 
         val mascotView = ImageView(context).apply {
-            setImageResource(R.drawable.mascot_normal)
+            setImageResource(R.drawable.mascot_sad)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Mindy"
         }
         contentContainer.addView(
             mascotView,
-            LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-                bottomMargin = dp(20)
+            LinearLayout.LayoutParams(dp(108), dp(108)).apply {
+                bottomMargin = dp(16)
             }
         )
 
@@ -533,6 +559,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
         return NudgeUiRefs(
             root = root,
+            mascotView = mascotView,
             countdownView = countdownView,
             hintView = hintView,
             dismissButton = dismissButton
@@ -559,14 +586,28 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             contentDescription = "MindScroll suggestion"
         }
 
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mascotBadge = ImageView(context).apply {
+            setImageResource(R.drawable.mascot_excited)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Mindy"
+        }
         val headerView = TextView(context).apply {
             text = "MINDSCROLL · SUGGESTED BREAK"
             setTextColor(COLOR_MUTED)
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, 0, 0)
         }
-        column.addView(headerView)
+        headerRow.addView(
+            mascotBadge,
+            LinearLayout.LayoutParams(dp(30), dp(30))
+        )
+        headerRow.addView(headerView)
+        column.addView(headerRow)
 
         val messageView = TextView(context).apply {
             text = recommendation.message
