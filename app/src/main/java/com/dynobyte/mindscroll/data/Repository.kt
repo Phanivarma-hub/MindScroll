@@ -1,18 +1,17 @@
 package com.dynobyte.mindscroll.data
 
 import android.content.Context
+import android.os.SystemClock
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.util.AppPrefs
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,11 +21,11 @@ class Repository private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeChannel = Channel<DbWrite>(capacity = 512)
     private val pending = AtomicInteger(0)
-    private val insertedSinceLog = AtomicLong(0)
+    @Volatile
+    private var lastRetentionElapsedMs = 0L
 
     private sealed interface DbWrite {
         data class Scroll(val event: ScrollEvent) : DbWrite
-        data class Click(val event: ClickEvent) : DbWrite
         data class Text(val event: TextSnapshot) : DbWrite
         data class Session(val event: AppSession) : DbWrite
         data class Ocr(val event: OcrSnapshot) : DbWrite
@@ -46,13 +45,10 @@ class Repository private constructor(context: Context) {
 
     init {
         scope.launch { consumeWrites() }
-        scope.launch { logInsertStats() }
-        scope.launch { retentionLoop() }
+        scope.launch { runRetentionIfDue() }
     }
 
     fun insertScroll(event: ScrollEvent) = enqueue(DbWrite.Scroll(event))
-
-    fun insertClick(event: ClickEvent) = enqueue(DbWrite.Click(event))
 
     fun insertText(event: TextSnapshot) = enqueue(DbWrite.Text(event))
 
@@ -70,9 +66,6 @@ class Repository private constructor(context: Context) {
 
     fun observeRecentScrolls(limit: Int = 120): Flow<List<ScrollEvent>> =
         dao.observeRecentScrolls(limit)
-
-    fun observeRecentClicks(limit: Int = 120): Flow<List<ClickEvent>> =
-        dao.observeRecentClicks(limit)
 
     fun observeRecentTextSnapshots(limit: Int = 60): Flow<List<TextSnapshot>> =
         dao.observeRecentTextSnapshots(limit)
@@ -100,8 +93,6 @@ class Repository private constructor(context: Context) {
 
     fun observeScrollTotal(): Flow<Int> = dao.observeScrollTotal()
 
-    fun observeClickTotal(): Flow<Int> = dao.observeClickTotal()
-
     fun observeTextTotal(): Flow<Int> = dao.observeTextTotal()
 
     fun observeSessionTotal(): Flow<Int> = dao.observeSessionTotal()
@@ -109,8 +100,6 @@ class Repository private constructor(context: Context) {
     fun observeOcrTotal(): Flow<Int> = dao.observeOcrTotal()
 
     fun observeScrollCountSince(since: Long): Flow<Int> = dao.observeScrollCountSince(since)
-
-    fun observeClickCountSince(since: Long): Flow<Int> = dao.observeClickCountSince(since)
 
     fun observeTextCountSince(since: Long): Flow<Int> = dao.observeTextCountSince(since)
 
@@ -120,12 +109,6 @@ class Repository private constructor(context: Context) {
 
     fun observeScrollCountsByPackage(since: Long): Flow<List<PackageCount>> =
         dao.observeScrollCountsByPackage(since)
-
-    fun observeClickCountsByPackage(since: Long): Flow<List<PackageCount>> =
-        dao.observeClickCountsByPackage(since)
-
-    fun observeEngagementClickCountsByPackage(since: Long): Flow<List<PackageCount>> =
-        dao.observeEngagementClickCountsByPackage(since)
 
     fun observeTextCountsByPackage(since: Long): Flow<List<PackageCount>> =
         dao.observeTextCountsByPackage(since)
@@ -172,38 +155,8 @@ class Repository private constructor(context: Context) {
         endTime: Long
     ): Flow<Int> = dao.observeScrollCountInWindow(packageName, startTime, endTime)
 
-    fun observeEngagementClickCountInWindow(
-        packageName: String,
-        startTime: Long,
-        endTime: Long
-    ): Flow<Int> = dao.observeEngagementClickCountInWindow(packageName, startTime, endTime)
-
-    fun observeRecentNudges(limit: Int = 50): Flow<List<NudgeEvent>> =
-        dao.observeRecentNudges(limit.coerceAtLeast(1))
-
-    fun observePendingNudge(): Flow<NudgeEvent?> = dao.observePendingNudge()
-
-    suspend fun insertNudge(event: NudgeEvent): Long = withContext(Dispatchers.IO) {
-        dao.insertNudgeEvent(event)
-    }
-
-    suspend fun updateNudgeOutcome(
-        id: Long,
-        outcome: String,
-        respondedAtMs: Long = System.currentTimeMillis()
-    ) = withContext(Dispatchers.IO) {
-        dao.updateNudgeOutcome(id, outcome, respondedAtMs)
-    }
-
-    suspend fun countNudgesSince(sinceMs: Long): Int = withContext(Dispatchers.IO) {
-        dao.countNudgesSince(sinceMs)
-    }
-
     fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>> =
         dao.observeScrollsSince(since)
-
-    fun observeEngagementClicksSince(since: Long): Flow<List<ClickEvent>> =
-        dao.observeEngagementClicksSince(since)
 
     /**
      * FIFO barrier: returns only after every write enqueued before this call has been
@@ -235,13 +188,32 @@ class Repository private constructor(context: Context) {
     ): List<OcrSnapshot> =
         dao.getOcrSnapshotsForWindow(packageName, startEpoch, endEpoch)
 
+    suspend fun getTextSnapshotsForReel(reelId: Long): List<TextSnapshot> =
+        dao.getTextSnapshotsForReel(reelId)
+
+    suspend fun getTextSnapshotsForWindow(
+        packageName: String,
+        startEpoch: Long,
+        endEpoch: Long
+    ): List<TextSnapshot> =
+        dao.getTextSnapshotsForWindow(packageName, startEpoch, endEpoch)
+
     suspend fun insertReelDigest(item: ReelDigestEntity): Long = dao.insertReelDigest(item)
 
     fun observeRecentReelDigests(limit: Int = 30): Flow<List<ReelDigestEntity>> =
         dao.observeRecentReelDigests(limit)
 
+    suspend fun getRecentReelViews(limit: Int): List<ReelView> =
+        dao.getRecentReelViews(limit)
+
+    suspend fun getReelViewsForSession(sessionId: Long): List<ReelView> =
+        dao.getReelViewsForSession(sessionId)
+
     suspend fun getRecentReelDigests(limit: Int): List<ReelDigestEntity> =
         dao.getRecentReelDigests(limit)
+
+    suspend fun getReelDigestsSince(sinceEpoch: Long, limit: Int): List<ReelDigestEntity> =
+        dao.getReelDigestsSince(sinceEpoch, limit)
 
     suspend fun getAllReelDigests(): List<ReelDigestEntity> = dao.getAllReelDigests()
 
@@ -320,7 +292,6 @@ class Repository private constructor(context: Context) {
 
     suspend fun snapshotAll(): AllData = AllData(
         scrollEvents = dao.getAllScrollEvents(),
-        clickEvents = dao.getAllClickEvents(),
         textSnapshots = dao.getAllTextSnapshots(),
         appSessions = dao.getAllAppSessions(),
         ocrSnapshots = dao.getAllOcrSnapshots(),
@@ -356,10 +327,8 @@ class Repository private constructor(context: Context) {
     }
 
     private suspend fun insertBatch(batch: List<DbWrite>) {
-        var inserted = 0
         try {
             val scrolls = batch.filterIsInstance<DbWrite.Scroll>().map { it.event }
-            val clicks = batch.filterIsInstance<DbWrite.Click>().map { it.event }
             val texts = batch.filterIsInstance<DbWrite.Text>().map { it.event }
             val sessions = batch.filterIsInstance<DbWrite.Session>().map { it.event }
             val ocr = batch.filterIsInstance<DbWrite.Ocr>().map { it.event }
@@ -367,25 +336,23 @@ class Repository private constructor(context: Context) {
             val marks = batch.filterIsInstance<DbWrite.MarkScrollCounted>()
             val assigns = batch.filterIsInstance<DbWrite.AssignScrollReel>()
 
-            inserted += insertSafely("scroll", scrolls.size) { dao.insertScrollEvents(scrolls) }
-            inserted += insertSafely("click", clicks.size) { dao.insertClickEvents(clicks) }
-            inserted += insertSafely("text", texts.size) { dao.insertTextSnapshots(texts) }
-            inserted += insertSafely("session", sessions.size) { dao.insertAppSessions(sessions) }
-            inserted += insertSafely("ocr", ocr.size) { dao.insertOcrSnapshots(ocr) }
-            inserted += insertSafely("reel", reels.size) { dao.insertReelViews(reels) }
+            insertSafely("scroll", scrolls.size) { dao.insertScrollEvents(scrolls) }
+            insertSafely("text", texts.size) { dao.insertTextSnapshots(texts) }
+            insertSafely("session", sessions.size) { dao.insertAppSessions(sessions) }
+            insertSafely("ocr", ocr.size) { dao.insertOcrSnapshots(ocr) }
+            insertSafely("reel", reels.size) { dao.insertReelViews(reels) }
             marks.forEach { mark ->
-                inserted += insertSafely("mark-scroll", 1) {
+                insertSafely("mark-scroll", 1) {
                     dao.markScrollCounted(mark.packageName, mark.rawScrollSeq, mark.reelId)
                 }
             }
             assigns.forEach { assign ->
-                inserted += insertSafely("assign-scroll", 1) {
+                insertSafely("assign-scroll", 1) {
                     dao.assignScrollReel(assign.packageName, assign.rawScrollSeq, assign.reelId)
                 }
             }
         } finally {
             pending.addAndGet(-batch.size)
-            insertedSinceLog.addAndGet(inserted.toLong())
             batch.filterIsInstance<DbWrite.Barrier>().forEach { it.done.complete(Unit) }
         }
     }
@@ -408,19 +375,13 @@ class Repository private constructor(context: Context) {
         }
     }
 
-    private suspend fun logInsertStats() {
-        while (true) {
-            delay(10_000)
-            val inserted = insertedSinceLog.getAndSet(0)
-            DebugLog.d(
-                "MS_DB",
-                "DB inserts last 10s=$inserted pending=${pending.get()} channelCapacity=512"
-            )
+    suspend fun runRetentionIfDue() {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (lastRetentionElapsedMs != 0L && nowElapsed - lastRetentionElapsedMs < RETENTION_MIN_INTERVAL_MS) {
+            return
         }
-    }
-
-    private suspend fun retentionLoop() {
-        while (true) {
+        lastRetentionElapsedMs = nowElapsed
+        withContext(Dispatchers.IO) {
             try {
                 val now = System.currentTimeMillis()
                 val cutoff = now - 24L * 60L * 60L * 1000L
@@ -437,11 +398,12 @@ class Repository private constructor(context: Context) {
                 Counters.recordError()
                 DebugLog.e("MS_DB", "Retention cleanup failed", t)
             }
-            delay(15L * 60L * 1000L)
         }
     }
 
     companion object {
+        private const val RETENTION_MIN_INTERVAL_MS = 60L * 60L * 1000L
+
         @Volatile
         private var instance: Repository? = null
 

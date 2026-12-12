@@ -10,6 +10,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - 5 -> 6 idempotently ensures all v4 + v5 tables exist so installs upgrading from
  *   either the pre-merge v4 schema or the UI branch's v5 schema migrate without data loss.
  * - 6 -> 7 drops the legacy `action_event` table and removes `banditJson` from `model_state`.
+ * - 7 -> 8 drops `click_events` and `nudge_history`, removes `engaged` from `reel_views`, and
+ *   removes `engagementClickCount` from `daily_summary`.
  *
  * Every statement uses `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` with
  * Room's default index names (`index_<table>_<column>`).
@@ -68,6 +70,93 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
         )
         db.execSQL("DROP TABLE `model_state`")
         db.execSQL("ALTER TABLE `model_state_new` RENAME TO `model_state`")
+    }
+}
+
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_click_events_timestamp`")
+        db.execSQL("DROP INDEX IF EXISTS `index_click_events_packageName`")
+        db.execSQL("DROP INDEX IF EXISTS `index_click_events_reelId`")
+        db.execSQL("DROP TABLE IF EXISTS `click_events`")
+
+        db.execSQL("DROP INDEX IF EXISTS `index_nudge_history_triggeredAtMs`")
+        db.execSQL("DROP INDEX IF EXISTS `index_nudge_history_packageName`")
+        db.execSQL("DROP TABLE IF EXISTS `nudge_history`")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `reel_views_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `packageName` TEXT NOT NULL,
+                `reelKey` TEXT NOT NULL,
+                `author` TEXT NOT NULL,
+                `startEpoch` INTEGER NOT NULL,
+                `endEpoch` INTEGER NOT NULL,
+                `dwellMs` INTEGER NOT NULL,
+                `dwellClass` TEXT NOT NULL,
+                `likeCountText` TEXT,
+                `indexAtStart` INTEGER,
+                `direction` TEXT NOT NULL,
+                `commentsOpen` INTEGER NOT NULL,
+                `reelSessionId` INTEGER NOT NULL,
+                `reelId` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `reel_views_new` (
+                `id`, `packageName`, `reelKey`, `author`, `startEpoch`, `endEpoch`,
+                `dwellMs`, `dwellClass`, `likeCountText`, `indexAtStart`, `direction`,
+                `commentsOpen`, `reelSessionId`, `reelId`
+            )
+            SELECT
+                `id`, `packageName`, `reelKey`, `author`, `startEpoch`, `endEpoch`,
+                `dwellMs`, `dwellClass`, `likeCountText`, `indexAtStart`, `direction`,
+                `commentsOpen`, `reelSessionId`, `reelId`
+            FROM `reel_views`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `reel_views`")
+        db.execSQL("ALTER TABLE `reel_views_new` RENAME TO `reel_views`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reel_views_startEpoch` ON `reel_views` (`startEpoch`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reel_views_packageName` ON `reel_views` (`packageName`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reel_views_reelSessionId` ON `reel_views` (`reelSessionId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reel_views_reelId` ON `reel_views` (`reelId`)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `daily_summary_new` (
+                `dayStartMs` INTEGER NOT NULL,
+                `packageName` TEXT NOT NULL,
+                `sessionCount` INTEGER NOT NULL,
+                `sessionDurationMs` INTEGER NOT NULL,
+                `reelCount` INTEGER NOT NULL,
+                `reelDwellMs` INTEGER NOT NULL,
+                `scrollCount` INTEGER NOT NULL,
+                `lateNightDurationMs` INTEGER NOT NULL,
+                `updatedAtMs` INTEGER NOT NULL,
+                PRIMARY KEY(`dayStartMs`, `packageName`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `daily_summary_new` (
+                `dayStartMs`, `packageName`, `sessionCount`, `sessionDurationMs`,
+                `reelCount`, `reelDwellMs`, `scrollCount`, `lateNightDurationMs`, `updatedAtMs`
+            )
+            SELECT
+                `dayStartMs`, `packageName`, `sessionCount`, `sessionDurationMs`,
+                `reelCount`, `reelDwellMs`, `scrollCount`, `lateNightDurationMs`, `updatedAtMs`
+            FROM `daily_summary`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `daily_summary`")
+        db.execSQL("ALTER TABLE `daily_summary_new` RENAME TO `daily_summary`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_summary_dayStartMs` ON `daily_summary` (`dayStartMs`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_summary_packageName` ON `daily_summary` (`packageName`)")
     }
 }
 

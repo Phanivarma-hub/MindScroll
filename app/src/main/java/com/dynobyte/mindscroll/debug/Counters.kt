@@ -7,12 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class CounterSnapshot(
     val scrollTotal: Long = 0,
-    val clickTotal: Long = 0,
     val textTotal: Long = 0,
     val sessionTotal: Long = 0,
     val ocrTotal: Long = 0,
     val scrollPerMin: Int = 0,
-    val clickPerMin: Int = 0,
     val textPerMin: Int = 0,
     val sessionPerMin: Int = 0,
     val ocrPerMin: Int = 0,
@@ -34,13 +32,11 @@ object Counters {
     val state: StateFlow<CounterSnapshot> = _state.asStateFlow()
 
     private var scrollTotal = 0L
-    private var clickTotal = 0L
     private var textTotal = 0L
     private var sessionTotal = 0L
     private var ocrTotal = 0L
 
     private val scrollTimes = ArrayDeque<Long>()
-    private val clickTimes = ArrayDeque<Long>()
     private val textTimes = ArrayDeque<Long>()
     private val sessionTimes = ArrayDeque<Long>()
     private val ocrTimes = ArrayDeque<Long>()
@@ -61,15 +57,6 @@ object Counters {
         synchronized(lock) {
             scrollTotal++
             scrollTimes.addLast(timestamp)
-            touchLast(packageName, timestamp)
-            emitLocked()
-        }
-    }
-
-    fun recordClick(packageName: String, timestamp: Long) {
-        synchronized(lock) {
-            clickTotal++
-            clickTimes.addLast(timestamp)
             touchLast(packageName, timestamp)
             emitLocked()
         }
@@ -167,12 +154,10 @@ object Counters {
     fun reset() {
         synchronized(lock) {
             scrollTotal = 0
-            clickTotal = 0
             textTotal = 0
             sessionTotal = 0
             ocrTotal = 0
             scrollTimes.clear()
-            clickTimes.clear()
             textTimes.clear()
             sessionTimes.clear()
             ocrTimes.clear()
@@ -201,19 +186,16 @@ object Counters {
     private fun emitLocked(now: Long = System.currentTimeMillis()) {
         val cutoff = now - 60_000
         prune(scrollTimes, cutoff)
-        prune(clickTimes, cutoff)
         prune(textTimes, cutoff)
         prune(sessionTimes, cutoff)
         prune(ocrTimes, cutoff)
 
         _state.value = CounterSnapshot(
             scrollTotal = scrollTotal,
-            clickTotal = clickTotal,
             textTotal = textTotal,
             sessionTotal = sessionTotal,
             ocrTotal = ocrTotal,
             scrollPerMin = scrollTimes.size,
-            clickPerMin = clickTimes.size,
             textPerMin = textTimes.size,
             sessionPerMin = sessionTimes.size,
             ocrPerMin = ocrTimes.size,

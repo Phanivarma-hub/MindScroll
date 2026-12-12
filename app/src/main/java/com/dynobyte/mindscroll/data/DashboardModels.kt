@@ -14,8 +14,7 @@ data class AppUsageSummary(
     val sessionCount: Int,
     val reelCount: Int,
     val reelDwellMs: Long,
-    val scrollCount: Int,
-    val engagementClickCount: Int
+    val scrollCount: Int
 )
 
 /**
@@ -46,7 +45,6 @@ data class TodayDashboardSnapshot(
     val reelDwellMs: Long,
     val quickSkipCount: Int,
     val scrollCount: Int,
-    val engagementClickCount: Int,
     val appBreakdowns: List<AppUsageSummary>,
     val isRetentionWindowLimited: Boolean = true
 )
@@ -74,8 +72,7 @@ data class LateNightSummary(
 data class SessionDetailData(
     val session: SessionOverview,
     val reels: List<ReelView>,
-    val scrollCount: Int,
-    val engagementClickCount: Int
+    val scrollCount: Int
 )
 
 /**
@@ -87,7 +84,6 @@ data class DailyTrendPoint(
     val reelCount: Int,
     val sessionCount: Int,
     val scrollCount: Int,
-    val engagementClickCount: Int,
     val lateNightDurationMs: Long
 )
 
@@ -105,11 +101,9 @@ data class CaptureReadiness(
     val collectionEnabled: Boolean,
     val accessibilityEnabled: Boolean,
     val usageAccessEnabled: Boolean,
-    val notificationsEnabled: Boolean,
     val overlayEnabled: Boolean,
     val overlayAttached: Boolean,
     val batteryUnrestricted: Boolean,
-    val serviceRunning: Boolean,
     val accessibilityConnected: Boolean,
     val screenCaptureRunning: Boolean,
     val watchedPackages: Set<String>,

@@ -14,9 +14,6 @@ abstract class MindScrollDao {
     abstract suspend fun insertScrollEvents(items: List<ScrollEvent>)
 
     @Insert
-    abstract suspend fun insertClickEvents(items: List<ClickEvent>)
-
-    @Insert
     abstract suspend fun insertTextSnapshots(items: List<TextSnapshot>)
 
     @Insert
@@ -28,21 +25,6 @@ abstract class MindScrollDao {
     @Insert
     abstract suspend fun insertReelViews(items: List<ReelView>)
 
-    @Insert
-    abstract suspend fun insertNudgeEvent(event: NudgeEvent): Long
-
-    @Query("UPDATE nudge_history SET outcome = :outcome, respondedAtMs = :respondedAtMs WHERE id = :id")
-    abstract suspend fun updateNudgeOutcome(id: Long, outcome: String, respondedAtMs: Long): Int
-
-    @Query("SELECT * FROM nudge_history ORDER BY triggeredAtMs DESC LIMIT :limit")
-    abstract fun observeRecentNudges(limit: Int): Flow<List<NudgeEvent>>
-
-    @Query("SELECT * FROM nudge_history WHERE outcome = 'PENDING' ORDER BY triggeredAtMs DESC LIMIT 1")
-    abstract fun observePendingNudge(): Flow<NudgeEvent?>
-
-    @Query("SELECT COUNT(*) FROM nudge_history WHERE triggeredAtMs >= :sinceMs")
-    abstract suspend fun countNudgesSince(sinceMs: Long): Int
-
     @Query("UPDATE scroll_events SET countedAsReel = 1, reelId = :reelId WHERE packageName = :packageName AND rawScrollSeq = :rawScrollSeq")
     abstract suspend fun markScrollCounted(packageName: String, rawScrollSeq: Long, reelId: Long): Int
 
@@ -51,6 +33,12 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM reel_views ORDER BY startEpoch DESC LIMIT :limit")
     abstract fun observeRecentReelViews(limit: Int): Flow<List<ReelView>>
+
+    @Query("SELECT * FROM reel_views ORDER BY startEpoch DESC LIMIT :limit")
+    abstract suspend fun getRecentReelViews(limit: Int): List<ReelView>
+
+    @Query("SELECT * FROM reel_views WHERE reelSessionId = :sessionId ORDER BY startEpoch DESC")
+    abstract suspend fun getReelViewsForSession(sessionId: Long): List<ReelView>
 
     @Query("SELECT COUNT(*) FROM reel_views WHERE reelSessionId = :sessionId")
     abstract fun observeReelCountForSession(sessionId: Long): Flow<Int>
@@ -63,9 +51,6 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM scroll_events ORDER BY timestamp DESC LIMIT :limit")
     abstract fun observeRecentScrolls(limit: Int): Flow<List<ScrollEvent>>
-
-    @Query("SELECT * FROM click_events ORDER BY timestamp DESC LIMIT :limit")
-    abstract fun observeRecentClicks(limit: Int): Flow<List<ClickEvent>>
 
     @Query("SELECT * FROM text_snapshots ORDER BY timestamp DESC LIMIT :limit")
     abstract fun observeRecentTextSnapshots(limit: Int): Flow<List<TextSnapshot>>
@@ -85,9 +70,6 @@ abstract class MindScrollDao {
     @Query("SELECT COUNT(*) FROM scroll_events")
     abstract fun observeScrollTotal(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM click_events")
-    abstract fun observeClickTotal(): Flow<Int>
-
     @Query("SELECT COUNT(*) FROM text_snapshots")
     abstract fun observeTextTotal(): Flow<Int>
 
@@ -100,9 +82,6 @@ abstract class MindScrollDao {
     @Query("SELECT COUNT(*) FROM scroll_events WHERE timestamp >= :since")
     abstract fun observeScrollCountSince(since: Long): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM click_events WHERE timestamp >= :since")
-    abstract fun observeClickCountSince(since: Long): Flow<Int>
-
     @Query("SELECT COUNT(*) FROM text_snapshots WHERE timestamp >= :since")
     abstract fun observeTextCountSince(since: Long): Flow<Int>
 
@@ -114,12 +93,6 @@ abstract class MindScrollDao {
 
     @Query("SELECT packageName, COUNT(*) AS count FROM scroll_events WHERE timestamp >= :since GROUP BY packageName")
     abstract fun observeScrollCountsByPackage(since: Long): Flow<List<PackageCount>>
-
-    @Query("SELECT packageName, COUNT(*) AS count FROM click_events WHERE timestamp >= :since GROUP BY packageName")
-    abstract fun observeClickCountsByPackage(since: Long): Flow<List<PackageCount>>
-
-    @Query("SELECT packageName, COUNT(*) AS count FROM click_events WHERE timestamp >= :since AND isEngagement = 1 GROUP BY packageName")
-    abstract fun observeEngagementClickCountsByPackage(since: Long): Flow<List<PackageCount>>
 
     @Query("SELECT packageName, COUNT(*) AS count FROM text_snapshots WHERE timestamp >= :since GROUP BY packageName")
     abstract fun observeTextCountsByPackage(since: Long): Flow<List<PackageCount>>
@@ -143,8 +116,6 @@ abstract class MindScrollDao {
         """
         SELECT packageName, COUNT(*) AS count FROM (
             SELECT packageName FROM scroll_events WHERE timestamp >= :since
-            UNION ALL
-            SELECT packageName FROM click_events WHERE timestamp >= :since
             UNION ALL
             SELECT packageName FROM text_snapshots WHERE timestamp >= :since
             UNION ALL
@@ -171,14 +142,8 @@ abstract class MindScrollDao {
     @Query("SELECT COUNT(*) FROM scroll_events WHERE packageName = :packageName AND timestamp >= :startTime AND timestamp <= :endTime")
     abstract fun observeScrollCountInWindow(packageName: String, startTime: Long, endTime: Long): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM click_events WHERE packageName = :packageName AND timestamp >= :startTime AND timestamp <= :endTime AND isEngagement = 1")
-    abstract fun observeEngagementClickCountInWindow(packageName: String, startTime: Long, endTime: Long): Flow<Int>
-
     @Query("SELECT * FROM scroll_events WHERE timestamp >= :since ORDER BY timestamp ASC")
     abstract fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>>
-
-    @Query("SELECT * FROM click_events WHERE timestamp >= :since AND isEngagement = 1 ORDER BY timestamp ASC")
-    abstract fun observeEngagementClicksSince(since: Long): Flow<List<ClickEvent>>
 
     @Query("SELECT * FROM text_snapshots WHERE timestamp >= :since ORDER BY timestamp DESC LIMIT 200")
     abstract fun observeTextSnapshotsSince(since: Long): Flow<List<TextSnapshot>>
@@ -188,9 +153,6 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM scroll_events ORDER BY timestamp ASC")
     abstract suspend fun getAllScrollEvents(): List<ScrollEvent>
-
-    @Query("SELECT * FROM click_events ORDER BY timestamp ASC")
-    abstract suspend fun getAllClickEvents(): List<ClickEvent>
 
     @Query("SELECT * FROM text_snapshots ORDER BY timestamp ASC")
     abstract suspend fun getAllTextSnapshots(): List<TextSnapshot>
@@ -208,6 +170,9 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM ocr_snapshots WHERE reelId = :reelId ORDER BY timestamp ASC")
     abstract suspend fun getOcrSnapshotsForReel(reelId: Long): List<OcrSnapshot>
+
+    @Query("SELECT * FROM text_snapshots WHERE reelId = :reelId ORDER BY timestamp ASC")
+    abstract suspend fun getTextSnapshotsForReel(reelId: Long): List<TextSnapshot>
 
     /**
      * Generic reels in YouTube Shorts and TikTok are stored with reelId = 0. Their OCR
@@ -230,11 +195,29 @@ abstract class MindScrollDao {
         endEpoch: Long
     ): List<OcrSnapshot>
 
+    @Query(
+        """
+        SELECT * FROM text_snapshots
+        WHERE packageName = :packageName
+          AND (reelId = 0 OR reelId IS NULL)
+          AND timestamp BETWEEN :startEpoch AND :endEpoch
+        ORDER BY timestamp ASC
+        """
+    )
+    abstract suspend fun getTextSnapshotsForWindow(
+        packageName: String,
+        startEpoch: Long,
+        endEpoch: Long
+    ): List<TextSnapshot>
+
     @Insert
     abstract suspend fun insertReelDigest(item: ReelDigestEntity): Long
 
     @Query("SELECT * FROM reel_digest ORDER BY createdAt DESC LIMIT :limit")
     abstract suspend fun getRecentReelDigests(limit: Int): List<ReelDigestEntity>
+
+    @Query("SELECT * FROM reel_digest WHERE createdAt >= :sinceEpoch ORDER BY createdAt DESC LIMIT :limit")
+    abstract suspend fun getReelDigestsSince(sinceEpoch: Long, limit: Int): List<ReelDigestEntity>
 
     @Query("SELECT * FROM reel_digest ORDER BY createdAt DESC LIMIT :limit")
     abstract fun observeRecentReelDigests(limit: Int): Flow<List<ReelDigestEntity>>
@@ -344,9 +327,6 @@ abstract class MindScrollDao {
     @Query("SELECT * FROM scroll_events WHERE timestamp < :cutoff")
     abstract suspend fun getScrollsOlderThan(cutoff: Long): List<ScrollEvent>
 
-    @Query("SELECT * FROM click_events WHERE timestamp < :cutoff AND isEngagement = 1")
-    abstract suspend fun getEngagementClicksOlderThan(cutoff: Long): List<ClickEvent>
-
     @Query("SELECT * FROM daily_summary WHERE dayStartMs = :dayStartMs AND packageName = :packageName LIMIT 1")
     abstract suspend fun getDailySummary(dayStartMs: Long, packageName: String): DailySummary?
 
@@ -365,9 +345,6 @@ abstract class MindScrollDao {
     @Query("DELETE FROM scroll_events WHERE timestamp < :cutoff")
     abstract suspend fun deleteOldScrollEvents(cutoff: Long): Int
 
-    @Query("DELETE FROM click_events WHERE timestamp < :cutoff")
-    abstract suspend fun deleteOldClickEvents(cutoff: Long): Int
-
     @Query("DELETE FROM text_snapshots WHERE timestamp < :cutoff")
     abstract suspend fun deleteOldTextSnapshots(cutoff: Long): Int
 
@@ -380,14 +357,8 @@ abstract class MindScrollDao {
     @Query("DELETE FROM reel_views WHERE startEpoch < :cutoff")
     abstract suspend fun deleteOldReelViews(cutoff: Long): Int
 
-    @Query("DELETE FROM nudge_history WHERE triggeredAtMs < :cutoff")
-    abstract suspend fun deleteOldNudgeEvents(cutoff: Long): Int
-
     @Query("DELETE FROM scroll_events")
     abstract suspend fun clearScrollEvents(): Int
-
-    @Query("DELETE FROM click_events")
-    abstract suspend fun clearClickEvents(): Int
 
     @Query("DELETE FROM text_snapshots")
     abstract suspend fun clearTextSnapshots(): Int
@@ -401,18 +372,13 @@ abstract class MindScrollDao {
     @Query("DELETE FROM reel_views")
     abstract suspend fun clearReelViews(): Int
 
-    @Query("DELETE FROM nudge_history")
-    abstract suspend fun clearNudgeHistory(): Int
-
     @Transaction
     open suspend fun deleteOlderThan(cutoff: Long): Int {
         return deleteOldScrollEvents(cutoff) +
-            deleteOldClickEvents(cutoff) +
             deleteOldTextSnapshots(cutoff) +
             deleteOldAppSessions(cutoff) +
             deleteOldOcrSnapshots(cutoff) +
-            deleteOldReelViews(cutoff) +
-            deleteOldNudgeEvents(cutoff)
+            deleteOldReelViews(cutoff)
     }
 
     @Transaction
@@ -425,7 +391,6 @@ abstract class MindScrollDao {
             sessions = getSessionsOlderThan(cutoff),
             reels = getReelsOlderThan(cutoff),
             scrolls = getScrollsOlderThan(cutoff),
-            engagementClicks = getEngagementClicksOlderThan(cutoff),
             bedtimeHour = bedtimeHour,
             nowMs = nowMs
         )
@@ -442,7 +407,6 @@ abstract class MindScrollDao {
     @Transaction
     open suspend fun clearAll() {
         clearScrollEvents()
-        clearClickEvents()
         clearTextSnapshots()
         clearAppSessions()
         clearOcrSnapshots()
@@ -454,7 +418,6 @@ abstract class MindScrollDao {
         clearNudgeEvents()
         clearSavedReels()
         clearModelStates()
-        clearNudgeHistory()
         clearDailySummaries()
     }
 }

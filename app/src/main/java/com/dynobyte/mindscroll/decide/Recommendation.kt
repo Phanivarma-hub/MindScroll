@@ -1,12 +1,14 @@
 package com.dynobyte.mindscroll.decide
 
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 enum class RecommendationType(val wireName: String) {
-    YOUTUBE("youtube"),
-    WEB("web"),
-    APP("app");
+    NONE("none"),
+    MAPS("maps"),
+    YOUTUBE("youtube");
 
     companion object {
         fun fromWire(raw: String?): RecommendationType? {
@@ -17,20 +19,40 @@ enum class RecommendationType(val wireName: String) {
 }
 
 data class Recommendation(
-    val url: String,
-    val label: String,
-    val type: RecommendationType
+    val message: String,
+    val activity: String,
+    val durationMin: Int,
+    val topic: String,
+    val type: RecommendationType,
+    val actionQuery: String? = null,
+    val url: String? = null,
+    val isFallback: Boolean = false
+)
+
+data class SessionReelSample(
+    val topic: String?,
+    val place: String?,
+    val topPhrases: List<String>,
+    val dwellMs: Long
 )
 
 data class RecommendationContext(
-    val authorFallback: String = "",
-    val dwellMs: Long,
-    val sessionDepth: Int,
-    val daypart: Int
+    val daypart: String,
+    val sessionReels: Int,
+    val sessionMinutes: Int,
+    val samples: List<SessionReelSample> = emptyList()
 )
 
+fun daypartForHour(hour: Int): String = when (hour.coerceIn(0, 23)) {
+    in 5..11 -> "morning"
+    in 12..16 -> "afternoon"
+    in 17..20 -> "evening"
+    else -> "night"
+}
+
 /**
- * Pure-Kotlin URI and label validation shared by LLM response parsing and [ActionLauncher].
+ * Pure-Kotlin URI, text-sanitization, and URL-builder helpers shared by LLM response
+ * validation, [ActivityRecommender], [GuidanceCardController], and [ActionLauncher].
  *
  * Enforces HTTPS for web/YouTube URLs, rejects private/loopback web hosts and Instagram
  * hashtag pages, and limits app deep-links to an explicit scheme allow-list.
@@ -38,6 +60,7 @@ data class RecommendationContext(
 object UrlSafety {
     private const val MAX_URL_LENGTH = 2048
     private const val MAX_LABEL_LENGTH = 80
+    private const val MAX_QUERY_LENGTH = 120
 
     val ALLOWED_APP_SCHEMES: Set<String> = setOf(
         "youtube",
@@ -62,19 +85,24 @@ object UrlSafety {
         "m.instagram.com"
     )
 
-    fun validateRecommendation(
-        rawUrl: String,
-        rawLabel: String,
-        type: RecommendationType
-    ): Recommendation? {
-        val label = sanitizeLabel(rawLabel) ?: return null
-        val url = rawUrl.trim()
-        if (!isAllowedForType(url, type)) return null
-        return Recommendation(url = url, label = label, type = type)
+    /** Builds a validated launch URL strictly from [type] and [rawQuery], never from raw LLM URLs. */
+    fun buildActionUrl(type: RecommendationType, rawQuery: String?): String? {
+        if (type == RecommendationType.NONE) return null
+        val query = stripControlChars(rawQuery.orEmpty())
+            .takeIf { it.isNotEmpty() }
+            ?.take(MAX_QUERY_LENGTH)
+            ?: return null
+        val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+        val built = when (type) {
+            RecommendationType.MAPS -> "geo:0,0?q=$encoded"
+            RecommendationType.YOUTUBE -> "https://www.youtube.com/results?search_query=$encoded"
+            RecommendationType.NONE -> return null
+        }
+        return built.takeIf { isAllowedLaunchUri(it) }
     }
 
     fun isAllowedLaunchUri(rawUri: String): Boolean {
-        val trimmed = rawUri.trim()
+        val trimmed = normalizeWebSpaces(rawUri.trim())
         val parsed = parseSafeUri(trimmed) ?: return false
         val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
         return if (scheme == "https") {
@@ -84,33 +112,18 @@ object UrlSafety {
         }
     }
 
-    fun isAllowedForType(rawUri: String, type: RecommendationType): Boolean {
-        val parsed = parseSafeUri(rawUri.trim()) ?: return false
-        val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
-        return when (type) {
-            RecommendationType.YOUTUBE -> {
-                if (scheme != "https") return false
-                if (!isSafeWebUri(parsed)) return false
-                val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
-                host in YOUTUBE_HOSTS
-            }
-
-            RecommendationType.WEB -> {
-                scheme == "https" && isSafeWebUri(parsed)
-            }
-
-            RecommendationType.APP -> {
-                isSafeAppUri(parsed, scheme)
-            }
-        }
-    }
-
-    fun sanitizeLabel(rawLabel: String): String? {
-        val cleaned = buildString(rawLabel.length) {
-            for (ch in rawLabel) {
-                if (!ch.isISOControl()) append(ch)
+    fun stripControlChars(raw: String): String =
+        buildString(raw.length) {
+            for (ch in raw) {
+                when {
+                    !ch.isISOControl() -> append(ch)
+                    ch.isWhitespace() -> append(' ')
+                }
             }
         }.trim().replace(Regex("\\s+"), " ")
+
+    fun sanitizeLabel(rawLabel: String): String? {
+        val cleaned = stripControlChars(rawLabel)
         if (cleaned.isEmpty()) return null
         return cleaned.take(MAX_LABEL_LENGTH)
     }
@@ -157,8 +170,28 @@ object UrlSafety {
         if (uri.isOpaque) return false
         val host = uri.host
         val path = uri.rawPath
-        return !host.isNullOrBlank() || !path.isNullOrBlank()
+        val query = uri.rawQuery
+        return !host.isNullOrBlank() || !path.isNullOrBlank() || !query.isNullOrBlank()
     }
+
+    /**
+     * Percent-encodes literal spaces in the path/query/fragment of `https://` URLs when
+     * the authority contains no whitespace or control characters. Keeps all whitespace in
+     * schemes, authorities, and non-space control characters strictly rejected.
+     */
+    private fun normalizeWebSpaces(raw: String): String {
+        if (!raw.startsWith("https://", ignoreCase = true)) return raw
+        val afterScheme = raw.substring(8)
+        val sepIndex = afterScheme.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        val authority = if (sepIndex < 0) afterScheme else afterScheme.substring(0, sepIndex)
+        if (authority.any { it.isWhitespace() || it.isISOControl() || chIsBackslash(it) }) return raw
+        if (sepIndex < 0) return raw
+        val suffix = afterScheme.substring(sepIndex)
+        if (' ' !in suffix) return raw
+        return raw.substring(0, 8) + authority + suffix.replace(" ", "%20")
+    }
+
+    private fun chIsBackslash(ch: Char): Boolean = ch == '\\'
 
     private fun isPrivateOrDisallowedIp(host: String): Boolean {
         val bare = host.removePrefix("[").removeSuffix("]")

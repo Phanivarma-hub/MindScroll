@@ -45,7 +45,6 @@ fun SessionsScreen(viewModel: MindScrollViewModel) {
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
     val sessions by viewModel.todaySessions.collectAsStateWithLifecycle()
     val scrolls by viewModel.todayScrolls.collectAsStateWithLifecycle()
-    val engagementClicks by viewModel.todayEngagementClicks.collectAsStateWithLifecycle()
     val watched by viewModel.watchedEnabled.collectAsStateWithLifecycle()
 
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -65,9 +64,6 @@ fun SessionsScreen(viewModel: MindScrollViewModel) {
     }
     val scrollCounts = remember(scrolls) {
         scrolls.groupingBy { it.packageName }.eachCount()
-    }
-    val engagementCounts = remember(engagementClicks) {
-        engagementClicks.groupingBy { it.packageName }.eachCount()
     }
 
     val packages = remember(watched) {
@@ -157,8 +153,7 @@ fun SessionsScreen(viewModel: MindScrollViewModel) {
                                     )
                                     Text(
                                         "${sessionCounts[packageName] ?: 0} sessions · " +
-                                            "${scrollCounts[packageName] ?: 0} scrolls · " +
-                                            "${engagementCounts[packageName] ?: 0} engage",
+                                            "${scrollCounts[packageName] ?: 0} scrolls",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

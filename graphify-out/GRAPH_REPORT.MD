@@ -1923,3 +1923,430 @@ Dedicated security reasoning pass completed: preserved `allowBackup="false"`, `u
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries from both `main` (`ad3d5d9`, `9cfc7dc`) and `origin/UserInterface` (`7f77316`) were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 18:57
+
+### Type
+UPDATE / BUG FIX
+
+### Change
+Updated the fast-scroll Nudge overlay so it takes up the full screen, blocks scrolling/interaction underneath, displays a 5-second circular countdown timer alongside the message, and reveals the Dismiss button only after 5 seconds elapse:
+
+- Replaced the compact bottom-anchored nudge card in `GuidanceCardController.kt` with a full-screen (`MATCH_PARENT x MATCH_PARENT`, `FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` on API 28+) opaque MindScroll dark-charcoal (`#10110F`) `NudgeOverlayRootView` that consumes all touch events and intercepts Back (`dispatchKeyEvent` + API 33+ `OnBackInvokedCallback`) during the 5-second lock.
+- Added `CircularCountdownView` in `GuidanceCardController.kt` driven by `SystemClock.elapsedRealtime()` (immune to `ANIMATOR_DURATION_SCALE = 0`) so a circular Amber arc ticks down smoothly from `5` to `0` seconds while displaying the message; kept `Dismiss` hidden (`View.INVISIBLE`, disabled) during the countdown, revealed it after 5 seconds (`READY`), and removed the old 8-second auto-dismiss for nudges while leaving `CardType.ACTIVITY` unchanged.
+- Added transient exclusive audio focus (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`, API 26+) during active nudge display, abandoned cleanly in `hideNow` and `detach`.
+- Updated `GuidanceCoordinator.kt` so nudges only attach on `reason == "new-reel"` while Reels mode, screen, and collection are active, and automatically hide via `updateStats` if the user leaves Reels/watched app, turns the screen off, or turns collection off.
+- Added an `isOverlayBlocking` guard to `AccessibilityScreenshotOcr.kt` wired from `ScrollWatcherService.kt` (`guidanceCardController?.isNudgeShowing == true`) so auto-OCR does not screenshot MindScroll's own full-screen nudge overlay.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/AccessibilityScreenshotOcr.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, or on-device execution was performed by the agent; compilation and runtime behavior are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: no new permissions, network calls, exported components, or `UrlSafety` bypasses introduced; system Home/Recents/Power remain unblocked and `GuidanceCoordinator.updateStats` dismisses active nudges on `inReelsMode`, `screenOn`, or `collectionEnabled` loss so users are never trapped; countdown uses `SystemClock.elapsedRealtime()` so disabled system animators cannot bypass the 5-second pause; OCR skips captures while `isNudgeShowing` is true. Remaining risk: muted third-party video behind the opaque overlay may continue looping if that app ignores `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`, and compile/OEM `TYPE_ACCESSIBILITY_OVERLAY` behavior remain unverified until built and tested by the user.
+
+### Notes
+- `CardType.ACTIVITY` (the 20-reel LLM activity recommendation card) was left untouched with its existing bottom card layout and 15-second auto-dismiss.
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 19:08
+
+### Type
+BUG FIX / UPDATE
+
+### Change
+Fixed the missing floating reel count pill and updated it to a top-center pill displaying only the Mindy brain mascot and the numeric session reel count, with Mindy's expression worsening across 5 tiers as reel count increases:
+
+- **Fixed missing overlay by default (`AppPrefs.kt`, `ProfileScreen.kt`)**: Changed `AppPrefs.overlayEnabled` default and `resetAll()` value from `false` to `true` (consistent with `interventionsEnabled`, `exitMomentsEnabled`, and `autoOcrEnabled`, while still gated on `collectionEnabled`), and added a `"Reel count pill"` switch under **App behavior** in `ProfileScreen.kt` wired to `viewModel.overlayEnabled` / `viewModel.setOverlayEnabled`.
+- **Top-center minimal cream pill (`ReelOverlayController.kt`)**: Changed `WindowManager.LayoutParams` to `Gravity.TOP or Gravity.CENTER_HORIZONTAL` (`x = 0`, `y = 8dp`, without `FLAG_LAYOUT_NO_LIMITS`, and setting `fitInsetsTypes` on API 30+ to `statusBars() | navigationBars() | displayCutout()`), removed the tap-to-expand / `overlayDetailed` dwell-rate-class drawer and 1-second polling ticker, kept the warm cream pill styling (`#FFE9C7` at 94% alpha, stadium `999dp` corners, `#5A3A1E` bold tabular-numeral count), preserved drag-to-reposition (with `CENTER_HORIZONTAL`-aware screen clamping) and 650 ms long-press session reset, and added reduced-motion checking (`ValueAnimator.areAnimatorsEnabled()`) to `popCount()`.
+- **5-tier worsening Mindy expression progression (`ReelOverlayController.kt`)**: Mapped `ReelStats.sessionCount` to the 5 bundled Mindy drawables and progressively warmer/redder border colors: `0–4` → `mascot_overexcited`, `5–9` → `mascot_excited`, `10–19` → `mascot_normal`, `20–29` → `mascot_sad`, and `30+` → `mascot_depressed`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static self-review completed. No Gradle build, lint, or on-device execution was performed by the agent; compilation and runtime rendering are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: no new permissions, network calls, exported components, or dependencies introduced; the overlay remains `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL` (non-blocking), defaults to `TYPE_ACCESSIBILITY_OVERLAY` (or user-permitted `TYPE_APPLICATION_OVERLAY`), skips MindScroll's own package, detaches on screen-off/collection-off/app-switch/teardown, and logs only the integer reel count and mascot tier label. Remaining risk: compile and OEM `TYPE_ACCESSIBILITY_OVERLAY` cutout inset behavior remain unverified until built and run by the user.
+
+### Notes
+- `StatusScreen.kt` still contains the legacy `"Detailed style"` (`overlayDetailed`) toggle and `AppPrefs.kt` retains unused `overlayX()` / `overlayY()` / `setOverlayPosition()` helpers; both were left untouched to stay within scope.
+- Existing installs where `KEY_OVERLAY` was already explicitly saved as `false` in `SharedPreferences` will continue honoring that saved preference until toggled ON in **Profile → App behavior → Reel count pill** (or **Developer Diagnostics → Status**).
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 19:10
+
+### Type
+BUG FIX / UPDATE / REMOVAL
+
+### Change
+Fixed silent failures and lack of visibility in the Groq LLM activity recommendation pipeline (while keeping the 20-watched-reel `>= 5 s` cadence and adding a manual test button in Developer Diagnostics → Reels), and completely removed the after-app-closing popup along with the in-app Exit Moments screen and entry points:
+
+- **LLM Client & URL Validation (`LlmClient.kt`, `Recommendation.kt`, `ActivityRecommender.kt`)**: Added bounded Groq error-body extraction (`readSafeErrorDetail`) and automatic one-time retry without `response_format = json_object` on HTTP 400; updated `UrlSafety` to percent-encode literal spaces in `https://` path/query/fragment after validating authority has no whitespace/control chars, allow query-only app deep-links (e.g. `maps://?q=...`), and infer/reconcile `RecommendationType` via `inferTypeIfAllowed` so safe LLM links are not silently dropped due to type-label mismatches; updated `ActivityRecommender.SYSTEM_PROMPT` to disallow spaces in URLs and include error snippets in `onError`.
+- **TextSnapshot Digest Fallback (`MindScrollDao.kt`, `Repository.kt`, `DigestBuilder.kt`)**: Added `getTextSnapshotsForReel` and `getTextSnapshotsForWindow` queries and updated `DigestBuilder.build` to supplement `OcrSnapshot` lines with `TextSnapshot` captions, hashtags, and cleaned item-text fallback (excluding count/follow accessibility boilerplate) when OCR is absent or empty.
+- **Diagnostics & Manual Test Button (`IntelligenceState.kt`, `GuidanceCoordinator.kt`, `GuidanceCardController.kt`, `MindScrollViewModel.kt`, `ReelsScreen.kt`, `LogsExportScreen.kt`)**: Added `lastRecommendationStatus` and `lastRecommendationAttemptAt` to `IntelligenceDebug`, surfaced LLM skip/error/cooldown reasons, fixed `COLOR_CREAM` alpha in `GuidanceCardController.kt` and added a `"MINDSCROLL · SUGGESTED BREAK"` eyebrow on `buildActivityView`, exposed `GuidanceCoordinator.testRecommendation` (with `isTest` isolation so testing never alters session counters or cooldowns) and `MindScrollViewModel.testActivityRecommendation()` / `openRecommendationLink()`, added Groq key status + `watched/20` counter + `"Test LLM recommendation"` and `"Open link"` buttons in `ReelsScreen.kt`, and added `MS_DECIDE` and `MS_DIGEST` filters to `LogsExportScreen.kt`.
+- **Complete Removal of Exit Popups & Exit Moments (`MainActivity.kt`, `ScrollWatcherService.kt`, `MindScrollRoot.kt`, `HomeScreen.kt`, `InterventionsScreen.kt`, `ProfileScreen.kt`, `PrivacyCenterScreen.kt`, `GoalsScreen.kt`, `OnboardingScreen.kt`, `MindScrollViewModel.kt`, `AppPrefs.kt`)**: Deleted `ExitMomentOverlayController.kt`, `ExitMomentsScreen.kt`, and `ExitMomentLibrary.kt`; removed `MainActivity.onStop()` close-tracking fallback and `ScrollWatcherService` `ExitMomentOverlayHost` triggers (preserving `isHomeLauncher` / `ForegroundTracker` / `ReelTracker` Reels-mode exit handling); removed `"exit_moments"` route, Home header Star button and preview CTA, Interventions Exit Moment CTA, Profile `"Home-screen Exit Popups"` toggle, Goals Exit Moment milestone branch, Privacy Center popup/Exit Moment copy, Onboarding Exit Moment copy, and unused `AppPrefs` / `MindScrollViewModel` exit-moment state.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/decide/LlmClient.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/Recommendation.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/IntelligenceState.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/understand/DigestBuilder.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/LogsExportScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/InterventionsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ExitMomentOverlayController.kt` (deleted)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ExitMomentsScreen.kt` (deleted)
+- `app/src/main/java/com/dynobyte/mindscroll/data/ExitMomentLibrary.kt` (deleted)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed. No Gradle build, lint, or on-device execution was performed by the agent; compilation and runtime behavior are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- `LlmClient`: endpoint remains restricted to `https://` (`URI` check), HTTP redirects stay disabled, `GROQ_API_KEY` stays in `BuildConfig` and is never logged or echoed in `readSafeErrorDetail` (which reads only up to 1024 chars of the HTTP error body `error.type` / `error.message`), and response bodies remain bounded (`65_536` chars).
+- `UrlSafety` & `ActionLauncher`: `normalizeWebSpaces` only encodes literal `' '` to `"%20"` in `https://` path/query/fragment after rejecting any whitespace/control/backslash in the authority, keeping localhost/private-IP/non-443/Instagram-tag/non-allow-listed-scheme protections and `URI`/`Uri` consistency checks enforced across both LLM parsing and `ActionLauncher.launch`.
+- `MindScrollDao`: new `TextSnapshot` queries use Room bind parameters only.
+- Exit-popup & Exit-Moments removal: removes `TYPE_APPLICATION_OVERLAY` / `TYPE_ACCESSIBILITY_OVERLAY` exit-popup surfaces and `MainActivity.onStop()` close tracking while leaving `ReelOverlayController`, `GuidanceCardController`, and `InterventionCoordinator` untouched.
+- Remaining risks: client-side `BuildConfig.GROQ_API_KEY` remains extractable from a built APK; YouTube Shorts detection still depends on generic `ReelsFingerprints.youtube` IDs; compile and live Groq/UI behavior remain unverified because testing is user-owned.
+
+### Notes
+- `REELS_PER_ACTIVITY = 20` and `WATCH_MS = 5_000L` were kept unchanged per user direction.
+- `docs/phases.md` and `docs/accomplishments.md` retain historical references to Exit Moments and were left untouched as outside requested scope.
+- `AndroidManifest.xml` keeps `<intent> ACTION_MAIN / CATEGORY_HOME` under `<queries>` because `ScrollWatcherService.isHomeLauncher()` still uses it to exit Reels mode cleanly when returning to the Home launcher.
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+
+---
+
+## Execution — 2026-12-11 19:17
+
+### Type
+FIX
+
+### Change
+Fixed the `:app:compileDebugKotlin` unresolved reference compilation error on `minimumWidth` in `GuidanceCardController.buildNudgeView()`:
+
+- Moved the `200dp` minimum width constraint from `LinearLayout.LayoutParams(...).apply { minimumWidth = dp(200) }` (where `LinearLayout.LayoutParams` has no `minimumWidth` property) onto the `dismissButton` `TextView` as `minWidth = dp(200)` alongside the existing `minHeight = dp(52)`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fix completed statically. No Gradle build, lint, or runtime execution was performed by the agent; compilation and runtime rendering are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed on the changed UI layout block: no permissions, `WindowManager` flags, `UrlSafety` checks, or 5-second nudge lock/countdown controls were modified (`dismissButton` remains `View.INVISIBLE`, `isEnabled = false`, `isClickable = false` until unlocked). Remaining risk: compilation and on-device layout rendering remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 19:36
+
+### Type
+BUG FIX
+
+### Change
+Fixed two blockers preventing automatic Groq activity recommendations from triggering during reel watching, and added dwell visibility to idle decision logs:
+
+- **`ReelTracker.kt`**: Changed `modeVisible` evaluation for `fingerprint.isGenericFallback == true` (YouTube Shorts and TikTok, whose `modeIds` list alternative container view IDs across app versions) from `modeIds.all { ... }` to `modeIds.any { ... }`, while keeping `all` for Instagram (`clips_media_component` + `like_button`). Previously `all` prevented YouTube Shorts and TikTok from entering Reels mode or counting any reels.
+- **`ActivityRecommender.kt`**: Removed the `watched &&` guard on `activityDue` once `reelsSinceLast >= REELS_PER_ACTIVITY` (while still incrementing `reelsSinceLast` only when `dwellMs >= WATCH_MS`). Previously, if the 20th watched reel could not show a card (e.g., comments open, cooldown active, or another card visible), subsequent reels shorter than 5 seconds left `activityDue = false` even though the 20-reel threshold was already met.
+- **`GuidanceCoordinator.kt`**: Included `dwell=${dwellMs}ms` in the `MS_DECIDE` `IDLE` log line so Logs clearly indicate why short reels do not advance `activity X/20`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed static fixes. No Gradle build or runtime test was executed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: no permissions, network endpoints, `BuildConfig` secrets, `LlmClient` behavior, or `UrlSafety` / `ActionLauncher` URI checks were modified; `ReelTracker` `any` matching applies only to `isGenericFallback` short-form container detection (`youtube`, `tiktokGlobal`, `tiktokAsia`) and does not touch accessibility text filtering or password-field guards. Remaining risk: runtime behavior on device remains unverified until rebuilt and tested by the user.
+
+### Notes
+- `REELS_PER_ACTIVITY = 20` and `WATCH_MS = 5_000L` remain unchanged per prior user direction; fast/short watches (`< 5 s`) still do not increment `watched since break`, and sessions still reset after 60 s outside Reels mode (`SESSION_GAP_MS`).
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 20:14
+
+**Task Classification:** UPDATE / MODIFICATION (Diagnostics & Debug Logging for Groq LLM Activity Recommendations)
+
+### Summary of Changes
+Added end-to-end diagnostic logging under `MS_DECIDE` (and live idle progress text in `IntelligenceDebug.lastRecommendationStatus`) to trace why Groq API calls are not triggered or fail silently:
+- `app/src/main/java/com/dynobyte/mindscroll/decide/LlmClient.kt`: Added `TAG = "MS_DECIDE"` and `DebugLog` events (`LLM_CONFIG_ERR`, `LLM_CALL_START` logging endpoint host, model, `keyPresent`, `keyLen`, and `promptChars` without logging `apiKey`, `LLM_HTTP_POST`, `LLM_HTTP_400_RETRY`, `LLM_HTTP_CANCELLED`, `LLM_HTTP_FAIL`, `LLM_HTTP_RESP`, `LLM_HTTP_ERR`, `LLM_CONTENT_OK`, and `LLM_RESP_PARSE_ERR`).
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`: Added `reason: String = ""` to `ActivityUpdate`, `decisionReason(...)` explaining skip/count/due reasons (`due`, `unwatched-app`, `dwell=...`, `counting (...)`, `comments-open`, `session-cap (...)`, `cooldown (...)`), and `parseRecommendationWithReason(...)` returning specific JSON / `UrlSafety` rejection details.
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`: Added `COORDINATOR_REEL_CLOSED`, `ACTIVITY_CHECK`, `DIGEST_READY_SKIP`, `ACTIVITY_DUE_LAUNCH`, `ACTIVITY_SKIP` (`card-showing`, `in-flight`, `llm`, attach failure reasons), `ACTIVITY_LLM_REQUEST`, and `progressStatusIfIdle(...)` so `IntelligenceDebug.lastRecommendationStatus` surfaces `Progress: X/20 (<reason>)` while counting toward the trigger threshold.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`: Added `TEST_LLM_IGNORED`, `TEST_LLM_CLICKED`, `TEST_LLM_DISPATCH`, and `TEST_LLM_DONE` `DebugLog` statements in `testActivityRecommendation()`.
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`: Added `Intelligence loop attached` startup status log under `MS_DECIDE` in `startIntelligence()` and 30 s throttled `COLLECTION_OFF` warnings (`lastCollectionOffLogAt`) when watched-app events arrive while `!AppPrefs.collectionEnabled.value`.
+
+### Verification
+Static code inspection confirmed imports, signatures, and log redaction (`GROQ_API_KEY` value and `Authorization` header are never logged). No Gradle build, unit test, lint, or runtime execution was run by the agent (`AGENTS.md` §1.1, §20); building and verifying on device is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: verified `LlmClient` debug logs only emit `keyPresent` and `keyLen` (never `apiKey` or auth headers) and request URLs only expose the configured endpoint (`BuildConfig.GROQ_ENDPOINT`), leaving `UrlSafety` and `ActionLauncher` validations intact. Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 21:05
+
+**Task Classification:** BUG FIX (Groq HTTP 404 `model_not_found` in the LLM activity recommendation system)
+
+### Summary of Changes
+The recommendation call returned HTTP 404 `The model ... does not exist or you do not have access to it` because the configured model ID was retired. Groq shut down `llama-3.1-8b-instant` (and `llama-3.3-70b-versatile`) on 2026-08-16 for free and developer tiers, and lists both as Enterprise-only, which matches the account model list. `openai/gpt-oss-20b` is Groq's documented replacement for `llama-3.1-8b-instant` and was chosen as the best fit here (JSON Object Mode support, 131k context, ~1000 t/s, $0.075/$0.30 per 1M tokens) for a small `{url, label, type}` reply.
+
+- `app/build.gradle.kts`: Changed the `GROQ_MODEL` `buildConfigField` default from `llama-3.1-8b-instant` to `openai/gpt-oss-20b`, and made it overridable with a `GROQ_MODEL` entry in `local.properties` (same escaping as `GROQ_API_KEY`) so another model can be tried without a code change.
+- `app/src/main/java/com/dynobyte/mindscroll/decide/LlmClient.kt`: Added an optional `reasoning_effort` field to `ChatRequest`, set to `low` only when the model ID starts with `openai/gpt-oss-` (Groq rejects the field on non-reasoning models, and Gson omits it when null), in both the JSON-mode request and the no-`response_format` retry. Raised `MAX_TOKENS` from `200` to `512` because GPT-OSS reasoning tokens count against the completion budget and could leave the JSON reply empty. Raised `TEMPERATURE` from `0.2` to `0.5`, which is Groq's recommended range for GPT-OSS models.
+
+### Scope
+- `app/build.gradle.kts`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/LlmClient.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed static change. The endpoint, `GROQ_API_KEY` handling, response parsing, bounded body reading, redirect policy, and `UrlSafety` / `ActionLauncher` checks are unchanged. No live Groq request or Gradle build was run by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: `reasoning_effort` adds no user-controlled input, the HTTPS-only endpoint and redirect-disabled OkHttp client are unchanged, the API key is still sourced from `local.properties` into `BuildConfig` and is never logged, and error details stay bounded to 180 characters. Remaining risks: `BuildConfig.GROQ_API_KEY` remains extractable from a built APK; whether the chosen model is enabled for this account, and whether it returns valid JSON within the 20 s call timeout, is unverified until the user runs it.
+
+### Notes
+- Model availability per account was taken from the user's Groq console list (Llama 3.1 8B and 3.3 70B Enterprise / Contact Sales; `openai/gpt-oss-120b` and `openai/gpt-oss-20b` priced and available) and from Groq's deprecation page, not from a live API call.
+- To try `openai/gpt-oss-120b` (higher quality, ~500 t/s), add `GROQ_MODEL=openai/gpt-oss-120b` to `local.properties` and rebuild; no code change is needed.
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 22:06
+
+**Task Classification:** UPDATE / MODIFICATION (Lower Activity Recommendation Trigger Cadence from 20 to 10 Reels)
+
+### Summary of Changes
+Lowered the watched-reel cadence threshold for activity recommendations from 20 to 10 reels (`>= 5 s` dwell per reel within a session):
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`: Changed `REELS_PER_ACTIVITY` from `20` to `10`.
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`: Updated the class KDoc comment from `20` to `10` watched reels to match `ActivityRecommender.REELS_PER_ACTIVITY`.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt`: Replaced the hardcoded `20` in the `Nudge & actions` rules caption with `${ActivityRecommender.REELS_PER_ACTIVITY}`.
+
+### Verification
+Static inspection confirmed all runtime cadence checks, progress counters (`Progress: X/10`), and UI labels derive from `ActivityRecommender.REELS_PER_ACTIVITY`. No Gradle build or runtime test was executed (`AGENTS.md` §1.1, §20); building and testing on device remain the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed: no permissions, network endpoints, `GROQ_API_KEY` handling, or URI validation (`UrlSafety` / `ActionLauncher`) logic were modified; rate/abuse caps (`MAX_ACTIVITIES_PER_SESSION = 5`, `DISMISS_COOLDOWN_MS = 10 min`) remain intact. Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-11 22:19
+
+### Type
+UPDATE
+
+### Change
+Increased the size and proportions of the floating top-center reel count pill in `ReelOverlayController.kt` to match the user-supplied reference mockup (~2:1 width-to-height pill silhouette):
+
+- Enlarged the Mindy mascot `ImageView` from `28dp` to `42dp` (`MASCOT_SIZE_DP`), the bold numeric count `TextView` from `17sp` to `25sp` (`COUNT_TEXT_SP`), and horizontal spacing to `14dp` start / `7dp` top & bottom / `18dp` end with an `8dp` mascot-to-count gap and `104dp` centered minimum width (`PILL_MIN_WIDTH_DP`).
+- Extracted `applyPillBackground(borderColor)` to share the stadium `GradientDrawable` configuration (`999dp` corner radius, `#FFE9C7` at 94% alpha, `1.5dp` stroke) between `buildView()` and `updateContent()`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed. No Gradle build, lint, or on-device rendering was performed by the agent; compile and visual sizing are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Reviewed the UI sizing change in `ReelOverlayController.kt`: no permissions, window flags, window types, logging, or data paths changed; `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL` and visibility gating remain intact. Remaining risk: compile and visual sizing across device densities remain unverified until built and viewed by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+
+---
+
+## Execution — 2026-12-11 22:56
+
+**Task Classification:** UPDATE / REFACTOR / REMOVAL (Battery, Thermal, & Performance Optimization + Feature Pruning)
+
+### Summary of Changes
+Implemented the approved battery, thermal, and UI-responsiveness refactor, removing background polling loops outside watched apps, the persistent foreground notification/service, debug log buffering/export, click event capture, and timed notification interventions (while keeping the in-Reels `decide/` 3-skip pause overlay and 10-reel Groq break suggestion card intact):
+
+1. **Retire `CollectionService`, polling loops, and in-memory `DebugLog`:**
+   - Deleted `collectors/CollectionService.kt` and removed `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`, `<service ...CollectionService>`, and `<receiver ...InterventionActionReceiver>` from `app/src/main/AndroidManifest.xml`.
+   - Rewrote `collectors/UsageCollector.kt` as a synchronized on-demand `object` (`syncRecentEvents(context, repository)` and `stop(repository)`) persisting the sync cursor in `AppPrefs` (`KEY_LAST_USAGE_SYNC_MS`) instead of running a 5 s coroutine polling loop. Triggered on watched-app foreground transitions and `ACTION_SCREEN_OFF` in `ScrollWatcherService.kt`, and on resume/refresh in `MindScrollReadRepository.kt`.
+   - Removed `logInsertStats()` (10 s loop) and `retentionLoop()` (15 min loop) from `data/Repository.kt`, replacing them with a 1-hour-throttled `runRetentionIfDue()` invoked at initialization and resume.
+   - Replaced `MaintenanceRuntime.onCollectionTick()` with `maybeRunNightly(context)` (charging-gated check invoked on `SCREEN_OFF` and `MainActivity.onResume()`).
+   - Converted `debug/DebugLog.kt` to forward directly to `android.util.Log` only when `BuildConfig.DEBUG` is true, removing the `ArrayDeque`/`StateFlow` buffer, verbose mode, and log export/viewer UI.
+
+2. **Scope Accessibility & throttle UI tree dumps:**
+   - Updated `res/xml/accessibility_config.xml` to remove `flagIncludeNotImportantViews` and `typeViewClicked`, and set default `android:packageNames` to Instagram, YouTube, and MindScroll.
+   - Updated `collectors/ScrollWatcherService.kt`: dynamically scopes `serviceInfo.packageNames` to `WatchedApps.enabled + homePackages + ownPackage` (or `ownPackage` only when paused or lacking consent); runs `watchdogRunnable` only when `(stats.inReelsMode || stats.sessionActive || (discovery && collection)) && screenOn`; adds a `rootInActiveWindow?.packageName` active-window exit guard while `inReelsMode`; removes unconditional discovery polling and click listeners; raises `DUMP_THROTTLE_MS` from `1_000L` to `2_500L` and applies the same `2.5 s` throttle to `onReelStarted` `t=0` snapshots; removes the `DebugLog.verbose` per-node block.
+
+3. **Optimize Reels OCR & `WordStatsStore` persistence:**
+   - Updated `collectors/AccessibilityScreenshotOcr.kt` to offload screenshot callback and Bitmap work to a single-thread `ExecutorService` (released on unbind/destroy), verify `activeWindowPackage()` matches the target watched package before capturing, and reduce `MAX_OCR_WIDTH` from `720` to `540`.
+   - Updated `reels/OcrCheckpointScheduler.kt`: `CHECKPOINT_1_MS = 2_500L`, `CHECKPOINT_TAIL_INTERVAL_MS = 25_000L`, `MAX_CHECKPOINTS_PER_REEL = 4`, global `MIN_CAPTURE_GAP_MS = 3_000L` cooldown, plus an active Reels/collection/screen gate.
+   - Updated `understand/WordStatsStore.kt` and `understand/DigestBuilder.kt`: capped deduplicated author-word pair tokens (`MAX_PAIR_TOKENS = 40`), tracked only `dirtyAuthors` and `dirtyPairs` for incremental DB writes, and batched `stats.persist()` every 10 reels or non-`"new-reel"` close.
+
+4. **Remove Click Captures & Timed Interventions (keeping `decide/` Reels interventions):**
+   - Deleted `interventions/InterventionCoordinator.kt`, `interventions/InterventionPolicy.kt`, `interventions/InterventionActionReceiver.kt`, `util/NotificationChannels.kt`, and `ui/screens/InterventionsScreen.kt`.
+   - Removed click capture and timed intervention models/tables/queries/columns across `ReelModels.kt`, `ReelTracker.kt`, `Entities.kt`, `MindScrollDao.kt`, `DailySummaryRollup.kt`, `DashboardModels.kt`, `Counters.kt`, `Exporter.kt`, `MindScrollReadRepository.kt`, `AppPrefs.kt`, `HealthState.kt`, `Permissions.kt`, and `strings.xml`.
+   - Added `MIGRATION_7_8` in `MindScrollMigrations.kt` and bumped `MindScrollDatabase` from v7 to v8 (dropping `click_events` and `nudge_history`, and rebuilding `reel_views` without `engaged` and `daily_summaries` without `engagementClickCount`).
+   - Cleaned up `ui/Components.kt`, `ui/FeedModels.kt`, `ui/MindScrollRoot.kt`, `ui/MindScrollViewModel.kt`, `MainActivity.kt`, `MindScrollApp.kt`, and UI screens (`HomeScreen.kt`, `ProfileScreen.kt`, `PrivacyCenterScreen.kt`, `OnboardingScreen.kt`, `StatusScreen.kt`, `LogsExportScreen.kt`, `SessionsScreen.kt`, `SessionDetailScreen.kt`, `TestMatrixScreen.kt`, `ReelsScreen.kt`, `TrendsScreen.kt`).
+
+### Scope
+- Deleted: `CollectionService.kt`, `InterventionActionReceiver.kt`, `InterventionCoordinator.kt`, `InterventionPolicy.kt`, `InterventionsScreen.kt`, `NotificationChannels.kt`
+- Modified: `AndroidManifest.xml`, `MainActivity.kt`, `MindScrollApp.kt`, `AccessibilityScreenshotOcr.kt`, `ScrollWatcherService.kt`, `UsageCollector.kt`, `DailySummaryRollup.kt`, `DashboardModels.kt`, `Entities.kt`, `MindScrollDao.kt`, `MindScrollDatabase.kt`, `MindScrollMigrations.kt`, `MindScrollReadRepository.kt`, `Repository.kt`, `Counters.kt`, `DebugLog.kt`, `Exporter.kt`, `HealthState.kt`, `MaintenanceRuntime.kt`, `OcrCheckpointScheduler.kt`, `ReelModels.kt`, `ReelTracker.kt`, `Components.kt`, `FeedModels.kt`, `MindScrollRoot.kt`, `MindScrollViewModel.kt`, `HomeScreen.kt`, `LogsExportScreen.kt`, `OnboardingScreen.kt`, `PrivacyCenterScreen.kt`, `ProfileScreen.kt`, `ReelsScreen.kt`, `SessionDetailScreen.kt`, `SessionsScreen.kt`, `StatusScreen.kt`, `TestMatrixScreen.kt`, `TrendsScreen.kt`, `DigestBuilder.kt`, `WordStatsStore.kt`, `AppPrefs.kt`, `Permissions.kt`, `strings.xml`, `accessibility_config.xml`, `graphify-out/GRAPH_REPORT.MD`
+
+### Verification & Testing
+- Build: Executed `.\gradlew.bat assembleDebug --console=plain` (after fixing a syntax/import issue in `LogsExportScreen.kt`); `:app:assembleDebug` completed with `BUILD SUCCESSFUL` (exit code 0, 38 actionable tasks: 9 executed, 29 up-to-date). Pre-existing Kotlin compiler warnings in untouched locations (such as `Counters.kt:216` and `TextInspectorScreen.kt:168`, plus deprecated `AccessibilityNodeInfo.recycle()` / `UsageEvents.Event.MOVE_TO_*` APIs) remain.
+- Testing: Not performed. Testing is the user's responsibility.
+
+### Security Review
+- Reviewed: Manifest permissions and exported components (`AndroidManifest.xml`), dynamic accessibility `packageNames` scoping (`accessibility_config.xml`, `ScrollWatcherService.kt`), active-window package verification (`ScrollWatcherService.kt`, `AccessibilityScreenshotOcr.kt`), log output paths (`DebugLog.kt`), and Room `MIGRATION_7_8` SQL (`MindScrollMigrations.kt`).
+- Mitigations applied: Removed `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`, and unused receivers; restricted Logcat output to `BuildConfig.DEBUG` with zero in-memory/file log retention; enforced package allowlist on Accessibility service plus active-window package check before screenshot capture.
+- Remaining risks: Removing `flagIncludeNotImportantViews` may hide Instagram/YouTube Reels view IDs on some app versions until verified on device; Room `MIGRATION_7_8` on an existing v7 database and actual battery/thermal reduction are unverified until tested by the user (`AGENTS.md` §1.1, §20).
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+
+---
+
+## Execution — 2026-12-12 09:02
+
+**Task Classification:** UPDATE / MODIFICATION & BUG FIX (Activity Recommender Session Aggregation, Feedback Loop, Strict JSON Schema, Fallback, Card UI, and Checkpoint 4 Fix)
+
+### Summary of Changes
+Improved the Groq LLM activity recommendation pipeline end-to-end without modifying OCR collection, `TextCleaner`, `DigestBuilder`, or the 10-reel / 5-per-session / 10-min cadence gate:
+
+- **Checkpoint 4 Fix (`OcrCheckpointScheduler.kt`)**: Added `CHECKPOINT_4_MS = 60_000L` and updated `scheduleNextCheckpoint()` so checkpoint 3 stays `35_000L` and checkpoint 4 fires at `60_000L`.
+- **Session Digest Queries (`MindScrollDao.kt`, `Repository.kt`)**: Added parameterized `getRecentReelViews`, `getReelViewsForSession`, and `getReelDigestsSince` queries so `GuidanceCoordinator` can load and pair the last 10 `ReelDigestEntity` rows of the active `sessionId` with `ReelView.dwellMs` without changing the Room v8 schema.
+- **Response Schema & Safe URL Builder (`Recommendation.kt`)**: Replaced `RecommendationType` with `NONE`, `MAPS`, and `YOUTUBE`; updated `Recommendation` (`message`, `activity`, `durationMin`, `topic`, `type`, `actionQuery`, `url`, `isFallback`), `SessionReelSample`, `RecommendationContext` (removing `authorFallback`, using string `daypart`), `daypartForHour()`, `UrlSafety.stripControlChars()`, and `UrlSafety.buildActionUrl()` (`maps -> geo:0,0?q=...`, `youtube -> https://www.youtube.com/results?search_query=...`, `none -> null`) while keeping all `UrlSafety` checks.
+- **Groq Request Params & Structured Outputs (`LlmClient.kt`)**: Updated `MAX_TOKENS = 1000`, `TEMPERATURE = 0.7`, kept `reasoning_effort = "low"` for `openai/gpt-oss-` models, added strict `json_schema` `response_format` for supported models (falling back to `json_object` for others and preserving HTTP 400 retry without `response_format`), and exposed `LlmExchange(requestJson, responseText)` / `LlmCallException` via `callWithDetails`.
+- **Session Aggregation, Feedback Loop, Validation & Fallback (`ActivityRecommender.kt`)**: Implemented `pairSessionDigests` and `aggregateSession` (ignoring reels `< 3 s`, grouping top 3 topics by `watchSec` with reel counts and top 3 phrases, sending `place` only when appearing in `>= 2` qualifying reels, omitting `author` and null fields, enforcing `100`-char / `5`-history limits); replaced `SYSTEM_PROMPT` and response validation (`message <= 120`, `activity <= 80`, `durationMin in 1..60`, control-char stripping); stored up to 20 `{activity, topic, outcome, epoch}` entries (`TAPPED`, `NOT_NOW`, `TIMEOUT`) in `Snapshot` JSON (`pastDone` = last 5 `TAPPED`, `pastIgnored` = last 5 `NOT_NOW`); added local fallback map (`cooking`, `sports`, `fitness`, `gaming`, `music`, `travel`, `tech`, `default` + aliases) skipping `pastIgnored`.
+- **Card UI, Coordinator & Diagnostics (`GuidanceCardController.kt`, `GuidanceCoordinator.kt`, `IntelligenceState.kt`, `MindScrollViewModel.kt`, `ReelsScreen.kt`)**: Updated activity card to display `"MINDSCROLL · SUGGESTED BREAK"`, `message`, `"<activity> · <durationMin> min"`, `"Do it"` (launching link only if `url != null`), and `"Not now"`, separating `onNotNow` and 15 s `onTimeout` callbacks; wired fallback with `MS_DECIDE` logging, `"fallback"` status, and `markCardShown`; updated `testRecommendation()` / `testActivityRecommendation()` to use the last 10 digests (or a 10-reel sample) with `isTest = true` and render raw request/response in Developer Diagnostics (`ReelsScreen.kt`).
+- **Unit Tests (`gradle/libs.versions.toml`, `app/build.gradle.kts`, `ActivityRecommenderTest.kt`)**: Added JUnit `4.13.2` and 9 unit tests covering session aggregation, pairing, payload limits/omitted nulls, snapshot legacy restore, response validation, URL building, fallback picking, and checkpoint/daypart constants.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/reels/OcrCheckpointScheduler.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/Recommendation.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/LlmClient.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/IntelligenceState.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt`
+- `gradle/libs.versions.toml`
+- `app/build.gradle.kts`
+- `app/src/test/java/com/dynobyte/mindscroll/decide/ActivityRecommenderTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Verification & Testing
+- Ran `.\gradlew.bat assembleDebug testDebugUnitTest --console=plain "-Dorg.gradle.java.home=C:\Program Files\Android\Android Studio\jbr"` after final code edits: `BUILD SUCCESSFUL` (45 actionable tasks).
+- `ActivityRecommenderTest`: 9 tests run, 0 failures, 0 errors, 0 skipped.
+- Live Groq API calls, overlay window rendering, and on-device Accessibility/Room flows remain unverified until executed on device by the user.
+
+### Security Review
+- Reviewed: `LlmClient` endpoint/redirect/secret handling, `UrlSafety.buildActionUrl` & `ActionLauncher.launch`, `ActivityRecommender` payload sanitization, and Developer Diagnostics display.
+- Mitigations applied: `GROQ_API_KEY` and `Authorization` headers remain excluded from `LlmExchange.requestJson`, diagnostics, and logs; author usernames and raw OCR text are never sent to the LLM; URLs are built strictly by the app from `{maps, youtube}` + URL-encoded query and re-validated via `UrlSafety.isAllowedLaunchUri` and `ActionLauncher`.
+- Remaining risks: Client-side `BuildConfig.GROQ_API_KEY` remains extractable from a built APK; runtime Groq `json_schema` acceptance and overlay UI interaction remain unverified on device.
+
+---
+
+## Execution — 2026-12-12 09:20
+
+### Type
+UPDATE (design documentation only)
+
+### Change
+A consumer UI redesign plan has been written to `docs/redesign-plan.md`. It records a clutter audit of Home, Trends, Goals, Profile, Session Detail, Onboarding, and the app shell; a target information architecture; a mascot placement map; a Rive asset and view-model specification; a 26-item motion inventory; and a 9-step incremental implementation plan. No application source file, Gradle file, Room schema, collector, or export path was changed.
+
+The plan records the platform decision explicitly: the app is native Kotlin/Jetpack Compose, and the Rive animation work is planned against `app.rive:rive-android` (Compose `Rive` composable, legacy `RiveAnimationView` for the accessibility overlay) because the Flutter option would turn the app into a hybrid that still keeps every collector, Room query, and cross-app overlay in Kotlin. The Flutter alternative and its consequences are documented rather than silently rejected.
+
+### Scope
+- `docs/redesign-plan.md` (new file)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Documentation completed. No implementation step was started; steps 1-9 in the plan are NOT DONE and are listed with completion conditions.
+
+### Testing
+Not performed. Testing is the user is the responsibility.
+
+### Security
+No permissions, collectors, Room queries, exports, or window flags were changed. The plan states that Rive must load from a bundled `res/raw` asset and that loading a `.riv` from a network URL would be a new network surface requiring a new review.
+
+### Notes
+- Five blocking questions are listed at the end of the plan: platform choice (Rive vs Flutter), who authors `mindy.riv`, moving export out of Trends, merging onboarding from 11 to 7 steps, and adopting one font family.
+- Verified during the audit: no `.riv` asset and no `res/font/` directory exist yet; `MindyExpression` exposes 10 values that map to only 5 PNG drawables; `MindyMascot` has 26 call sites; `ProfileScreen` hardcodes `MindyExpression.HAPPY`.
+- `redesign-analysis.md` at the repository root is an earlier, incomplete draft and was left untouched.

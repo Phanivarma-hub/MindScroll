@@ -184,14 +184,12 @@ fun OnboardingScreen(
 
     var accessibilityOk by remember { mutableStateOf(Permissions.accessibilityEnabled(context)) }
     var usageOk by remember { mutableStateOf(Permissions.usageAccessGranted(context)) }
-    var notificationsOk by remember { mutableStateOf(Permissions.notificationsGranted(context)) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibilityOk = Permissions.accessibilityEnabled(context)
                 usageOk = Permissions.usageAccessGranted(context)
-                notificationsOk = Permissions.notificationsGranted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -311,7 +309,6 @@ fun OnboardingScreen(
                     9 -> PrivacyAndPermissionsStep(
                         accessibilityOk = accessibilityOk,
                         usageOk = usageOk,
-                        notificationsOk = notificationsOk,
                         understood = understoodPrivacy,
                         onUnderstoodChange = { understoodPrivacy = it },
                         onOpenAccessibility = {
@@ -319,12 +316,6 @@ fun OnboardingScreen(
                         },
                         onOpenUsageAccess = {
                             Permissions.safeStart(context, Permissions.usageAccessSettingsIntent(context))
-                        },
-                        onOpenNotifications = {
-                            Permissions.safeStart(
-                                context,
-                                Permissions.notificationSettingsIntent(context)
-                            )
                         }
                     )
                     else -> CompletionStep(
@@ -587,7 +578,7 @@ private fun StitchWelcomeStep() {
                 color = MindScrollTextPrimary
             )
             Text(
-                text = "Spot mindless scroll loops, set chill daily boundaries, and get regional-language Exit Moments instead of guilt trips.",
+                text = "Spot mindless scroll loops, set chill daily boundaries, and get mindful break nudges instead of guilt trips.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MindScrollTextSecondary
             )
@@ -836,7 +827,7 @@ private fun InterestsStep(
     val message = if (selected.isEmpty()) {
         "What topics usually pull you into the feed?"
     } else {
-        "Got it — ${selected.size} topic(s) noted for future Exit Moments and insights."
+        "Got it — ${selected.size} topic(s) noted for personalized insights."
     }
 
     StepHeader("Content interests", "Pick any topics that show up in your feed.")
@@ -922,7 +913,7 @@ private fun AlternativesStep(
     val message = if (selected.isEmpty()) {
         "What's something easy you'd rather do when taking a break?"
     } else {
-        "Solid picks — Exit Moments & nudges will draw from your ${selected.size} choice(s)."
+        "Solid picks — break nudges & suggestions will draw from your ${selected.size} choice(s)."
     }
 
     StepHeader("Preferred redirections", "Pick offline resets you actually enjoy.")
@@ -1008,10 +999,10 @@ private fun LanguageStep(
     selected: String,
     onSelect: (String) -> Unit
 ) {
-    StepHeader("Language preference", "Used for Exit Moment memes, quotes, and messages.")
+    StepHeader("Language preference", "Used for nudges and Mindy messages.")
     MindyMessageCard(
         expression = MindyExpression.EXCITED,
-        message = "Selected: $selected. All Exit Moments run offline with bundled local content."
+        message = "Selected: $selected. Language preferences stay saved locally on your device."
     )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
@@ -1031,12 +1022,10 @@ private fun LanguageStep(
 private fun PrivacyAndPermissionsStep(
     accessibilityOk: Boolean,
     usageOk: Boolean,
-    notificationsOk: Boolean,
     understood: Boolean,
     onUnderstoodChange: (Boolean) -> Unit,
     onOpenAccessibility: () -> Unit,
-    onOpenUsageAccess: () -> Unit,
-    onOpenNotifications: () -> Unit
+    onOpenUsageAccess: () -> Unit
 ) {
     StepHeader(
         "Privacy & Android permissions",
@@ -1057,7 +1046,7 @@ private fun PrivacyAndPermissionsStep(
 
     PermissionExplainCard(
         title = "Accessibility service",
-        why = "Detects watched-app scrolling, engagement taps, and Instagram Reels boundaries.",
+        why = "Detects watched-app scrolling and Instagram Reels boundaries.",
         granted = accessibilityOk,
         onOpenSettings = onOpenAccessibility
     )
@@ -1066,12 +1055,6 @@ private fun PrivacyAndPermissionsStep(
         why = "Measures foreground session lengths and today's per-app screen totals.",
         granted = usageOk,
         onOpenSettings = onOpenUsageAccess
-    )
-    PermissionExplainCard(
-        title = "Notifications",
-        why = "Shows the required persistent status bar indicator while collection is active.",
-        granted = notificationsOk,
-        onOpenSettings = onOpenNotifications
     )
 
     MindScrollCard(

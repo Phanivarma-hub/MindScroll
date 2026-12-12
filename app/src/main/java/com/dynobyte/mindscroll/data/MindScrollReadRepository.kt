@@ -63,7 +63,6 @@ class LocalMindScrollReadRepository(
     private data class PermissionSnapshot(
         val accessibility: Boolean,
         val usageAccess: Boolean,
-        val notifications: Boolean,
         val overlay: Boolean,
         val batteryUnrestricted: Boolean
     )
@@ -88,15 +87,13 @@ class LocalMindScrollReadRepository(
                 repository.observeSessionsSince(dayStart),
                 repository.observeReelsSince(dayStart),
                 repository.observeScrollsSince(dayStart),
-                repository.observeEngagementClicksSince(dayStart),
                 osUsageTotals
-            ) { sessions, reels, scrolls, clicks, osTotals ->
+            ) { sessions, reels, scrolls, osTotals ->
                 buildTodayDashboardSnapshot(
                     dayStartEpochMs = dayStart,
                     sessions = sessions,
                     reels = reels,
                     scrolls = scrolls,
-                    clicks = clicks,
                     osTotals = osTotals
                 )
             }
@@ -137,18 +134,12 @@ class LocalMindScrollReadRepository(
                         packageName = session.packageName,
                         startTime = session.startTime,
                         endTime = session.endTime
-                    ),
-                    repository.observeEngagementClickCountInWindow(
-                        packageName = session.packageName,
-                        startTime = session.startTime,
-                        endTime = session.endTime
                     )
-                ) { reels, scrollCount, clickCount ->
+                ) { reels, scrollCount ->
                     SessionDetailData(
                         session = session.toOverview(reels.size),
                         reels = reels,
-                        scrollCount = scrollCount,
-                        engagementClickCount = clickCount
+                        scrollCount = scrollCount
                     )
                 }
             }
@@ -302,22 +293,19 @@ class LocalMindScrollReadRepository(
         }
 
         val healthFlow = combine(
-            HealthState.collectionServiceRunning,
             HealthState.accessibilityConnected,
             HealthState.screenCaptureRunning,
             HealthState.overlayAttached,
             ReelTracker.stats
-        ) { serviceRunning, accessibilityConnected, screenCaptureRunning, overlayAttached, stats ->
+        ) { accessibilityConnected, screenCaptureRunning, overlayAttached, stats ->
             CaptureReadiness(
                 consentGiven = false,
                 collectionEnabled = false,
                 accessibilityEnabled = false,
                 usageAccessEnabled = false,
-                notificationsEnabled = false,
                 overlayEnabled = false,
                 overlayAttached = overlayAttached,
                 batteryUnrestricted = false,
-                serviceRunning = serviceRunning,
                 accessibilityConnected = accessibilityConnected,
                 screenCaptureRunning = screenCaptureRunning,
                 watchedPackages = emptySet(),
@@ -331,7 +319,6 @@ class LocalMindScrollReadRepository(
                 collectionEnabled = prefs.collectionEnabled,
                 accessibilityEnabled = prefs.permissions.accessibility,
                 usageAccessEnabled = prefs.permissions.usageAccess,
-                notificationsEnabled = prefs.permissions.notifications,
                 overlayEnabled = prefs.permissions.overlay,
                 batteryUnrestricted = prefs.permissions.batteryUnrestricted,
                 watchedPackages = prefs.watchedPackages
@@ -345,15 +332,16 @@ class LocalMindScrollReadRepository(
             dayStartMs.value = currentDayStart
         }
         permissionSnapshot.value = readPermissionSnapshot()
-        osUsageTotals.value = withContext(Dispatchers.IO) {
-            UsageCollector.todayForegroundTotals(appContext)
+        withContext(Dispatchers.IO) {
+            UsageCollector.syncRecentEvents(appContext, repository)
+            repository.runRetentionIfDue()
+            osUsageTotals.value = UsageCollector.todayForegroundTotals(appContext)
         }
     }
 
     private fun readPermissionSnapshot(): PermissionSnapshot = PermissionSnapshot(
         accessibility = Permissions.accessibilityEnabled(appContext),
         usageAccess = Permissions.usageAccessGranted(appContext),
-        notifications = Permissions.notificationsGranted(appContext),
         overlay = Permissions.overlayGranted(appContext),
         batteryUnrestricted = Permissions.batteryOptimizationIgnored(appContext)
     )
@@ -445,19 +433,16 @@ internal fun buildTodayDashboardSnapshot(
     sessions: List<AppSession>,
     reels: List<ReelView>,
     scrolls: List<ScrollEvent>,
-    clicks: List<ClickEvent>,
     osTotals: Map<String, Long>
 ): TodayDashboardSnapshot {
     val sessionsByPkg = sessions.groupBy { it.packageName }
     val reelsByPkg = reels.groupBy { it.packageName }
     val scrollsByPkg = scrolls.groupBy { it.packageName }
-    val clicksByPkg = clicks.groupBy { it.packageName }
 
     val packages = linkedSetOf<String>().apply {
         addAll(sessionsByPkg.keys)
         addAll(reelsByPkg.keys)
         addAll(scrollsByPkg.keys)
-        addAll(clicksByPkg.keys)
         addAll(osTotals.keys)
     }
 
@@ -465,7 +450,6 @@ internal fun buildTodayDashboardSnapshot(
         val pkgSessions = sessionsByPkg[pkg].orEmpty()
         val pkgReels = reelsByPkg[pkg].orEmpty()
         val pkgScrolls = scrollsByPkg[pkg].orEmpty()
-        val pkgClicks = clicksByPkg[pkg].orEmpty()
 
         val sessionDuration = pkgSessions.sumOf { it.durationMs.coerceAtLeast(0L) }
         val osDuration = (osTotals[pkg] ?: 0L).coerceAtLeast(0L)
@@ -481,8 +465,7 @@ internal fun buildTodayDashboardSnapshot(
             sessionCount = pkgSessions.size,
             reelCount = pkgReels.size,
             reelDwellMs = pkgReels.sumOf { it.dwellMs.coerceAtLeast(0L) },
-            scrollCount = pkgScrolls.size,
-            engagementClickCount = pkgClicks.size
+            scrollCount = pkgScrolls.size
         )
     }.sortedWith(
         compareByDescending<AppUsageSummary> { it.effectiveDurationMs }
@@ -500,7 +483,6 @@ internal fun buildTodayDashboardSnapshot(
         reelDwellMs = reels.sumOf { it.dwellMs.coerceAtLeast(0L) },
         quickSkipCount = reels.count { it.dwellClass == DwellClasses.SKIP },
         scrollCount = scrolls.size,
-        engagementClickCount = clicks.size,
         appBreakdowns = breakdowns
     )
 }
@@ -535,7 +517,6 @@ internal fun buildMultiDayTrendsSnapshot(
                 reelCount = todaySnapshot.reelCount,
                 sessionCount = todaySnapshot.sessionCount,
                 scrollCount = todaySnapshot.scrollCount,
-                engagementClickCount = todaySnapshot.engagementClickCount,
                 lateNightDurationMs = 0L
             )
         } else {
@@ -554,7 +535,6 @@ internal fun buildMultiDayTrendsSnapshot(
                 reelCount = daySummaries.sumOf { it.reelCount } + dayReels.size,
                 sessionCount = daySummaries.sumOf { it.sessionCount } + daySessions.size,
                 scrollCount = daySummaries.sumOf { it.scrollCount },
-                engagementClickCount = daySummaries.sumOf { it.engagementClickCount },
                 lateNightDurationMs = daySummaries.sumOf { it.lateNightDurationMs.coerceAtLeast(0L) }
             )
         }

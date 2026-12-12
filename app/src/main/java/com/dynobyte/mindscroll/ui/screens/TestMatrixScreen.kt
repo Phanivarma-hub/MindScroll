@@ -67,7 +67,6 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                             HeaderCell("Text", 54.dp)
                             HeaderCell("Caption", 64.dp)
                             HeaderCell("Tag", 48.dp)
-                            HeaderCell("Engage", 64.dp)
                             HeaderCell("OCR", 48.dp)
                             HeaderCell("Reels", 48.dp)
                             HeaderCell("OCR ckpt", 58.dp)
@@ -99,7 +98,6 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                                 MatrixCell(matrix.text[packageName] ?: 0, 54.dp)
                                 MatrixCell(matrix.caption[packageName] ?: 0, 64.dp)
                                 MatrixCell(matrix.hashtags[packageName] ?: 0, 48.dp)
-                                MatrixCell(matrix.engagement[packageName] ?: 0, 64.dp)
                                 MatrixCell(matrix.ocr[packageName] ?: 0, 48.dp)
                                 MatrixCell(matrix.reels[packageName] ?: 0, 48.dp)
                                 MatrixCell(matrix.ocrCheckpoints[packageName] ?: 0, 58.dp)
@@ -118,7 +116,7 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                     Bullet("Any = at least one row of any collector for that package.")
                     Bullet("Scroll = accessibility scroll events; Text = deduped tree dumps.")
                     Bullet("Caption = snapshot whose longest text passed 15 chars.")
-                    Bullet("Tag = snapshot containing a hashtag; Engage = like/comment/share-style clicks.")
+                    Bullet("Tag = snapshot containing a hashtag.")
                     Bullet("OCR = at least one OCR snapshot with a non-empty line.")
                     Bullet("Reels = at least one confirmed reel view (Instagram).")
                     Bullet("OCR ckpt = at least one OCR checkpoint snapshot (lines > 0).")
@@ -129,7 +127,7 @@ fun TestMatrixScreen(viewModel: MindScrollViewModel) {
                 SectionCard("5-minute manual test") {
                     Bullet("1. Grant Accessibility and Usage Access. Tracking arms itself.")
                     Bullet("2. Open YouTube Shorts or Instagram Reels and scroll for 30 seconds.")
-                    Bullet("3. Tap Like or open a comment sheet, then return to MindScroll.")
+                    Bullet("3. Open a comment sheet, then return to MindScroll.")
                     Bullet("4. Keep Auto-OCR on and stay in the watched app 10 seconds.")
                     Bullet("5. Return here: Any, Scroll, Text, and OCR should be non-zero.")
                 }

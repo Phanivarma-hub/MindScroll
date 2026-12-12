@@ -14,9 +14,6 @@ object HealthState {
     private val _lastOcrAt = MutableStateFlow<Long?>(null)
     val lastOcrAt: StateFlow<Long?> = _lastOcrAt.asStateFlow()
 
-    private val _collectionServiceRunning = MutableStateFlow(false)
-    val collectionServiceRunning: StateFlow<Boolean> = _collectionServiceRunning.asStateFlow()
-
     private val _overlayAttached = MutableStateFlow(false)
     val overlayAttached: StateFlow<Boolean> = _overlayAttached.asStateFlow()
 
@@ -30,10 +27,6 @@ object HealthState {
 
     fun setLastOcrAt(timestamp: Long) {
         _lastOcrAt.value = timestamp
-    }
-
-    fun setCollectionServiceRunning(running: Boolean) {
-        _collectionServiceRunning.value = running
     }
 
     fun setOverlayAttached(attached: Boolean) {

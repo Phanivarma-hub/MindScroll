@@ -17,7 +17,6 @@ object DailySummaryRollup {
         var reelCount = 0
         var reelDwellMs = 0L
         var scrollCount = 0
-        var engagementClickCount = 0
         var lateNightDurationMs = 0L
     }
 
@@ -34,7 +33,6 @@ object DailySummaryRollup {
         sessions: List<AppSession>,
         reels: List<ReelView>,
         scrolls: List<ScrollEvent>,
-        engagementClicks: List<ClickEvent>,
         bedtimeHour: Int,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault()
@@ -71,12 +69,6 @@ object DailySummaryRollup {
             bucket.scrollCount += 1
         }
 
-        engagementClicks.forEach { click ->
-            if (!click.isEngagement) return@forEach
-            val bucket = bucketFor(click.timestamp, click.packageName) ?: return@forEach
-            bucket.engagementClickCount += 1
-        }
-
         return buckets.map { (key, acc) ->
             DailySummary(
                 dayStartMs = key.dayStartMs,
@@ -86,7 +78,6 @@ object DailySummaryRollup {
                 reelCount = acc.reelCount,
                 reelDwellMs = acc.reelDwellMs,
                 scrollCount = acc.scrollCount,
-                engagementClickCount = acc.engagementClickCount,
                 lateNightDurationMs = acc.lateNightDurationMs,
                 updatedAtMs = nowMs
             )
@@ -107,7 +98,6 @@ object DailySummaryRollup {
             reelCount = existing.reelCount + delta.reelCount,
             reelDwellMs = existing.reelDwellMs + delta.reelDwellMs,
             scrollCount = existing.scrollCount + delta.scrollCount,
-            engagementClickCount = existing.engagementClickCount + delta.engagementClickCount,
             lateNightDurationMs = existing.lateNightDurationMs + delta.lateNightDurationMs,
             updatedAtMs = nowMs
         )

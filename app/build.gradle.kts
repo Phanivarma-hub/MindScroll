@@ -31,7 +31,13 @@ android {
             "GROQ_ENDPOINT",
             "\"https://api.groq.com/openai/v1/chat/completions\""
         )
-        buildConfigField("String", "GROQ_MODEL", "\"llama-3.1-8b-instant\"")
+        // Groq retired llama-3.1-8b-instant on 2026-08-16 (free/developer tiers, HTTP 404
+        // model_not_found); openai/gpt-oss-20b is Groq's recommended replacement.
+        // Override with GROQ_MODEL in local.properties to try another model without a code change.
+        val groqModel = localProps.getProperty("GROQ_MODEL", "openai/gpt-oss-20b").trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GROQ_MODEL", "\"$groqModel\"")
     }
 
     buildTypes {
@@ -89,5 +95,6 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.okhttp)
 
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }

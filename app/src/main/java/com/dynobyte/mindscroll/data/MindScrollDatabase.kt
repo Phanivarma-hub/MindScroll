@@ -8,12 +8,10 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         ScrollEvent::class,
-        ClickEvent::class,
         TextSnapshot::class,
         AppSession::class,
         OcrSnapshot::class,
         ReelView::class,
-        NudgeEvent::class,
         DailySummary::class,
         ReelDigestEntity::class,
         WordStatEntity::class,
@@ -23,7 +21,7 @@ import androidx.room.RoomDatabase
         SavedReelEntity::class,
         ModelStateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class MindScrollDatabase : RoomDatabase() {
@@ -41,9 +39,16 @@ abstract class MindScrollDatabase : RoomDatabase() {
                     "mindscroll.db"
                 )
                     // Versions 3->4->5->6 are additive and idempotent across both branches;
-                    // 6->7 drops bandit action_event and ModelStateEntity.banditJson.
+                    // 6->7 drops bandit action_event and ModelStateEntity.banditJson;
+                    // 7->8 drops click_events and nudge_history, and drops engaged/engagementClickCount.
                     // Versions 1 and 2 predate the current schema and reset local data.
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
                     .fallbackToDestructiveMigrationFrom(1, 2)
                     .build()
                     .also { instance = it }

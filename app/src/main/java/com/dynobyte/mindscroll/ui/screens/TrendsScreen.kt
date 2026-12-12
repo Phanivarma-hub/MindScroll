@@ -1723,7 +1723,7 @@ private fun ExportEntryCard(
         }
         Spacer(Modifier.height(MindScrollSpacing.xs))
         MindScrollSecondaryButton(
-            text = "Open Logs & Export Tools",
+            text = "Open Export & Data Tools",
             onClick = onOpenLogs,
             modifier = Modifier.fillMaxWidth()
         )

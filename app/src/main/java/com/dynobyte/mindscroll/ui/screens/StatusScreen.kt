@@ -1,9 +1,6 @@
 package com.dynobyte.mindscroll.ui.screens
 
-import android.Manifest
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +69,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val accessibilityConnected by viewModel.accessibilityConnected.collectAsStateWithLifecycle()
     val screenCaptureRunning by viewModel.screenCaptureRunning.collectAsStateWithLifecycle()
     val lastOcrAt by viewModel.lastOcrAt.collectAsStateWithLifecycle()
-    val serviceRunning by viewModel.collectionServiceRunning.collectAsStateWithLifecycle()
     val reelsStats by viewModel.reelsStats.collectAsStateWithLifecycle()
     val overlayAttached by viewModel.overlayAttached.collectAsStateWithLifecycle()
     val overlayDetailed by viewModel.overlayDetailed.collectAsStateWithLifecycle()
@@ -100,9 +96,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val usageGranted = remember(permissionRefresh) {
         Permissions.usageAccessGranted(context)
     }
-    val notificationsGranted = remember(permissionRefresh) {
-        Permissions.notificationsGranted(context)
-    }
     val overlayGranted = remember(permissionRefresh) {
         Permissions.overlayGranted(context)
     }
@@ -119,17 +112,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     var customInput by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionRefresh++
-        statusMessage = if (granted) {
-            "Notification permission granted."
-        } else {
-            "Notification permission denied. The foreground notification may be hidden."
-        }
-    }
 
     val watchedPackages = remember(watchedEnabled, customPackages) {
         WatchedApps.allKnownPackages().sortedBy { PackageLabels.label(it) }
@@ -167,11 +149,10 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                         )
                         Text(
                             if (collectionEnabled) {
-                                if (serviceRunning) {
-                                    "Armed. Capture starts only while a watched app is open. " +
-                                        "UsageStats polls every 5 s."
+                                if (accessibilityGranted && accessibilityConnected) {
+                                    "Armed. Accessibility is scoped to watched apps; UsageStats syncs on transitions & resume."
                                 } else {
-                                    "Armed, waiting for the foreground service to start."
+                                    "Armed, waiting for the Accessibility service to connect."
                                 }
                             } else {
                                 "Paused. Nothing is captured until you resume."
@@ -185,7 +166,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                         onCheckedChange = { enabled ->
                             viewModel.setCollectionEnabled(enabled)
                             statusMessage = if (enabled) {
-                                "Tracking armed. Keep the notification visible."
+                                "Tracking armed."
                             } else {
                                 "Tracking paused. Nothing is captured."
                             }
@@ -198,7 +179,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MetricChip("scrolls", counters.scrollTotal.toString())
-                    MetricChip("clicks", counters.clickTotal.toString())
                     MetricChip("text", counters.textTotal.toString())
                     MetricChip("sessions", counters.sessionTotal.toString())
                     MetricChip("OCR", counters.ocrTotal.toString())
@@ -215,7 +195,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     } else if (accessibilityGranted) {
                         "Enabled in settings, but the service is not connected yet."
                     } else {
-                        "Required for scroll, click, and text capture."
+                        "Required for scroll and text capture."
                     },
                     actionLabel = "Open",
                     onAction = {
@@ -233,34 +213,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                     actionLabel = "Open",
                     onAction = {
                         Permissions.safeStart(context, Permissions.usageAccessSettingsIntent(context))
-                    }
-                )
-                PermissionRow(
-                    title = "Notifications",
-                    granted = notificationsGranted,
-                    detail = if (notificationsGranted) {
-                        "Foreground collection notification can be shown."
-                    } else {
-                        "Android 13+ needs permission for the persistent notification."
-                    },
-                    actionLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !notificationsGranted
-                    ) {
-                        "Allow"
-                    } else {
-                        "Open"
-                    },
-                    onAction = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !notificationsGranted
-                        ) {
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            Permissions.safeStart(
-                                context,
-                                Permissions.notificationSettingsIntent(context)
-                            )
-                        }
                     }
                 )
                 PermissionRow(
@@ -318,7 +270,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                 )
                 Text(
                     "Per-minute A/C: ${counters.scrollPerMin} scrolls, " +
-                        "${counters.clickPerMin} clicks, ${counters.textPerMin} text, " +
+                        "${counters.textPerMin} text, " +
                         "${counters.sessionPerMin} sessions, ${counters.ocrPerMin} OCR",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -616,7 +568,7 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                             "Needs Android 11 or newer"
                         !autoOcrEnabled -> "Off by toggle"
                         accessibilityGranted && accessibilityConnected ->
-                            "Ready · checkpoints at ~0.6 s, 15 s, 35 s, then every 20 s"
+                            "Ready · checkpoints at 2.5 s, 15 s, 35 s, 60 s (max 4, 3 s cooldown)"
                         else -> "Waiting for the accessibility service"
                     }
                 )

@@ -33,6 +33,9 @@ class OcrCheckpointScheduler(
     private var checkpointIndex = 0
     private var lastOcrTextNormalized: String? = null
 
+    @Volatile
+    private var lastCaptureAttemptElapsed = 0L
+
     // OCR outcome counters for this scheduler instance
     private var ocrSavedCount = 0
     private var ocrDedupedCount = 0
@@ -45,11 +48,13 @@ class OcrCheckpointScheduler(
 
     // Checkpoint targets (ms from reel startElapsed)
     companion object {
-        const val CHECKPOINT_1_MS = 600L
+        const val CHECKPOINT_1_MS = 2_500L
         const val CHECKPOINT_2_MS = 15_000L
         const val CHECKPOINT_3_MS = 35_000L
-        const val CHECKPOINT_TAIL_INTERVAL_MS = 20_000L
-        const val MAX_CHECKPOINTS_PER_REEL = 10
+        const val CHECKPOINT_4_MS = 60_000L
+        const val CHECKPOINT_TAIL_INTERVAL_MS = 25_000L
+        const val MAX_CHECKPOINTS_PER_REEL = 4
+        private const val MIN_CAPTURE_GAP_MS = 3_000L
     }
 
     override fun onReelStarted(reel: CurrentReel) {
@@ -126,13 +131,19 @@ class OcrCheckpointScheduler(
 
         val now = SystemClock.elapsedRealtime()
         val elapsedSinceStart = now - reel.startElapsed
-        val targetElapsed = when {
-            checkpointIndex == 0 -> CHECKPOINT_1_MS
-            checkpointIndex == 1 -> CHECKPOINT_2_MS
-            checkpointIndex == 2 -> CHECKPOINT_3_MS
-            else -> CHECKPOINT_3_MS + (checkpointIndex - 3) * CHECKPOINT_TAIL_INTERVAL_MS
+        val targetElapsed = when (checkpointIndex) {
+            0 -> CHECKPOINT_1_MS
+            1 -> CHECKPOINT_2_MS
+            2 -> CHECKPOINT_3_MS
+            3 -> CHECKPOINT_4_MS
+            else -> CHECKPOINT_4_MS + (checkpointIndex - 3) * CHECKPOINT_TAIL_INTERVAL_MS
         }
-        val delayMs = (targetElapsed - elapsedSinceStart).coerceAtLeast(0L)
+        val minGapDelay = if (lastCaptureAttemptElapsed > 0L) {
+            (lastCaptureAttemptElapsed + MIN_CAPTURE_GAP_MS - now).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val delayMs = maxOf((targetElapsed - elapsedSinceStart).coerceAtLeast(0L), minGapDelay)
 
         nextCheckpointIdx = checkpointIndex + 1
         nextCheckpointAtElapsedMs = targetElapsed
@@ -157,9 +168,12 @@ class OcrCheckpointScheduler(
                 DebugLog.v(TAG, "Comments open at checkpoint fire, skipping reelId=${activeReel.reelId}")
                 return@launch
             }
-            if (!AppPrefs.autoOcrEnabled.value) return@launch
+            if (!AppPrefs.collectionEnabled.value || !AppPrefs.autoOcrEnabled.value) return@launch
+            if (!ReelTracker.inReelsMode.value || ReelTracker.reelsPackage.value != activeReel.packageName) return@launch
+            if (!ReelTracker.screenOn.value) return@launch
             if (!activeReel.packageName.isNotEmpty()) return@launch
 
+            lastCaptureAttemptElapsed = SystemClock.elapsedRealtime()
             captureCheckpoint(activeReel, checkpointIndex + 1, targetElapsed)
         }
     }

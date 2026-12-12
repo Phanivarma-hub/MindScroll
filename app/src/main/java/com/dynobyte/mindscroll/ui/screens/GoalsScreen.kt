@@ -123,7 +123,6 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
     val frequency by viewModel.reminderFrequency.collectAsStateWithLifecycle()
     val language by viewModel.preferredLanguage.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
-    val exitMomentsDismissedCount by viewModel.exitMomentsDismissedCount.collectAsStateWithLifecycle()
 
     var customPkgInput by remember { mutableStateOf("") }
     var customPkgError by remember { mutableStateOf<String?>(null) }
@@ -583,7 +582,6 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
         // 7. Gentle Progress / Milestone Card (Real data only)
         item {
             StitchMilestoneProgressCard(
-                exitMomentsDismissedCount = exitMomentsDismissedCount,
                 hasLateNight = lateNight.hasData,
                 bedtimeHour = bedtimeHour,
                 hasTodayData = dashboard.effectiveTotalDurationMs > 0L
@@ -826,18 +824,11 @@ private fun StitchBedtimeCard(
 
 @Composable
 private fun StitchMilestoneProgressCard(
-    exitMomentsDismissedCount: Int,
     hasLateNight: Boolean,
     bedtimeHour: Int,
     hasTodayData: Boolean
 ) {
     val (mood, title, body, badgeColor) = when {
-        exitMomentsDismissedCount > 0 -> Quad(
-            MindyExpression.EXCITED,
-            "Mindful pauses logged",
-            "$exitMomentsDismissedCount Exit Moment break(s) completed — calm habits stacking up.",
-            MindScrollLime
-        )
         !hasLateNight && hasTodayData -> Quad(
             MindyExpression.HAPPY,
             "Evening boundary intact",

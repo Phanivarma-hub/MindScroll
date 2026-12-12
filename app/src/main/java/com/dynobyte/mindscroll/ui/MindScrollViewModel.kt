@@ -5,17 +5,14 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dynobyte.mindscroll.BuildConfig
-import com.dynobyte.mindscroll.collectors.CollectionService
 import com.dynobyte.mindscroll.collectors.UsageCollector
 import com.dynobyte.mindscroll.data.AppSession
 import com.dynobyte.mindscroll.data.CaptureReadiness
-import com.dynobyte.mindscroll.data.ClickEvent
 import com.dynobyte.mindscroll.data.JsonCodec
 import com.dynobyte.mindscroll.data.LateNightSummary
 import com.dynobyte.mindscroll.data.LocalMindScrollReadRepository
 import com.dynobyte.mindscroll.data.MindScrollReadRepository
 import com.dynobyte.mindscroll.data.MultiDayTrendsSnapshot
-import com.dynobyte.mindscroll.data.NudgeEvent
 import com.dynobyte.mindscroll.data.OcrSnapshot
 import com.dynobyte.mindscroll.data.PackageCount
 import com.dynobyte.mindscroll.data.ReelDigestEntity
@@ -33,19 +30,25 @@ import com.dynobyte.mindscroll.debug.DatasetReplay
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.HealthState
-import com.dynobyte.mindscroll.debug.LogLevel
 import com.dynobyte.mindscroll.debug.ReplaySummary
+import com.dynobyte.mindscroll.decide.ActionLauncher
+import com.dynobyte.mindscroll.decide.ActivityRecommender
+import com.dynobyte.mindscroll.decide.GuidanceCoordinator
 import com.dynobyte.mindscroll.decide.IntelligenceDebug
 import com.dynobyte.mindscroll.decide.IntelligenceState
+import com.dynobyte.mindscroll.decide.LlmClient
+import com.dynobyte.mindscroll.decide.RecommendationContext
+import com.dynobyte.mindscroll.decide.SessionReelSample
+import com.dynobyte.mindscroll.decide.daypartForHour
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
-import com.dynobyte.mindscroll.interventions.InterventionCoordinator
-import com.dynobyte.mindscroll.interventions.NudgeOutcomes
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
 import java.io.File
+import java.util.Calendar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +81,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 reelDwellMs = 0L,
                 quickSkipCount = 0,
                 scrollCount = 0,
-                engagementClickCount = 0,
                 appBreakdowns = emptyList()
             )
         )
@@ -108,11 +110,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 collectionEnabled = AppPrefs.collectionEnabled.value,
                 accessibilityEnabled = false,
                 usageAccessEnabled = false,
-                notificationsEnabled = false,
                 overlayEnabled = false,
                 overlayAttached = HealthState.overlayAttached.value,
                 batteryUnrestricted = false,
-                serviceRunning = HealthState.collectionServiceRunning.value,
                 accessibilityConnected = HealthState.accessibilityConnected.value,
                 screenCaptureRunning = HealthState.screenCaptureRunning.value,
                 watchedPackages = WatchedApps.enabled.value,
@@ -181,32 +181,12 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val preferredLanguage: StateFlow<String> = AppPrefs.preferredLanguage
     val dailyUsageTargetMinutes: StateFlow<Int> = AppPrefs.dailyUsageTargetMinutes
     val humorEnabled: StateFlow<Boolean> = AppPrefs.humorEnabled
-    val exitMomentsEnabled: StateFlow<Boolean> = AppPrefs.exitMomentsEnabled
-    val exitMomentFrequency: StateFlow<String> = AppPrefs.exitMomentFrequency
-    val exitMomentsMutedUntilMs: StateFlow<Long> = AppPrefs.exitMomentsMutedUntilMs
-    val exitMomentsDismissedCount: StateFlow<Int> = AppPrefs.exitMomentsDismissedCount
-    val interventionsEnabled: StateFlow<Boolean> = AppPrefs.interventionsEnabled
-    val nudgeThresholdMinutes: StateFlow<Int> = AppPrefs.nudgeThresholdMinutes
-    val nudgeCooldownMinutes: StateFlow<Int> = AppPrefs.nudgeCooldownMinutes
-    val quietHoursEnabled: StateFlow<Boolean> = AppPrefs.quietHoursEnabled
-    val quietHoursStartHour: StateFlow<Int> = AppPrefs.quietHoursStartHour
-    val quietHoursEndHour: StateFlow<Int> = AppPrefs.quietHoursEndHour
-    val nudgeSnoozedUntilMs: StateFlow<Long> = AppPrefs.nudgeSnoozedUntilMs
-
-    val pendingNudge: StateFlow<NudgeEvent?> =
-        repository.observePendingNudge()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    val nudgeHistory: StateFlow<List<NudgeEvent>> =
-        repository.observeRecentNudges(50)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val collectionEnabled: StateFlow<Boolean> = AppPrefs.collectionEnabled
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
     val discoveryMode: StateFlow<Boolean> = AppPrefs.discoveryMode
-    val verboseLogging: StateFlow<Boolean> = AppPrefs.verboseLogging
     val autoOcrEnabled: StateFlow<Boolean> = AppPrefs.autoOcrEnabled
 
     val overlayAttached: StateFlow<Boolean> = HealthState.overlayAttached
@@ -230,6 +210,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _logoutInProgress = MutableStateFlow(false)
     val logoutInProgress: StateFlow<Boolean> = _logoutInProgress.asStateFlow()
+
+    private val _activityTestBusy = MutableStateFlow(false)
+    val activityTestBusy: StateFlow<Boolean> = _activityTestBusy.asStateFlow()
 
     fun setOverlayDetailed(detailed: Boolean) {
         AppPrefs.setOverlayDetailed(detailed)
@@ -267,20 +250,140 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         _groupByReel.value = !_groupByReel.value
     }
 
+    fun testActivityRecommendation() {
+        if (_activityTestBusy.value) {
+            DebugLog.w("MS_DECIDE", "TEST_LLM_IGNORED reason=already-busy")
+            return
+        }
+        _activityTestBusy.value = true
+        val coordinatorAtClick = GuidanceCoordinator.current()
+        DebugLog.i(
+            "MS_DECIDE",
+            "TEST_LLM_CLICKED coordinatorAttached=${coordinatorAtClick != null}"
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val recentDigests = repository.getRecentReelDigests(ActivityRecommender.MAX_SESSION_DIGESTS)
+                val samples = if (recentDigests.isNotEmpty()) {
+                    val recentViews = repository.getRecentReelViews(30)
+                    val paired = ActivityRecommender.pairSessionDigests(
+                        views = recentViews,
+                        digests = recentDigests,
+                        limit = ActivityRecommender.MAX_SESSION_DIGESTS
+                    )
+                    paired.ifEmpty {
+                        recentDigests.map {
+                            SessionReelSample(
+                                topic = it.topic,
+                                place = it.place,
+                                topPhrases = JsonCodec.decodeLines(it.topPhrases),
+                                dwellMs = 12_000L
+                            )
+                        }
+                    }
+                } else {
+                    sampleTestReels()
+                }
+                val totalMs = samples.sumOf { it.dwellMs }
+                val sessionReels = maxOf(ReelTracker.stats.value.sessionCount, samples.size)
+                val sessionMinutes = if (totalMs <= 0L) {
+                    1
+                } else {
+                    ((totalMs + 30_000L) / 60_000L).toInt().coerceAtLeast(1)
+                }
+                val context = RecommendationContext(
+                    daypart = daypartForHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
+                    sessionReels = sessionReels,
+                    sessionMinutes = sessionMinutes,
+                    samples = samples
+                )
+                val coordinator = GuidanceCoordinator.current()
+                DebugLog.i(
+                    "MS_DECIDE",
+                    "TEST_LLM_DISPATCH coordinator=${coordinator != null} " +
+                        "digests=${recentDigests.size} samples=${samples.size}"
+                )
+                if (coordinator != null) {
+                    coordinator.testRecommendation(context)
+                } else {
+                    IntelligenceState.update {
+                        it.copy(
+                            lastRecommendationStatus = "Testing Groq request...",
+                            lastRecommendationAttemptAt = System.currentTimeMillis()
+                        )
+                    }
+                    val recommender = ActivityRecommender(LlmClient())
+                    recommender.restore(
+                        repository.getModelState(ActivityRecommender.STATE_KEY)?.weightsJson
+                    )
+                    val result = recommender.getRecommendationWithResult(context)
+                    val rec = result.recommendation
+                    DebugLog.i(
+                        "MS_DECIDE",
+                        "TEST_LLM_DONE success=${rec != null} type=${rec?.type?.wireName ?: "-"} " +
+                            "activity=${rec?.activity ?: "-"}"
+                    )
+                    IntelligenceState.update { debug ->
+                        debug.copy(
+                            lastRecommendation = rec ?: debug.lastRecommendation,
+                            lastRecommendationStatus = if (rec != null) {
+                                "Test OK (accessibility off): ${rec.activity}"
+                            } else {
+                                "Test failed: ${result.errorReason ?: "LLM returned invalid response"}"
+                            },
+                            lastRecommendationAttemptAt = System.currentTimeMillis(),
+                            lastLlmRequest = result.rawRequest,
+                            lastLlmResponse = result.rawResponse.ifBlank {
+                                result.errorReason.orEmpty()
+                            },
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    }
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                val msg = "Test error: ${t.message ?: t.javaClass.simpleName}"
+                DebugLog.e("MS_DECIDE", msg, t)
+                IntelligenceState.update {
+                    it.copy(
+                        lastRecommendationStatus = msg,
+                        lastRecommendationAttemptAt = System.currentTimeMillis()
+                    )
+                }
+            } finally {
+                _activityTestBusy.value = false
+            }
+        }
+    }
+
+    fun openRecommendationLink(url: String) {
+        ActionLauncher(app).launch(url)
+    }
+
+    private fun sampleTestReels(): List<SessionReelSample> = listOf(
+        SessionReelSample("cooking", "hyderabad", listOf("dum biryani", "slow cook"), 95_000L),
+        SessionReelSample("cooking", "hyderabad", listOf("dum biryani", "masala tea"), 80_000L),
+        SessionReelSample("cooking", null, listOf("crispy dosa", "quick chutney"), 75_000L),
+        SessionReelSample("cooking", null, listOf("slow cook", "spice blend"), 60_000L),
+        SessionReelSample("fitness", null, listOf("mobility flow", "core workout"), 45_000L),
+        SessionReelSample("fitness", null, listOf("pushup form", "stretch routine"), 40_000L),
+        SessionReelSample("tech", null, listOf("kotlin tips", "android ui"), 35_000L),
+        SessionReelSample("tech", null, listOf("clean code", "kotlin tips"), 25_000L),
+        SessionReelSample("music", null, listOf("acoustic guitar", "lofi beat"), 20_000L),
+        SessionReelSample("comedy", null, listOf("quick skit"), 2_000L)
+    )
+
     val watchedEnabled: StateFlow<Set<String>> = WatchedApps.enabled
     val customPackages: StateFlow<Set<String>> = WatchedApps.custom
 
     val counters: StateFlow<com.dynobyte.mindscroll.debug.CounterSnapshot> = Counters.state
-    val logs: StateFlow<List<com.dynobyte.mindscroll.debug.LogLine>> = DebugLog.lines
     val foreground: StateFlow<com.dynobyte.mindscroll.collectors.ForegroundInfo?> =
         com.dynobyte.mindscroll.collectors.ForegroundTracker.current
     val accessibilityConnected: StateFlow<Boolean> = HealthState.accessibilityConnected
     val screenCaptureRunning: StateFlow<Boolean> = HealthState.screenCaptureRunning
     val lastOcrAt: StateFlow<Long?> = HealthState.lastOcrAt
-    val collectionServiceRunning: StateFlow<Boolean> = HealthState.collectionServiceRunning
 
     private val recentScrolls = repository.observeRecentScrolls(120)
-    private val recentClicks = repository.observeRecentClicks(120)
     private val recentTexts = repository.observeRecentTextSnapshots(60)
     private val recentSessionRows = repository.observeRecentSessions(60)
     private val recentOcr = repository.observeRecentOcrSnapshots(60)
@@ -289,12 +392,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val tableCounts: StateFlow<TableCounts> = combine(
         combine(
             repository.observeScrollTotal(),
-            repository.observeClickTotal(),
             repository.observeTextTotal(),
             repository.observeSessionTotal(),
             repository.observeOcrTotal()
-        ) { scrolls, clicks, texts, sessions, ocr ->
-            TableCounts(scrolls, clicks, texts, sessions, ocr)
+        ) { scrolls, texts, sessions, ocr ->
+            TableCounts(scrolls = scrolls, texts = texts, sessions = sessions, ocr = ocr)
         },
         repository.observeReelCountSince(0) // total reel count
     ) { partial, reels ->
@@ -302,39 +404,19 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TableCounts())
 
     val liveFeed: StateFlow<List<FeedItem>> = combine(
-        combine(
-            recentScrolls,
-            recentClicks,
-            recentTexts,
-            recentSessionRows,
-            recentOcr
-        ) { scrolls, clicks, texts, sessions, ocr ->
-            buildList {
-                scrolls.forEach { add(it.toFeedItem()) }
-                clicks.forEach { add(it.toFeedItem()) }
-                texts.forEach { add(it.toFeedItem()) }
-                sessions.forEach { add(it.toFeedItem()) }
-                ocr.forEach { add(it.toFeedItem()) }
-            }
-        },
+        recentScrolls,
+        recentTexts,
+        recentSessionRows,
+        recentOcr,
         recentReels
-    ) { base, reels ->
-        base + reels.map { it.toFeedItem() }
-    }.combine(DebugLog.lines) { base, logLines ->
-        val errors = logLines
-            .filter { it.level == LogLevel.E }
-            .takeLast(100)
-            .mapIndexed { index, line ->
-                FeedItem(
-                    id = "log-${line.timestamp}-$index",
-                    type = FeedType.ERROR,
-                    timestamp = line.timestamp,
-                    packageName = "",
-                    summary = "ERROR ${line.message.lineSequence().first().take(140)}",
-                    detail = "${line.tag}: ${line.message}"
-                )
-            }
-        (base + errors)
+    ) { scrolls, texts, sessions, ocr, reels ->
+        buildList {
+            scrolls.forEach { add(it.toFeedItem()) }
+            texts.forEach { add(it.toFeedItem()) }
+            sessions.forEach { add(it.toFeedItem()) }
+            ocr.forEach { add(it.toFeedItem()) }
+            reels.forEach { add(it.toFeedItem()) }
+        }
             .sortedByDescending { it.timestamp }
             .take(300)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -346,7 +428,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             repository.observeTextCountsByPackage(since24h),
             repository.observeTextCaptionCountsByPackage(since24h),
             repository.observeTextHashtagCountsByPackage(since24h),
-            repository.observeEngagementClickCountsByPackage(since24h),
             repository.observeOcrCountsByPackage(since24h),
             repository.observeReelCountsByPackage(since24h),
             repository.observeOcrCheckpointCountsByPackage(since24h)
@@ -358,10 +439,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             text = arrays[2].toMap(),
             caption = arrays[3].toMap(),
             hashtags = arrays[4].toMap(),
-            engagement = arrays[5].toMap(),
-            ocr = arrays[6].toMap(),
-            reels = arrays[7].toMap(),
-            ocrCheckpoints = arrays[8].toMap()
+            ocr = arrays[5].toMap(),
+            reels = arrays[6].toMap(),
+            ocrCheckpoints = arrays[7].toMap()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MatrixCounts())
 
@@ -377,10 +457,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         repository.observeScrollsSince(todayStart)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val todayEngagementClicks: StateFlow<List<ClickEvent>> =
-        repository.observeEngagementClicksSince(todayStart)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     fun latestText(packageName: String): Flow<TextSnapshot?> =
         repository.observeLatestTextSnapshot(packageName)
 
@@ -390,9 +466,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun giveConsent() {
         AppPrefs.setConsentGiven(true)
         AppPrefs.setOnboardingStep(10)
-        if (AppPrefs.collectionEnabled.value) {
-            CollectionService.start(app)
-        }
         DebugLog.i("MS_UI", "Onboarding consent accepted")
     }
 
@@ -427,76 +500,13 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun addAlternativeActivity(activity: String): String? = AppPrefs.addAlternativeActivity(activity)
 
-    fun setExitMomentsEnabled(enabled: Boolean) = AppPrefs.setExitMomentsEnabled(enabled)
-
-    fun setExitMomentFrequency(frequency: String) = AppPrefs.setExitMomentFrequency(frequency)
-
-    fun muteExitMomentsFor24Hours() {
-        val until = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
-        AppPrefs.setExitMomentsMutedUntilMs(until)
-    }
-
-    fun unmuteExitMoments() = AppPrefs.setExitMomentsMutedUntilMs(0L)
-
-    fun recordExitMomentCompleted() = AppPrefs.incrementExitMomentsDismissed()
-
-    fun setInterventionsEnabled(enabled: Boolean) = AppPrefs.setInterventionsEnabled(enabled)
-
-    fun setNudgeThresholdMinutes(minutes: Int) = AppPrefs.setNudgeThresholdMinutes(minutes)
-
-    fun setNudgeCooldownMinutes(minutes: Int) = AppPrefs.setNudgeCooldownMinutes(minutes)
-
-    fun setQuietHoursEnabled(enabled: Boolean) = AppPrefs.setQuietHoursEnabled(enabled)
-
-    fun setQuietHoursStartHour(hour24: Int) = AppPrefs.setQuietHoursStartHour(hour24)
-
-    fun setQuietHoursEndHour(hour24: Int) = AppPrefs.setQuietHoursEndHour(hour24)
-
-    fun clearNudgeSnooze() = AppPrefs.setNudgeSnoozedUntilMs(0L)
-
-    fun acceptNudge(nudgeId: Long) {
-        viewModelScope.launch {
-            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.ACCEPTED)
-            InterventionCoordinator.cancelNotification(app)
-        }
-    }
-
-    fun snoozeNudge(nudgeId: Long, minutes: Int = 15) {
-        viewModelScope.launch {
-            val until = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
-            AppPrefs.setNudgeSnoozedUntilMs(until)
-            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.SNOOZED)
-            InterventionCoordinator.cancelNotification(app)
-        }
-    }
-
-    fun dismissNudge(nudgeId: Long) {
-        viewModelScope.launch {
-            repository.updateNudgeOutcome(nudgeId, NudgeOutcomes.DISMISSED)
-            InterventionCoordinator.cancelNotification(app)
-        }
-    }
-
-    fun markNudgeFeedback(nudgeId: Long, helpful: Boolean) {
-        val outcome = if (helpful) NudgeOutcomes.HELPFUL else NudgeOutcomes.NOT_HELPFUL
-        viewModelScope.launch {
-            repository.updateNudgeOutcome(nudgeId, outcome)
-        }
-    }
-
-    fun triggerPreviewNudge() {
-        viewModelScope.launch {
-            val pkg = WatchedApps.enabled.value.firstOrNull() ?: WatchedApps.INSTAGRAM
-            InterventionCoordinator(app, repository).triggerManualPreview(pkg)
-        }
-    }
-
     fun setCollectionEnabled(enabled: Boolean) {
         AppPrefs.setCollectionEnabled(enabled)
-        if (enabled) {
-            CollectionService.start(app)
-        } else {
-            CollectionService.stop(app)
+        if (!enabled) {
+            ReelTracker.onCollectionDisabled()
+            viewModelScope.launch(Dispatchers.IO) {
+                UsageCollector.stop(repository)
+            }
         }
         DebugLog.i("MS_UI", "Collection ${if (enabled) "ON" else "OFF"}")
     }
@@ -509,13 +519,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun setOverlayEnabled(enabled: Boolean) {
         AppPrefs.setOverlayEnabled(enabled)
         DebugLog.i("MS_UI", "Reel overlay ${if (enabled) "enabled" else "disabled"}")
-    }
-
-    fun setVerboseLogging(enabled: Boolean) {
-        val effective = enabled && BuildConfig.DEBUG
-        AppPrefs.setVerboseLogging(enabled)
-        DebugLog.verbose = effective
-        DebugLog.i("MS_UI", "Verbose per-node logging=$effective")
     }
 
     fun toggleWatched(packageName: String) {
@@ -558,8 +561,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     suspend fun exportCsv(): List<File> = Exporter.exportCsv(app, repository)
 
-    suspend fun shareLogsFile(): File = Exporter.writeLogsTxt(app)
-
     /**
      * Runs the local dataset replay against a user-picked `reels.jsonl`. The SAF grant
      * is read-only and temporary; the file is not copied into the app's storage.
@@ -601,7 +602,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             try {
                 setCollectionEnabled(false)
-                InterventionCoordinator.cancelNotification(app)
                 ReelTracker.resetSession()
                 _manualGroundTruth.value = 0
                 _groupByReel.value = false
@@ -620,7 +620,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         repository.clearAll()
         Exporter.clearExports(app)
         Counters.reset()
-        DebugLog.clear()
     }
 
     fun simulateEvents() {
@@ -631,11 +630,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 "Simulated Shorts caption with #roblox #shorts",
                 "android.widget.TextView",
                 "com.google.android.youtube:id/caption"
-            ),
-            TextItem(
-                "Like",
-                "android.widget.ImageView",
-                "com.google.android.youtube:id/like_button"
             )
         )
         repository.insertScroll(
@@ -647,16 +641,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 fromIndex = 0,
                 toIndex = 1,
                 itemCount = 10
-            )
-        )
-        repository.insertClick(
-            ClickEvent(
-                timestamp = now - 2_000,
-                packageName = pkg,
-                contentDescription = "Like this video",
-                text = "Like",
-                viewId = "com.google.android.youtube:id/like_button",
-                isEngagement = true
             )
         )
         repository.insertText(
@@ -707,20 +691,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             "scrollDeltaY=$scrollDeltaY\nfromIndex=$fromIndex\ntoIndex=$toIndex\n" +
             "itemCount=$itemCount"
     )
-
-    private fun ClickEvent.toFeedItem(): FeedItem {
-        val label = text ?: contentDescription ?: ""
-        return FeedItem(
-            id = "click-$id",
-            type = FeedType.CLICK,
-            timestamp = timestamp,
-            packageName = packageName,
-            summary = "CLICK engagement=$isEngagement ${label.take(90)}",
-            detail = "timestamp=$timestamp\npackage=$packageName\n" +
-                "isEngagement=$isEngagement\nviewId=${viewId ?: "-"}\n" +
-                "text=${text ?: "-"}\ncontentDescription=${contentDescription ?: "-"}"
-        )
-    }
 
     private fun TextSnapshot.toFeedItem(): FeedItem {
         val items = JsonCodec.decodeTextItems(itemsJson)
@@ -778,7 +748,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             detail = "package=$packageName\nauthor=$author\nstart=${TimeFormat.formatDateTime(startEpoch)}\n" +
                 "end=${TimeFormat.formatDateTime(endEpoch)}\ndwellMs=$dwellMs\ndwellClass=$dwellClass\n" +
                 "reelKey=$reelKey\nlikeCount=${likeCountText ?: "-"}\nindex=$indexAtStart\n" +
-                "direction=$direction\ncommentsOpen=$commentsOpen\nengaged=$engaged\n" +
+                "direction=$direction\ncommentsOpen=$commentsOpen\n" +
                 "reelSessionId=$reelSessionId\nreelId=$reelId"
         )
     }

@@ -1,7 +1,7 @@
 package com.dynobyte.mindscroll.ui
 
 enum class FeedType {
-    SCROLL, CLICK, TEXT, SESSION, OCR, REEL, ERROR
+    SCROLL, TEXT, SESSION, OCR, REEL
 }
 
 data class FeedItem(
@@ -15,7 +15,6 @@ data class FeedItem(
 
 data class TableCounts(
     val scrolls: Int = 0,
-    val clicks: Int = 0,
     val texts: Int = 0,
     val sessions: Int = 0,
     val ocr: Int = 0,
@@ -28,7 +27,6 @@ data class MatrixCounts(
     val text: Map<String, Int> = emptyMap(),
     val caption: Map<String, Int> = emptyMap(),
     val hashtags: Map<String, Int> = emptyMap(),
-    val engagement: Map<String, Int> = emptyMap(),
     val ocr: Map<String, Int> = emptyMap(),
     val reels: Map<String, Int> = emptyMap(),
     val ocrCheckpoints: Map<String, Int> = emptyMap()

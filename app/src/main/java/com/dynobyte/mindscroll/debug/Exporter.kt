@@ -20,7 +20,6 @@ data class ExportBundle(
     val packageName: String,
     val watchedApps: List<String>,
     val scrollEvents: List<com.dynobyte.mindscroll.data.ScrollEvent>,
-    val clickEvents: List<com.dynobyte.mindscroll.data.ClickEvent>,
     val textSnapshots: List<com.dynobyte.mindscroll.data.TextSnapshot>,
     val appSessions: List<com.dynobyte.mindscroll.data.AppSession>,
     val ocrSnapshots: List<com.dynobyte.mindscroll.data.OcrSnapshot>,
@@ -31,7 +30,6 @@ data class ExportBundle(
     val wordAuthors: List<com.dynobyte.mindscroll.data.WordAuthorEntity>,
     val wordPairs: List<com.dynobyte.mindscroll.data.WordPairEntity>,
     val savedReels: List<com.dynobyte.mindscroll.data.SavedReelEntity>,
-    val logs: List<LogLine>,
     val dailySummaries: List<com.dynobyte.mindscroll.data.DailySummary> = emptyList()
 )
 
@@ -54,7 +52,6 @@ object Exporter {
                 packageName = BuildConfig.APPLICATION_ID,
                 watchedApps = WatchedApps.enabled.value.toList(),
                 scrollEvents = all.scrollEvents,
-                clickEvents = all.clickEvents,
                 textSnapshots = all.textSnapshots,
                 appSessions = all.appSessions,
                 ocrSnapshots = all.ocrSnapshots,
@@ -65,7 +62,6 @@ object Exporter {
                 wordAuthors = wordAuthors,
                 wordPairs = wordPairs,
                 savedReels = savedReels,
-                logs = DebugLog.lines.value,
                 dailySummaries = all.dailySummaries
             )
             val file = File(
@@ -96,21 +92,6 @@ object Exporter {
                         it.id, it.timestamp, it.packageName, it.gapMs, it.scrollDeltaY,
                         it.fromIndex, it.toIndex, it.itemCount, it.countedAsReel,
                         it.rawScrollSeq, it.reelId
-                    )
-                }
-            )
-
-            val clickFile = File(dir, "click_events.csv")
-            writeCsv(
-                clickFile,
-                listOf(
-                    "id", "timestamp", "packageName", "contentDescription", "text",
-                    "viewId", "isEngagement", "reelId"
-                ),
-                all.clickEvents.map {
-                    listOf(
-                        it.id, it.timestamp, it.packageName, it.contentDescription,
-                        it.text, it.viewId, it.isEngagement, it.reelId
                     )
                 }
             )
@@ -165,28 +146,14 @@ object Exporter {
                 listOf(
                     "id", "packageName", "reelKey", "author", "startEpoch", "endEpoch",
                     "dwellMs", "dwellClass", "likeCountText", "indexAtStart", "direction",
-                    "commentsOpen", "engaged", "reelSessionId", "reelId"
+                    "commentsOpen", "reelSessionId", "reelId"
                 ),
                 all.reelViews.map {
                     listOf(
                         it.id, it.packageName, it.reelKey, it.author, it.startEpoch,
                         it.endEpoch, it.dwellMs, it.dwellClass, it.likeCountText,
-                        it.indexAtStart, it.direction, it.commentsOpen, it.engaged,
+                        it.indexAtStart, it.direction, it.commentsOpen,
                         it.reelSessionId, it.reelId
-                    )
-                }
-            )
-
-            val logsFile = File(dir, "logs.csv")
-            writeCsv(
-                logsFile,
-                listOf("timestamp", "level", "tag", "message"),
-                DebugLog.lines.value.map {
-                    listOf(
-                        TimeFormat.formatClock(it.timestamp),
-                        it.level.name,
-                        it.tag,
-                        it.message
                     )
                 }
             )
@@ -280,36 +247,26 @@ object Exporter {
                 summaryFile,
                 listOf(
                     "dayStartMs", "packageName", "sessionCount", "sessionDurationMs",
-                    "reelCount", "reelDwellMs", "scrollCount", "engagementClickCount",
+                    "reelCount", "reelDwellMs", "scrollCount",
                     "lateNightDurationMs", "updatedAtMs"
                 ),
                 all.dailySummaries.map {
                     listOf(
                         it.dayStartMs, it.packageName, it.sessionCount, it.sessionDurationMs,
-                        it.reelCount, it.reelDwellMs, it.scrollCount, it.engagementClickCount,
+                        it.reelCount, it.reelDwellMs, it.scrollCount,
                         it.lateNightDurationMs, it.updatedAtMs
                     )
                 }
             )
 
             val files = listOf(
-                scrollFile, clickFile, textFile, sessionFile, ocrFile, reelFile,
-                logsFile, reelDigestFile, modelStateFile,
+                scrollFile, textFile, sessionFile, ocrFile, reelFile,
+                reelDigestFile, modelStateFile,
                 wordStatFile, wordAuthorFile, wordPairFile, savedReelFile, summaryFile
             )
             DebugLog.i("MS_UI", "Exported CSV files to ${dir.absolutePath}")
             files
         }
-
-    suspend fun writeLogsTxt(context: Context): File = withContext(Dispatchers.IO) {
-        val file = File(
-            exportsDir(context),
-            "mindscroll_logs_${TimeFormat.exportStamp()}.txt"
-        )
-        file.writeText(DebugLog.asText())
-        DebugLog.i("MS_UI", "Wrote logs: ${file.absolutePath}")
-        file
-    }
 
     suspend fun clearExports(context: Context) = withContext(Dispatchers.IO) {
         File(context.cacheDir, "exports").deleteRecursively()

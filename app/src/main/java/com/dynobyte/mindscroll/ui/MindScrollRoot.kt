@@ -58,10 +58,8 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.screens.DevDiagnosticEntries
-import com.dynobyte.mindscroll.ui.screens.ExitMomentsScreen
 import com.dynobyte.mindscroll.ui.screens.GoalsScreen
 import com.dynobyte.mindscroll.ui.screens.HomeScreen
-import com.dynobyte.mindscroll.ui.screens.InterventionsScreen
 import com.dynobyte.mindscroll.ui.screens.LiveFeedScreen
 import com.dynobyte.mindscroll.ui.screens.LogsExportScreen
 import com.dynobyte.mindscroll.ui.screens.OnboardingScreen
@@ -101,9 +99,7 @@ private val mainDestinations = listOf(
 
 @Composable
 fun MindScrollRoot(
-    viewModel: MindScrollViewModel = viewModel(),
-    requestedRoute: String? = null,
-    onRequestedRouteHandled: () -> Unit = {}
+    viewModel: MindScrollViewModel = viewModel()
 ) {
     val consentGiven by viewModel.consentGiven.collectAsStateWithLifecycle()
     if (!consentGiven) {
@@ -118,19 +114,8 @@ fun MindScrollRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "home"
     val isDevRoute = currentRoute.startsWith("dev/")
-    val isFullFocusRoute = currentRoute.startsWith("session_detail/") ||
-        currentRoute == "exit_moments" ||
-        currentRoute == "interventions"
+    val isFullFocusRoute = currentRoute.startsWith("session_detail/")
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    LaunchedEffect(consentGiven, requestedRoute) {
-        if (consentGiven && requestedRoute != null) {
-            navController.navigate(requestedRoute) {
-                launchSingleTop = true
-            }
-            onRequestedRouteHandled()
-        }
-    }
 
     LaunchedEffect(currentRoute) {
         viewModel.refreshConsumerSignals()
@@ -209,42 +194,7 @@ fun MindScrollRoot(
                     viewModel = viewModel,
                     onOpenStatusDiagnostics = { openDevRoute("dev/status") },
                     onOpenTrends = { navigateMainTab("trends") },
-                    onOpenGoals = { navigateMainTab("goals") },
-                    onOpenExitMoments = {
-                        navController.navigate("exit_moments") {
-                            launchSingleTop = true
-                        }
-                    },
-                    onOpenInterventions = {
-                        navController.navigate("interventions") {
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-            composable("exit_moments") {
-                ExitMomentsScreen(
-                    viewModel = viewModel,
-                    onBack = {
-                        if (navController.currentBackStackEntry?.destination?.route == "exit_moments") {
-                            navController.popBackStack()
-                        }
-                    }
-                )
-            }
-            composable("interventions") {
-                InterventionsScreen(
-                    viewModel = viewModel,
-                    onBack = {
-                        if (navController.currentBackStackEntry?.destination?.route == "interventions") {
-                            navController.popBackStack()
-                        }
-                    },
-                    onOpenExitMoments = {
-                        navController.navigate("exit_moments") {
-                            launchSingleTop = true
-                        }
-                    }
+                    onOpenGoals = { navigateMainTab("goals") }
                 )
             }
             composable("trends") {

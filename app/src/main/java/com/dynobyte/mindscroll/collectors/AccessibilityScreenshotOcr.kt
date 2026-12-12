@@ -3,8 +3,6 @@ package com.dynobyte.mindscroll.collectors
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
 import androidx.annotation.RequiresApi
@@ -19,7 +17,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,11 +33,12 @@ private const val TAG = "MS_B"
  * memory: the hardware buffer is closed and every bitmap is recycled after recognition.
  */
 class AccessibilityScreenshotOcr(
-    private val service: AccessibilityService
+    private val service: AccessibilityService,
+    private val isOverlayBlocking: () -> Boolean = { false }
 ) : OcrCapturer {
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: Executor = Executor { command -> mainHandler.post(command) }
+    // Offload screenshot hardware-buffer copies from the main thread to avoid UI jank.
+    private val screenshotExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private val recognizer: TextRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -56,6 +56,15 @@ class AccessibilityScreenshotOcr(
         if (!Permissions.isScreenOn(service)) {
             Counters.recordOcrSkipped()
             DebugLog.v(TAG, "OCR one-shot skip reason=screen-off")
+            return null
+        }
+        if (isOverlayBlocking()) {
+            DebugLog.v(TAG, "OCR one-shot skip reason=nudge-overlay")
+            return null
+        }
+        val activePackage = activeWindowPackage()
+        if (activePackage != null && activePackage != packageName) {
+            DebugLog.v(TAG, "OCR one-shot skip reason=off-app active=$activePackage expected=$packageName")
             return null
         }
 
@@ -160,7 +169,7 @@ class AccessibilityScreenshotOcr(
         }
 
         try {
-            service.takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, screenshotExecutor, callback)
         } catch (t: Throwable) {
             Counters.recordError()
             DebugLog.e(TAG, "takeScreenshot call failed", t)
@@ -187,7 +196,29 @@ class AccessibilityScreenshotOcr(
         addOnCanceledListener { continuation.cancel() }
     }
 
+    private fun activeWindowPackage(): String? {
+        return try {
+            val root = service.rootInActiveWindow ?: return null
+            try {
+                root.packageName?.toString()
+            } finally {
+                try {
+                    root.recycle()
+                } catch (_: Throwable) {
+                    // Already recycled.
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun release() {
+        try {
+            screenshotExecutor.shutdownNow()
+        } catch (_: Throwable) {
+            // Ignore shutdown failure.
+        }
         try {
             recognizer.close()
         } catch (_: Throwable) {
@@ -196,7 +227,7 @@ class AccessibilityScreenshotOcr(
     }
 
     private companion object {
-        /** Recognition speed matters more than small text on a phone screen. */
-        const val MAX_OCR_WIDTH = 720
+        /** Recognition speed and thermal efficiency matter more than fine-print resolution. */
+        const val MAX_OCR_WIDTH = 540
     }
 }

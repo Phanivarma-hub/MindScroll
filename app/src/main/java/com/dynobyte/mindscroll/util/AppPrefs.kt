@@ -17,7 +17,6 @@ object AppPrefs {
     private const val KEY_OVERLAY_X = "overlay_x"
     private const val KEY_OVERLAY_Y = "overlay_y"
     private const val KEY_DISCOVERY = "discovery_mode"
-    private const val KEY_VERBOSE = "verbose_logging"
     private const val KEY_AUTO_OCR = "auto_ocr_enabled"
     private const val KEY_ONBOARDING_STEP = "onboarding_step"
     private const val KEY_USER_NAME = "user_display_name"
@@ -31,20 +30,9 @@ object AppPrefs {
     private const val KEY_LANGUAGE = "preferred_language"
     private const val KEY_DAILY_TARGET_MINUTES = "daily_usage_target_minutes"
     private const val KEY_HUMOR_ENABLED = "humor_enabled"
-    private const val KEY_EXIT_MOMENTS_ENABLED = "exit_moments_enabled"
-    private const val KEY_EXIT_MOMENT_FREQ = "exit_moment_frequency"
-    private const val KEY_EXIT_MUTED_UNTIL = "exit_moments_muted_until_ms"
-    private const val KEY_EXIT_DISMISSED_COUNT = "exit_moments_dismissed_count"
-    private const val KEY_INTERVENTIONS_ENABLED = "interventions_enabled"
-    private const val KEY_NUDGE_THRESHOLD_MIN = "nudge_threshold_minutes"
-    private const val KEY_NUDGE_COOLDOWN_MIN = "nudge_cooldown_minutes"
-    private const val KEY_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
-    private const val KEY_QUIET_START_HOUR = "quiet_hours_start_hour"
-    private const val KEY_QUIET_END_HOUR = "quiet_hours_end_hour"
-    private const val KEY_NUDGE_SNOOZED_UNTIL = "nudge_snoozed_until_ms"
-    private const val KEY_LAST_NUDGE_AT = "last_nudge_triggered_at_ms"
     private const val KEY_BASELINE_RESET_AT = "baseline_reset_at_ms"
     private const val KEY_BASELINE_SNAPSHOT_JSON = "baseline_snapshot_json"
+    private const val KEY_LAST_USAGE_SYNC_MS = "last_usage_sync_ms"
 
     private const val MAX_NAME_LENGTH = 32
     private const val MAX_ACTIVITY_LENGTH = 40
@@ -94,42 +82,6 @@ object AppPrefs {
     private val _humorEnabled = MutableStateFlow(true)
     val humorEnabled: StateFlow<Boolean> = _humorEnabled.asStateFlow()
 
-    private val _exitMomentsEnabled = MutableStateFlow(true)
-    val exitMomentsEnabled: StateFlow<Boolean> = _exitMomentsEnabled.asStateFlow()
-
-    private val _exitMomentFrequency = MutableStateFlow("Balanced")
-    val exitMomentFrequency: StateFlow<String> = _exitMomentFrequency.asStateFlow()
-
-    private val _exitMomentsMutedUntilMs = MutableStateFlow(0L)
-    val exitMomentsMutedUntilMs: StateFlow<Long> = _exitMomentsMutedUntilMs.asStateFlow()
-
-    private val _exitMomentsDismissedCount = MutableStateFlow(0)
-    val exitMomentsDismissedCount: StateFlow<Int> = _exitMomentsDismissedCount.asStateFlow()
-
-    private val _interventionsEnabled = MutableStateFlow(true)
-    val interventionsEnabled: StateFlow<Boolean> = _interventionsEnabled.asStateFlow()
-
-    private val _nudgeThresholdMinutes = MutableStateFlow(15)
-    val nudgeThresholdMinutes: StateFlow<Int> = _nudgeThresholdMinutes.asStateFlow()
-
-    private val _nudgeCooldownMinutes = MutableStateFlow(15)
-    val nudgeCooldownMinutes: StateFlow<Int> = _nudgeCooldownMinutes.asStateFlow()
-
-    private val _quietHoursEnabled = MutableStateFlow(true)
-    val quietHoursEnabled: StateFlow<Boolean> = _quietHoursEnabled.asStateFlow()
-
-    private val _quietHoursStartHour = MutableStateFlow(23)
-    val quietHoursStartHour: StateFlow<Int> = _quietHoursStartHour.asStateFlow()
-
-    private val _quietHoursEndHour = MutableStateFlow(7)
-    val quietHoursEndHour: StateFlow<Int> = _quietHoursEndHour.asStateFlow()
-
-    private val _nudgeSnoozedUntilMs = MutableStateFlow(0L)
-    val nudgeSnoozedUntilMs: StateFlow<Long> = _nudgeSnoozedUntilMs.asStateFlow()
-
-    private val _lastNudgeTriggeredAtMs = MutableStateFlow(0L)
-    val lastNudgeTriggeredAtMs: StateFlow<Long> = _lastNudgeTriggeredAtMs.asStateFlow()
-
     private val _baselineResetAtMs = MutableStateFlow(0L)
     val baselineResetAtMs: StateFlow<Long> = _baselineResetAtMs.asStateFlow()
 
@@ -139,7 +91,7 @@ object AppPrefs {
     private val _collectionEnabled = MutableStateFlow(false)
     val collectionEnabled: StateFlow<Boolean> = _collectionEnabled.asStateFlow()
 
-    private val _overlayEnabled = MutableStateFlow(false)
+    private val _overlayEnabled = MutableStateFlow(true)
     val overlayEnabled: StateFlow<Boolean> = _overlayEnabled.asStateFlow()
 
     private val _overlayDetailed = MutableStateFlow(false)
@@ -154,9 +106,6 @@ object AppPrefs {
     private val _discoveryMode = MutableStateFlow(false)
     val discoveryMode: StateFlow<Boolean> = _discoveryMode.asStateFlow()
 
-    private val _verboseLogging = MutableStateFlow(false)
-    val verboseLogging: StateFlow<Boolean> = _verboseLogging.asStateFlow()
-
     private val _autoOcrEnabled = MutableStateFlow(true)
     val autoOcrEnabled: StateFlow<Boolean> = _autoOcrEnabled.asStateFlow()
 
@@ -168,12 +117,11 @@ object AppPrefs {
         // Set-it-and-forget-it: once consent is given the app is armed by default. A user
         // pause is stored explicitly and survives restarts.
         _collectionEnabled.value = prefs.getBoolean(KEY_COLLECTION, consent)
-        _overlayEnabled.value = prefs.getBoolean(KEY_OVERLAY, false)
+        _overlayEnabled.value = prefs.getBoolean(KEY_OVERLAY, true)
         _overlayDetailed.value = prefs.getBoolean(KEY_OVERLAY_DETAILED, false)
         _overlayUseSystemWindow.value = prefs.getBoolean(KEY_OVERLAY_USE_SYSTEM, false)
         _overlayShowAlways.value = prefs.getBoolean(KEY_OVERLAY_SHOW_ALWAYS, false)
         _discoveryMode.value = prefs.getBoolean(KEY_DISCOVERY, false)
-        _verboseLogging.value = prefs.getBoolean(KEY_VERBOSE, false)
         _autoOcrEnabled.value = prefs.getBoolean(KEY_AUTO_OCR, true)
         _onboardingStep.value = prefs.getInt(KEY_ONBOARDING_STEP, 0).coerceIn(0, MAX_STEP)
         _userDisplayName.value = prefs.getString(KEY_USER_NAME, "")?.take(MAX_NAME_LENGTH) ?: ""
@@ -188,18 +136,6 @@ object AppPrefs {
         _dailyUsageTargetMinutes.value =
             prefs.getInt(KEY_DAILY_TARGET_MINUTES, 90).coerceIn(MIN_TARGET_MINUTES, MAX_TARGET_MINUTES)
         _humorEnabled.value = prefs.getBoolean(KEY_HUMOR_ENABLED, true)
-        _exitMomentsEnabled.value = prefs.getBoolean(KEY_EXIT_MOMENTS_ENABLED, true)
-        _exitMomentFrequency.value = prefs.getString(KEY_EXIT_MOMENT_FREQ, "Balanced") ?: "Balanced"
-        _exitMomentsMutedUntilMs.value = prefs.getLong(KEY_EXIT_MUTED_UNTIL, 0L).coerceAtLeast(0L)
-        _exitMomentsDismissedCount.value = prefs.getInt(KEY_EXIT_DISMISSED_COUNT, 0).coerceAtLeast(0)
-        _interventionsEnabled.value = prefs.getBoolean(KEY_INTERVENTIONS_ENABLED, true)
-        _nudgeThresholdMinutes.value = prefs.getInt(KEY_NUDGE_THRESHOLD_MIN, 15).coerceIn(5, 60)
-        _nudgeCooldownMinutes.value = prefs.getInt(KEY_NUDGE_COOLDOWN_MIN, 15).coerceIn(5, 120)
-        _quietHoursEnabled.value = prefs.getBoolean(KEY_QUIET_HOURS_ENABLED, true)
-        _quietHoursStartHour.value = prefs.getInt(KEY_QUIET_START_HOUR, 23).coerceIn(0, 23)
-        _quietHoursEndHour.value = prefs.getInt(KEY_QUIET_END_HOUR, 7).coerceIn(0, 23)
-        _nudgeSnoozedUntilMs.value = prefs.getLong(KEY_NUDGE_SNOOZED_UNTIL, 0L).coerceAtLeast(0L)
-        _lastNudgeTriggeredAtMs.value = prefs.getLong(KEY_LAST_NUDGE_AT, 0L).coerceAtLeast(0L)
         _baselineResetAtMs.value = prefs.getLong(KEY_BASELINE_RESET_AT, 0L).coerceAtLeast(0L)
         _baselineSnapshotJson.value = prefs.getString(KEY_BASELINE_SNAPSHOT_JSON, "") ?: ""
     }
@@ -252,11 +188,6 @@ object AppPrefs {
             .putInt(KEY_OVERLAY_X, x)
             .putInt(KEY_OVERLAY_Y, y)
             .apply()
-    }
-
-    fun setVerboseLogging(value: Boolean) {
-        _verboseLogging.value = value
-        prefs.edit().putBoolean(KEY_VERBOSE, value).apply()
     }
 
     fun setAutoOcrEnabled(value: Boolean) {
@@ -355,74 +286,6 @@ object AppPrefs {
         return null
     }
 
-    fun setExitMomentsEnabled(enabled: Boolean) {
-        _exitMomentsEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_EXIT_MOMENTS_ENABLED, enabled).apply()
-    }
-
-    fun setExitMomentFrequency(frequency: String) {
-        _exitMomentFrequency.value = frequency
-        prefs.edit().putString(KEY_EXIT_MOMENT_FREQ, frequency).apply()
-    }
-
-    fun setExitMomentsMutedUntilMs(epochMs: Long) {
-        val safe = epochMs.coerceAtLeast(0L)
-        _exitMomentsMutedUntilMs.value = safe
-        prefs.edit().putLong(KEY_EXIT_MUTED_UNTIL, safe).apply()
-    }
-
-    fun incrementExitMomentsDismissed() {
-        val next = _exitMomentsDismissedCount.value + 1
-        _exitMomentsDismissedCount.value = next
-        prefs.edit().putInt(KEY_EXIT_DISMISSED_COUNT, next).apply()
-    }
-
-    fun setInterventionsEnabled(enabled: Boolean) {
-        _interventionsEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_INTERVENTIONS_ENABLED, enabled).apply()
-    }
-
-    fun setNudgeThresholdMinutes(minutes: Int) {
-        val clamped = minutes.coerceIn(5, 60)
-        _nudgeThresholdMinutes.value = clamped
-        prefs.edit().putInt(KEY_NUDGE_THRESHOLD_MIN, clamped).apply()
-    }
-
-    fun setNudgeCooldownMinutes(minutes: Int) {
-        val clamped = minutes.coerceIn(5, 120)
-        _nudgeCooldownMinutes.value = clamped
-        prefs.edit().putInt(KEY_NUDGE_COOLDOWN_MIN, clamped).apply()
-    }
-
-    fun setQuietHoursEnabled(enabled: Boolean) {
-        _quietHoursEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_QUIET_HOURS_ENABLED, enabled).apply()
-    }
-
-    fun setQuietHoursStartHour(hour24: Int) {
-        val clamped = hour24.coerceIn(0, 23)
-        _quietHoursStartHour.value = clamped
-        prefs.edit().putInt(KEY_QUIET_START_HOUR, clamped).apply()
-    }
-
-    fun setQuietHoursEndHour(hour24: Int) {
-        val clamped = hour24.coerceIn(0, 23)
-        _quietHoursEndHour.value = clamped
-        prefs.edit().putInt(KEY_QUIET_END_HOUR, clamped).apply()
-    }
-
-    fun setNudgeSnoozedUntilMs(epochMs: Long) {
-        val safe = epochMs.coerceAtLeast(0L)
-        _nudgeSnoozedUntilMs.value = safe
-        prefs.edit().putLong(KEY_NUDGE_SNOOZED_UNTIL, safe).apply()
-    }
-
-    fun setLastNudgeTriggeredAtMs(epochMs: Long) {
-        val safe = epochMs.coerceAtLeast(0L)
-        _lastNudgeTriggeredAtMs.value = safe
-        prefs.edit().putLong(KEY_LAST_NUDGE_AT, safe).apply()
-    }
-
     fun setBaselineResetAtMs(epochMs: Long) {
         val safe = epochMs.coerceAtLeast(0L)
         _baselineResetAtMs.value = safe
@@ -432,6 +295,15 @@ object AppPrefs {
     fun setBaselineSnapshotJson(json: String) {
         _baselineSnapshotJson.value = json
         prefs.edit().putString(KEY_BASELINE_SNAPSHOT_JSON, json).apply()
+    }
+
+    fun lastUsageSyncMs(): Long =
+        if (::prefs.isInitialized) prefs.getLong(KEY_LAST_USAGE_SYNC_MS, 0L).coerceAtLeast(0L) else 0L
+
+    fun setLastUsageSyncMs(epochMs: Long) {
+        if (::prefs.isInitialized) {
+            prefs.edit().putLong(KEY_LAST_USAGE_SYNC_MS, epochMs.coerceAtLeast(0L)).apply()
+        }
     }
 
     fun resetBaseline() {
@@ -447,12 +319,11 @@ object AppPrefs {
             prefs.edit().clear().apply()
         }
         _collectionEnabled.value = false
-        _overlayEnabled.value = false
+        _overlayEnabled.value = true
         _overlayDetailed.value = false
         _overlayUseSystemWindow.value = false
         _overlayShowAlways.value = false
         _discoveryMode.value = false
-        _verboseLogging.value = false
         _autoOcrEnabled.value = true
         _onboardingStep.value = 0
         _userDisplayName.value = ""
@@ -466,18 +337,6 @@ object AppPrefs {
         _preferredLanguage.value = "English"
         _dailyUsageTargetMinutes.value = 90
         _humorEnabled.value = true
-        _exitMomentsEnabled.value = true
-        _exitMomentFrequency.value = "Balanced"
-        _exitMomentsMutedUntilMs.value = 0L
-        _exitMomentsDismissedCount.value = 0
-        _interventionsEnabled.value = true
-        _nudgeThresholdMinutes.value = 15
-        _nudgeCooldownMinutes.value = 15
-        _quietHoursEnabled.value = true
-        _quietHoursStartHour.value = 23
-        _quietHoursEndHour.value = 7
-        _nudgeSnoozedUntilMs.value = 0L
-        _lastNudgeTriggeredAtMs.value = 0L
         _baselineResetAtMs.value = 0L
         _baselineSnapshotJson.value = ""
         _consentGiven.value = false

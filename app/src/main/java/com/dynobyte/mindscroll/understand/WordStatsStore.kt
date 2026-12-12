@@ -66,6 +66,8 @@ class WordStatsStore(
     private val authors = HashMap<String, HashMap<String, Int>>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
     private val dirtyWords = HashSet<String>()
+    private val dirtyAuthors = HashSet<Pair<String, String>>()
+    private val dirtyPairs = HashSet<Pair<String, String>>()
     private val usersSeen = HashSet<String>()
 
     @Volatile
@@ -185,15 +187,16 @@ class WordStatsStore(
                 for (token in unique) {
                     val byAuthor = authors.getOrPut(token) { HashMap() }
                     byAuthor[normalizedAuthor] = (byAuthor[normalizedAuthor] ?: 0) + 1
+                    dirtyAuthors.add(token to normalizedAuthor)
                 }
             }
 
-            // Pair counts mirror the trainer: every unordered pair of token occurrences,
-            // not only adjacent pairs. The map is symmetric in memory and stored once.
-            for (i in toks.indices) {
-                for (j in i + 1 until toks.size) {
-                    var a = toks[i]
-                    var b = toks[j]
+            // Cap deduplicated tokens per reel to avoid O(K^2) pair explosions on noisy OCR frames.
+            val pairTokens = unique.take(MAX_PAIR_TOKENS)
+            for (i in pairTokens.indices) {
+                for (j in i + 1 until pairTokens.size) {
+                    var a = pairTokens[i]
+                    var b = pairTokens[j]
                     if (a == b) continue
                     if (a > b) {
                         val swap = a
@@ -201,10 +204,10 @@ class WordStatsStore(
                         b = swap
                     }
                     val byPartner = pairs.getOrPut(a) { HashMap() }
-                    byPartner[b] = (byPartner[b] ?: 0) + 1
-                    pairs.getOrPut(b) { HashMap() }[a] = byPartner[b]!!
-                    dirtyWords.add(a)
-                    dirtyWords.add(b)
+                    val updated = (byPartner[b] ?: 0) + 1
+                    byPartner[b] = updated
+                    pairs.getOrPut(b) { HashMap() }[a] = updated
+                    dirtyPairs.add(a to b)
                 }
             }
         }
@@ -266,12 +269,6 @@ class WordStatsStore(
             .toList()
     }
 
-    fun markAllDirty() {
-        synchronized(lock) {
-            dirtyWords.addAll(rows.keys)
-        }
-    }
-
     /** Writes changed word rows plus the corpus totals. No-op for replay stores. */
     suspend fun persist(modelVersion: Int) {
         val repo = repository ?: return
@@ -305,6 +302,8 @@ class WordStatsStore(
             pairs.keys.retainAll(alive)
             pairs.values.forEach { partners -> partners.keys.retainAll(alive) }
             dirtyWords.clear()
+            dirtyAuthors.clear()
+            dirtyPairs.clear()
         }
     }
 
@@ -343,13 +342,12 @@ class WordStatsStore(
 
     /** Must be called while holding [lock]. Returns null when there is nothing dirty. */
     private fun buildPayload(modelVersion: Int): PersistPayload? {
-        if (dirtyWords.isEmpty()) return null
-        val words = dirtyWords.toList()
-        val stats = ArrayList<WordStatEntity>(words.size)
-        val authorRows = ArrayList<WordAuthorEntity>()
-        val pairRows = LinkedHashMap<String, WordPairEntity>()
+        if (dirtyWords.isEmpty() && dirtyAuthors.isEmpty() && dirtyPairs.isEmpty()) return null
+        val stats = ArrayList<WordStatEntity>(dirtyWords.size)
+        val authorRows = ArrayList<WordAuthorEntity>(dirtyAuthors.size)
+        val pairRows = ArrayList<WordPairEntity>(dirtyPairs.size)
 
-        for (word in words) {
+        for (word in dirtyWords) {
             val row = rows[word] ?: continue
             val features = featureValuesLocked(word)
             val score = if (features == null || row.df < 5 || Lexicon.isLexiconWord(word)) {
@@ -383,26 +381,25 @@ class WordStatsStore(
                     modelVersion = modelVersion
                 )
             )
+        }
 
-            authors[word]?.forEach { (author, count) ->
-                authorRows.add(WordAuthorEntity(word = word, author = author, count = count))
-            }
-            pairs[word]?.forEach { (partner, count) ->
-                if (word < partner) {
-                    pairRows["$word\u0000$partner"] = WordPairEntity(
-                        wordA = word,
-                        wordB = partner,
-                        count = count
-                    )
-                }
-            }
+        for ((word, author) in dirtyAuthors) {
+            val count = authors[word]?.get(author) ?: continue
+            authorRows.add(WordAuthorEntity(word = word, author = author, count = count))
+        }
+
+        for ((a, b) in dirtyPairs) {
+            val count = pairs[a]?.get(b) ?: continue
+            pairRows.add(WordPairEntity(wordA = a, wordB = b, count = count))
         }
 
         dirtyWords.clear()
+        dirtyAuthors.clear()
+        dirtyPairs.clear()
         return PersistPayload(
             stats = stats,
             authors = authorRows,
-            pairs = pairRows.values.toList(),
+            pairs = pairRows,
             corpus = CorpusState(
                 totalReels = totalReelsValue,
                 totalStay = totalStayValue,
@@ -417,5 +414,6 @@ class WordStatsStore(
         const val SKIP_MS = 2_000L
         const val CORPUS_KEY = "corpus"
         const val LOCAL_USER = "local"
+        private const val MAX_PAIR_TOKENS = 40
     }
 }

@@ -112,7 +112,7 @@ fun PrivacyCenterScreen(
     if (showDeleteDataDialog) {
         MindScrollConfirmDialog(
             title = "Delete all local usage data?",
-            message = "Permanently deletes all local sessions, reels, scrolls, OCR snapshots, nudge history, daily summaries, and your personal baseline while keeping your onboarding settings.",
+            message = "Permanently deletes all local sessions, reels, scrolls, OCR snapshots, daily summaries, and your personal baseline while keeping your onboarding settings.",
             confirmLabel = "Delete usage data",
             destructive = true,
             onConfirm = {
@@ -242,7 +242,7 @@ fun PrivacyCenterScreen(
                     icon = Icons.Filled.Info,
                     iconTint = MindScrollCoral,
                     title = "Why data is collected",
-                    body = "Solely to compute your Mindless Scroll Score, calibrate your personal baseline, spot late-night drift, and trigger timely interventions and Exit Moments."
+                    body = "Solely to compute your Mindless Scroll Score, calibrate your personal baseline, spot late-night drift, and trigger Reels pause breaks."
                 )
                 PrivacyPillarCard(
                     icon = Icons.Filled.Lock,
@@ -279,7 +279,7 @@ fun PrivacyCenterScreen(
                         HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
                         PrivacyPermissionRow(
                             title = "Accessibility Service",
-                            subtitle = "Detects Reels pace & shows Exit Moments",
+                            subtitle = "Detects Reels pace & scroll loops",
                             granted = readiness.accessibilityEnabled,
                             onClick = {
                                 Permissions.safeStart(context, Permissions.accessibilitySettingsIntent())
@@ -288,19 +288,10 @@ fun PrivacyCenterScreen(
                         HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
                         PrivacyPermissionRow(
                             title = "Display Over Apps",
-                            subtitle = "Shows Exit Moments & overlay popups",
+                            subtitle = "Shows floating Reel counter overlay",
                             granted = readiness.overlayEnabled,
                             onClick = {
                                 Permissions.safeStart(context, Permissions.overlaySettingsIntent(context))
-                            }
-                        )
-                        HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
-                        PrivacyPermissionRow(
-                            title = "Notifications",
-                            subtitle = "Delivers gentle break nudges",
-                            granted = readiness.notificationsEnabled,
-                            onClick = {
-                                Permissions.safeStart(context, Permissions.notificationSettingsIntent(context))
                             }
                         )
                         HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)

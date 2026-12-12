@@ -23,11 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -103,9 +100,7 @@ fun HomeScreen(
     viewModel: MindScrollViewModel,
     onOpenStatusDiagnostics: () -> Unit,
     onOpenTrends: () -> Unit,
-    onOpenGoals: () -> Unit = {},
-    onOpenExitMoments: () -> Unit,
-    onOpenInterventions: () -> Unit
+    onOpenGoals: () -> Unit = {}
 ) {
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
     val lateNight by viewModel.lateNightSummary.collectAsStateWithLifecycle()
@@ -113,11 +108,9 @@ fun HomeScreen(
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val mindlessScore by viewModel.mindlessScore.collectAsStateWithLifecycle()
     val topicDistribution by viewModel.topicDistribution.collectAsStateWithLifecycle()
-    val pendingNudge by viewModel.pendingNudge.collectAsStateWithLifecycle()
     val readiness by viewModel.captureReadiness.collectAsStateWithLifecycle()
     val displayName by viewModel.userDisplayName.collectAsStateWithLifecycle()
     val dailyTargetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
-    val interventionsEnabled by viewModel.interventionsEnabled.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
 
@@ -188,33 +181,9 @@ fun HomeScreen(
                 dateLabel = dateLabel,
                 greetingTitle = greetingTitle,
                 setupComplete = setupComplete,
-                serviceRunning = readiness.serviceRunning,
-                interventionsEnabled = interventionsEnabled,
-                onStatusOrNudgeClick = {
-                    if (setupComplete && readiness.serviceRunning) {
-                        onOpenInterventions()
-                    } else {
-                        onOpenStatusDiagnostics()
-                    }
-                },
-                onOpenExitMoments = onOpenExitMoments
+                collectorLive = readiness.accessibilityConnected && readiness.collectionEnabled,
+                onStatusClick = onOpenStatusDiagnostics
             )
-        }
-
-        // Active nudge banner if triggered
-        val activeNudge = pendingNudge
-        if (activeNudge != null) {
-            item {
-                LiveNudgeCard(
-                    nudge = activeNudge,
-                    onAccept = {
-                        viewModel.acceptNudge(activeNudge.id)
-                        onOpenExitMoments()
-                    },
-                    onSnooze = { viewModel.snoozeNudge(activeNudge.id) },
-                    onDismiss = { viewModel.dismissNudge(activeNudge.id) }
-                )
-            }
         }
 
         // 2. Asymmetric Hero: Mindy inside Score Ring + Today vs Daily Goal bar
@@ -258,8 +227,8 @@ fun HomeScreen(
                 body = mindyLine,
                 primaryLabel = if (setupComplete) "Tune daily goal" else "Open Status & Setup",
                 onPrimaryClick = if (setupComplete) onOpenGoals else onOpenStatusDiagnostics,
-                secondaryLabel = "Preview Exit Moment",
-                onSecondaryClick = onOpenExitMoments
+                secondaryLabel = "Explore Trends",
+                onSecondaryClick = onOpenTrends
             )
         }
 
@@ -270,8 +239,7 @@ fun HomeScreen(
                 setupComplete = setupComplete,
                 dashboard = dashboard,
                 onViewTrends = onOpenTrends,
-                onOpenStatus = onOpenStatusDiagnostics,
-                onOpenInterventions = onOpenInterventions
+                onOpenStatus = onOpenStatusDiagnostics
             )
         }
 
@@ -297,24 +265,21 @@ private fun StitchHomeHeader(
     dateLabel: String,
     greetingTitle: String,
     setupComplete: Boolean,
-    serviceRunning: Boolean,
-    interventionsEnabled: Boolean,
-    onStatusOrNudgeClick: () -> Unit,
-    onOpenExitMoments: () -> Unit
+    collectorLive: Boolean,
+    onStatusClick: () -> Unit
 ) {
-    val isLive = setupComplete && serviceRunning
+    val isLive = setupComplete && collectorLive
     val pillText = when {
-        !isLive -> "Setup"
-        interventionsEnabled -> "Nudges on"
-        else -> "Nudges off"
+        !setupComplete -> "Setup"
+        isLive -> "Active"
+        else -> "Paused"
     }
     val dotColor = when {
-        !isLive -> MindScrollAmber
-        interventionsEnabled -> MindScrollLime
+        !setupComplete -> MindScrollAmber
+        isLive -> MindScrollLime
         else -> MindScrollTextSecondary
     }
     val statusInteraction = remember { MutableInteractionSource() }
-    val exitInteraction = remember { MutableInteractionSource() }
     val reducedMotion = rememberReducedMotion()
 
     Row(
@@ -340,74 +305,44 @@ private fun StitchHomeHeader(
             )
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier
+                .heightIn(min = 40.dp)
+                .mindScrollPressScale(statusInteraction, reducedMotion = reducedMotion)
+                .clip(RoundedCornerShape(MindScrollRadii.pill))
+                .clickable(
+                    interactionSource = statusInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onStatusClick
+                ),
+            shape = RoundedCornerShape(MindScrollRadii.pill),
+            color = MindScrollSurface,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (!isLive) MindScrollAmber.copy(alpha = 0.55f) else MindScrollBorder
+            )
         ) {
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .mindScrollPressScale(statusInteraction, reducedMotion = reducedMotion)
-                    .clip(RoundedCornerShape(MindScrollRadii.pill))
-                    .clickable(
-                        interactionSource = statusInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onStatusOrNudgeClick
-                    ),
-                shape = RoundedCornerShape(MindScrollRadii.pill),
-                color = MindScrollSurface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (!isLive) MindScrollAmber.copy(alpha = 0.55f) else MindScrollBorder
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = MindScrollSpacing.md,
+                    vertical = MindScrollSpacing.xs
+                ),
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
                 )
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = MindScrollSpacing.md,
-                        vertical = MindScrollSpacing.xs
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Text(
-                        text = pillText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (!isLive) MindScrollAmber else MindScrollTextPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .size(44.dp)
-                    .mindScrollPressScale(exitInteraction, reducedMotion = reducedMotion)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = exitInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onOpenExitMoments
-                    ),
-                shape = CircleShape,
-                color = MindScrollSurface,
-                border = BorderStroke(1.dp, MindScrollBorder)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "Open Exit Moments",
-                        tint = MindScrollAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Text(
+                    text = pillText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (!isLive) MindScrollAmber else MindScrollTextPrimary,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -1046,8 +981,7 @@ private fun TodayAppsOrEmptyCard(
     setupComplete: Boolean,
     dashboard: TodayDashboardSnapshot,
     onViewTrends: () -> Unit,
-    onOpenStatus: () -> Unit,
-    onOpenInterventions: () -> Unit
+    onOpenStatus: () -> Unit
 ) {
     MindScrollCard(
         shape = RoundedCornerShape(MindScrollRadii.xl),
@@ -1070,21 +1004,11 @@ private fun TodayAppsOrEmptyCard(
                 color = MindScrollTextSecondary
             )
             Spacer(Modifier.height(MindScrollSpacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-            ) {
-                MindScrollSecondaryButton(
-                    text = "Open Status & Setup",
-                    onClick = onOpenStatus,
-                    modifier = Modifier.weight(1f)
-                )
-                MindScrollSecondaryButton(
-                    text = "Nudge Controls",
-                    onClick = onOpenInterventions,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            MindScrollSecondaryButton(
+                text = "Open Status & Setup",
+                onClick = onOpenStatus,
+                modifier = Modifier.fillMaxWidth()
+            )
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1104,7 +1028,7 @@ private fun TodayAppsOrEmptyCard(
             }
             Spacer(Modifier.height(MindScrollSpacing.xxs))
             Text(
-                text = "${dashboard.scrollCount} scrolls · ${dashboard.engagementClickCount} clicks · ${TimeFormat.formatDuration(dashboard.reelDwellMs)} reel dwell",
+                text = "${dashboard.scrollCount} scrolls · ${TimeFormat.formatDuration(dashboard.reelDwellMs)} reel dwell",
                 style = MaterialTheme.typography.bodySmall,
                 color = MindScrollTextSecondary
             )
@@ -1132,7 +1056,7 @@ private fun TodayAppsOrEmptyCard(
                     modifier = Modifier.weight(1f)
                 )
                 MindScrollSecondaryButton(
-                    text = "Status & Nudges",
+                    text = "Status & Setup",
                     onClick = onOpenStatus,
                     modifier = Modifier.weight(1f)
                 )

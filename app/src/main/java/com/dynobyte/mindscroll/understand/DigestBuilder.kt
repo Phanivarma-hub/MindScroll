@@ -49,6 +49,7 @@ class DigestBuilder(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val events = Channel<CloseEvent>(capacity = Channel.UNLIMITED)
+    private var unpersistedReels = 0
 
     init {
         scope.launch {
@@ -61,12 +62,17 @@ class DigestBuilder(
                     if (t is CancellationException) throw t
                     DebugLog.e(TAG, "Close handler failed reelId=${event.reel.reelId}", t)
                 }
+                val shouldPersist = event.reason != "new-reel" ||
+                    unpersistedReels + 1 >= PERSIST_BATCH_REELS
                 val digest = try {
-                    build(event.reel, event.dwellMs)
+                    build(event.reel, event.dwellMs, persistStats = shouldPersist)
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     DebugLog.e(TAG, "Digest failed reelId=${event.reel.reelId}; continuing without it", t)
                     null
+                }
+                if (digest != null) {
+                    unpersistedReels = if (shouldPersist) 0 else unpersistedReels + 1
                 }
                 try {
                     handler.onDigestReady(event.reel, event.dwellMs, digest, event.atEpoch)
@@ -97,7 +103,11 @@ class DigestBuilder(
 
     override fun updateStats(stats: ReelStats) = Unit
 
-    suspend fun build(reel: CurrentReel, dwellMs: Long): ReelDigest {
+    suspend fun build(
+        reel: CurrentReel,
+        dwellMs: Long,
+        persistStats: Boolean = true
+    ): ReelDigest {
         stats.ensureLoaded()
         repository.awaitWrites()
 
@@ -110,15 +120,47 @@ class DigestBuilder(
                 endEpoch = reel.startEpoch + dwellMs
             )
         }
+        val textSnapshots = if (reel.reelId > 0L) {
+            repository.getTextSnapshotsForReel(reel.reelId)
+        } else {
+            repository.getTextSnapshotsForWindow(
+                packageName = reel.packageName,
+                startEpoch = reel.startEpoch,
+                endEpoch = reel.startEpoch + dwellMs
+            )
+        }
 
         // One reel is read at several checkpoints. Keep each line once, first seen order.
         val seen = HashSet<String>()
         val lines = ArrayList<String>()
+        fun addUniqueLine(rawText: String?) {
+            val text = rawText?.trim().orEmpty()
+            if (text.isEmpty()) return
+            if (text.startsWith("Comment number is", ignoreCase = true) ||
+                text.startsWith("Followed by", ignoreCase = true)
+            ) {
+                return
+            }
+            if (seen.add(text.lowercase(Locale.ROOT))) lines.add(text)
+        }
+
         for (snapshot in snapshots) {
             for (rawLine in JsonCodec.decodeLines(snapshot.linesJson)) {
-                val text = rawLine.trim()
-                if (text.isEmpty()) continue
-                if (seen.add(text.lowercase(Locale.ROOT))) lines.add(text)
+                addUniqueLine(rawLine)
+            }
+        }
+        // Accessibility captions/hashtags supplement OCR (and keep digests populated when OCR is absent).
+        for (snapshot in textSnapshots) {
+            addUniqueLine(snapshot.caption)
+            addUniqueLine(snapshot.hashtags)
+        }
+        if (lines.isEmpty()) {
+            for (snapshot in textSnapshots) {
+                for (item in JsonCodec.decodeTextItems(snapshot.itemsJson)) {
+                    if (item.text.trim().length >= 4) {
+                        addUniqueLine(item.text)
+                    }
+                }
             }
         }
 
@@ -127,7 +169,7 @@ class DigestBuilder(
             tokens = rawTokens,
             author = reel.author,
             dwellMs = dwellMs,
-            clickCount = reel.clickCount,
+            clickCount = 0,
             atEpoch = reel.startEpoch
         )
 
@@ -138,7 +180,7 @@ class DigestBuilder(
             author = reel.author,
             reelId = reel.reelId,
             dwellMs = dwellMs,
-            clickCount = reel.clickCount,
+            clickCount = 0,
             commentsOpened = reel.commentsOpened
         )
 
@@ -158,7 +200,9 @@ class DigestBuilder(
                 createdAt = System.currentTimeMillis()
             )
         )
-        stats.persist(stats.modelVersion)
+        if (persistStats) {
+            stats.persist(stats.modelVersion)
+        }
 
         DebugLog.d(
             TAG,
@@ -172,6 +216,10 @@ class DigestBuilder(
     fun shutdown() {
         events.close()
         scope.cancel()
+    }
+
+    private companion object {
+        const val PERSIST_BATCH_REELS = 10
     }
 }
 

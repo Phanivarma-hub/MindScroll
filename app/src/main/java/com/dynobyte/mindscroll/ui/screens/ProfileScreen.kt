@@ -122,7 +122,7 @@ val DevDiagnosticEntries: List<DevScreenEntry> = listOf(
     DevScreenEntry(
         route = "dev/feed",
         title = "Live Feed",
-        description = "Real-time scroll, click, text, OCR & reel stream",
+        description = "Real-time scroll, text, OCR & reel stream",
         icon = Icons.Filled.List
     ),
     DevScreenEntry(
@@ -145,8 +145,8 @@ val DevDiagnosticEntries: List<DevScreenEntry> = listOf(
     ),
     DevScreenEntry(
         route = "dev/logs",
-        title = "Logs & Export",
-        description = "In-app MS_* logs, Discovery Mode, JSON/CSV export & clear data",
+        title = "Export & Data",
+        description = "Discovery Mode, JSON/CSV export & clear data",
         icon = Icons.Filled.Menu
     )
 )
@@ -166,8 +166,7 @@ fun ProfileScreen(
     val language by viewModel.preferredLanguage.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
-    val interventionsEnabled by viewModel.interventionsEnabled.collectAsStateWithLifecycle()
-    val exitMomentsEnabled by viewModel.exitMomentsEnabled.collectAsStateWithLifecycle()
+    val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val logoutBusy by viewModel.logoutInProgress.collectAsStateWithLifecycle()
 
@@ -201,7 +200,7 @@ fun ProfileScreen(
     if (showDeleteAllUsageDialog) {
         MindScrollConfirmDialog(
             title = "Delete baseline and all usage data?",
-            message = "Permanently deletes all local sessions, reels, scrolls, OCR snapshots, nudge history, daily summaries, and your personal baseline while keeping your preferences.",
+            message = "Permanently deletes all local sessions, reels, scrolls, OCR snapshots, daily summaries, and your personal baseline while keeping your preferences.",
             confirmLabel = "Delete data",
             destructive = true,
             onConfirm = {
@@ -215,7 +214,7 @@ fun ProfileScreen(
     if (showLogoutDialog) {
         MindScrollConfirmDialog(
             title = "Log out and wipe local data?",
-            message = "Active collection will stop, and all local sessions, reels, scrolls, OCR snapshots, logs, cached exports, watched apps, and preferences will be permanently deleted.",
+            message = "Active collection will stop, and all local sessions, reels, scrolls, OCR snapshots, cached exports, watched apps, and preferences will be permanently deleted.",
             confirmLabel = "Delete all & reset",
             destructive = true,
             onConfirm = {
@@ -421,12 +420,12 @@ fun ProfileScreen(
                                     .padding(end = MindScrollSpacing.sm)
                             ) {
                                 Text(
-                                    text = "Exit Moment language",
+                                    text = "Content language",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MindScrollTextPrimary
                                 )
                                 Text(
-                                    text = "Roasts & offline feed card copy",
+                                    text = "Preferred language for nudges & tone",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MindScrollTextSecondary
                                 )
@@ -494,8 +493,10 @@ fun ProfileScreen(
                     Column {
                         ProfileSwitchRow(
                             title = "Local capture enabled",
-                            subtitle = if (readiness.serviceRunning) {
-                                "Foreground collector running on-device"
+                            subtitle = if (readiness.accessibilityConnected && readiness.collectionEnabled) {
+                                "Scoped accessibility active on-device"
+                            } else if (readiness.collectionEnabled) {
+                                "Waiting for Accessibility service permission"
                             } else {
                                 "Collector paused · turn ON to track usage"
                             },
@@ -504,17 +505,10 @@ fun ProfileScreen(
                         )
                         HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
                         ProfileSwitchRow(
-                            title = "Intervention nudges",
-                            subtitle = "Gentle session & rapid Reels check-ins",
-                            checked = interventionsEnabled,
-                            onCheckedChange = viewModel::setInterventionsEnabled
-                        )
-                        HorizontalDivider(color = MindScrollBorder, thickness = 1.dp)
-                        ProfileSwitchRow(
-                            title = "Home-screen Exit Popups",
-                            subtitle = "Show roast popup when closing app to Home",
-                            checked = exitMomentsEnabled,
-                            onCheckedChange = viewModel::setExitMomentsEnabled
+                            title = "Reel count pill",
+                            subtitle = "Show Mindy & reel count at top of Reels",
+                            checked = overlayEnabled,
+                            onCheckedChange = viewModel::setOverlayEnabled
                         )
                     }
                 }
@@ -575,11 +569,10 @@ fun ProfileScreen(
                                     readiness.accessibilityEnabled,
                                     readiness.usageAccessEnabled,
                                     readiness.overlayEnabled,
-                                    readiness.notificationsEnabled,
                                     readiness.batteryUnrestricted
                                 ).count { it }
                                 Text(
-                                    text = "$readyCount / 5 permissions ready · local storage & transparency",
+                                    text = "$readyCount / 4 permissions ready · local storage & transparency",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MindScrollOnLimeContainer.copy(alpha = 0.88f)
                                 )

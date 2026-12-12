@@ -41,9 +41,6 @@ private const val LIKE_JITTER_TOLERANCE = 1L
 
 private val LIKE_COUNT_DIGITS = Regex("\\d+")
 
-private val ENGAGEMENT_REGEX =
-    Regex("(like|comment|share|save|repost|follow|subscribe)", RegexOption.IGNORE_CASE)
-
 /**
  * Process-wide reels state machine. The accessibility service drives it; the debug UI
  * and the floating overlay observe its StateFlows.
@@ -192,29 +189,6 @@ object ReelTracker {
         }
         pendingWindowCheck = runnable
         handler.postDelayed(runnable, WINDOW_CHECK_DELAY_MS)
-    }
-
-    fun onClick(
-        packageName: String,
-        viewId: String?,
-        text: String?,
-        contentDescription: String?,
-        timestampEpoch: Long
-    ) {
-        val reel = current ?: return
-        if (packageName != reel.packageName) return
-        if (_reelsPackage.value != packageName) return
-        if (timestampEpoch < reel.startEpoch) return
-
-        val searchable = listOfNotNull(viewId, text, contentDescription).joinToString(" ")
-        if (searchable.isBlank() || !ENGAGEMENT_REGEX.containsMatchIn(searchable)) return
-
-        reel.clickCount++
-        if (!reel.engaged) {
-            reel.engaged = true
-            DebugLog.i(TAG, "REEL_ENGAGED key=${reel.key} author=${reel.author}")
-            publishStats()
-        }
     }
 
     fun onForegroundChanged(packageName: String?) {
@@ -429,7 +403,13 @@ object ReelTracker {
                 }
             }
 
-            val modeVisible = fingerprint.modeIds.all { hasVisibleNode(root, it) }
+            // Generic fallbacks (YouTube Shorts / TikTok) list alternative version IDs, whereas
+            // Instagram requires both its player container and like button together.
+            val modeVisible = if (fingerprint.isGenericFallback) {
+                fingerprint.modeIds.any { hasVisibleNode(root, it) }
+            } else {
+                fingerprint.modeIds.all { hasVisibleNode(root, it) }
+            }
             if (!modeVisible) {
                 if (_inReelsMode.value && _reelsPackage.value == packageName) {
                     exitMode("mode-ids-missing")
@@ -737,7 +717,6 @@ object ReelTracker {
                 indexAtStart = reel.indexAtStart,
                 direction = reel.direction.name,
                 commentsOpen = reel.commentsOpen,
-                engaged = reel.engaged,
                 reelSessionId = sessionId ?: reel.startEpoch,
                 reelId = reel.reelId
             )
@@ -745,7 +724,7 @@ object ReelTracker {
         DebugLog.i(
             TAG,
             "REEL_CLOSE key=${reel.key} dwell=${dwell}ms class=$dwellClass " +
-                "reason=$reason comments=${reel.commentsOpen} engaged=${reel.engaged}"
+                "reason=$reason comments=${reel.commentsOpen}"
         )
         // Notify observers (e.g., OCR checkpoint scheduler)
         lifecycleObservers.forEach { it.onReelClosed(reel, dwell, reason) }

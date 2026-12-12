@@ -132,7 +132,7 @@ fun SessionDetailScreen(
                         item {
                             MindScrollStateCard(
                                 title = "No individual reels logged",
-                                message = "Per-reel tracking currently applies to Instagram Reels. Standard feed/YouTube sessions record time, scrolls, and clicks only.",
+                                message = "Per-reel tracking currently applies to Instagram Reels. Standard feed/YouTube sessions record time and scrolls only.",
                                 kind = MindScrollStateKind.EMPTY,
                                 expression = MindyExpression.CURIOUS
                             )
@@ -191,12 +191,6 @@ private fun SessionHeaderCard(detail: SessionDetailData) {
                 accent = MindScrollTextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            DetailMetricBox(
-                label = "Clicks",
-                value = detail.engagementClickCount.toString(),
-                accent = MindScrollCoral,
-                modifier = Modifier.weight(1f)
-            )
         }
     }
 }
@@ -244,14 +238,10 @@ private fun ReelDetailCard(reel: ReelView) {
                 )
             }
         }
-        if (reel.engaged || reel.commentsOpen) {
+        if (reel.commentsOpen) {
             Spacer(Modifier.height(MindScrollSpacing.xxs))
-            val tags = buildList {
-                if (reel.engaged) add("Engaged")
-                if (reel.commentsOpen) add("Comments opened")
-            }
             Text(
-                text = tags.joinToString(" · "),
+                text = "Comments opened",
                 style = MaterialTheme.typography.labelSmall,
                 color = MindScrollLime
             )
