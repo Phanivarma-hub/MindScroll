@@ -42,7 +42,7 @@ Driven continuously into `PillVM.mood` and `MindyCoreVM.mood` (`0f..100f`):
   - `burst` (`Trigger`): Hooked to `FastScrollNudgeDetector` fast-skip trigger — dizzy spiral eyes + horizontal pill tremor (`1.1s`).
   - `dim` (`Boolean`): Idle fade to `0.70` alpha after `~3s` inactivity; suspends blink loop.
   - `reducedMotion` (`Boolean`): Disables idle 4s blink loop & decorative bursts/bobs.
-- **Headless Perf (`rive --bench=60`):** `advance mean 0.013ms`, `render mean 1.206ms`, `0` wasm page growth.
+- **Headless Perf (`rive --bench=60`):** `advance mean 0.149ms p50 0.093ms p95 0.325ms max 1.448ms`, `render mean 2.808ms p50 2.087ms`, `+0` wasm page growth.
 
 ### 3.2 `mindy_core` (`Mindy` & `MindyAvatar`) — `MindyCoreVM`
 - **Inputs:**

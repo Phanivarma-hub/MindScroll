@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -108,6 +109,7 @@ import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollChunkyPress
 import com.dynobyte.mindscroll.util.AppPrefs
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -393,13 +395,15 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
+                val activeLanguage by AppPrefs.preferredLanguage.collectAsStateWithLifecycle()
+                val activeTone by AppPrefs.reminderPersonality.collectAsStateWithLifecycle()
                 BreakSuggestionSheetOverlay(
                     recommendation = recommendation,
                     sessionReels = sessionReels,
                     sessionElapsedMs = sessionElapsedMs,
-                    language = AppPrefs.preferredLanguage.value,
-                    tone = AppPrefs.reminderPersonality.value,
-                    reducedMotion = reducedMotion,
+                    language = activeLanguage,
+                    tone = activeTone,
+                    reducedMotion = reducedMotion || isMinimalTone(activeTone),
                     onAcceptStarted = {
                         // Keep card mounted for countdown timer; cancel auto-dismiss
                         autoDismiss?.let { handler.removeCallbacks(it) }
@@ -952,7 +956,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                 )
                                 val minsLeft = remainingSeconds / 60
                                 val secsLeft = remainingSeconds % 60
-                                val formattedClock = String.format("%d:%02d", minsLeft, secsLeft)
+                                val formattedClock = String.format(Locale.US, "%d:%02d", minsLeft, secsLeft)
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
