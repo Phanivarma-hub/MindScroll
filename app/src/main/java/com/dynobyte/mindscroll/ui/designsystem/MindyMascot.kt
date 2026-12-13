@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -350,3 +352,96 @@ fun pickMascotExpressionForState(
     }
     return MindyExpression.HAPPY
 }
+
+/**
+ * Rive-powered `MindyAvatar` / `Mindy` hero view (`mindy_core`) with seamless Compose vector
+ * fallback when `.riv` binaries are absent. Drives continuous `mood`, `persona`, `waiting`, `pose`,
+ * `nightcap`, and `tap` / `giggle` triggers while honoring system reduced motion and Minimal tone.
+ */
+@Composable
+fun MindyCoreView(
+    mood: Float,
+    modifier: Modifier = Modifier,
+    size: Dp = 96.dp,
+    persona: Int = 0,
+    waiting: Boolean = false,
+    pose: Int = 0,
+    nightcap: Boolean = false,
+    giggleTick: Int = 0,
+    tapTick: Int = 0,
+    useAvatarFrame: Boolean = true,
+    contentDescription: String? = null,
+    onTap: (() -> Unit)? = null
+) {
+    val systemReduced = rememberReducedMotion()
+    val minimalMotion = persona == 2
+    val effectiveReduced = systemReduced || minimalMotion
+    val haptic = LocalHapticFeedback.current
+    var localGiggle by remember { mutableIntStateOf(0) }
+    var localTap by remember { mutableIntStateOf(0) }
+    val totalGiggle = giggleTick + localGiggle
+    val totalTap = tapTick + localTap
+
+    val clickMod = if (onTap != null) {
+        Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                localGiggle++
+                localTap++
+                onTap()
+            }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .then(clickMod),
+        contentAlignment = Alignment.Center
+    ) {
+        val artboard = if (useAvatarFrame) MindScrollRiveArtboards.MINDY_AVATAR else MindScrollRiveArtboards.MINDY
+        MindScrollRiveAsset(
+            rawResName = "mindy_core",
+            artboardName = artboard,
+            viewModelName = "MindyCoreVM",
+            playing = !effectiveReduced || totalGiggle > 0 || totalTap > 0,
+            modifier = Modifier.size(size),
+            bindContent = { vmi ->
+                LaunchedEffect(vmi, mood, persona, waiting, pose, nightcap, effectiveReduced) {
+                    vmi.setNumber("mood", mood.coerceIn(0f, 100f))
+                    vmi.setNumber("persona", persona.coerceIn(0, 2).toFloat())
+                    vmi.setBoolean("waiting", waiting)
+                    vmi.setNumber("pose", pose.toFloat())
+                    vmi.setBoolean("nightcap", nightcap)
+                    vmi.setBoolean("reducedMotion", effectiveReduced)
+                }
+                LaunchedEffect(vmi, totalTap) {
+                    if (totalTap > 0) vmi.fireTrigger("tap")
+                }
+                LaunchedEffect(vmi, totalGiggle) {
+                    if (totalGiggle > 0) vmi.fireTrigger("giggle")
+                }
+            },
+            fallbackContent = {
+                MindyVectorFallback(
+                    mood = mood,
+                    size = size * 0.9f,
+                    persona = persona,
+                    waiting = waiting,
+                    dizzyOverride = pose == 4,
+                    sleepyOverride = pose == 5,
+                    proudOverride = pose == 1,
+                    determinedOverride = pose == 2,
+                    relaxedOverride = pose == 3,
+                    nightcap = nightcap,
+                    gigglePulse = totalGiggle,
+                    bobPulse = totalTap,
+                    reducedMotion = effectiveReduced
+                )
+            }
+        )
+    }
+}
+

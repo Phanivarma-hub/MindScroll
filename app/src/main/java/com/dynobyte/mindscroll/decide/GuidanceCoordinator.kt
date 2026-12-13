@@ -6,6 +6,7 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.learn.ModelTrainer
 import com.dynobyte.mindscroll.overlay.GuidanceCardController
+import com.dynobyte.mindscroll.overlay.MindyOverlayBus
 import com.dynobyte.mindscroll.reels.CurrentReel
 import com.dynobyte.mindscroll.reels.ReelDirection
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
@@ -259,6 +260,7 @@ class GuidanceCoordinator(
         }
 
         nudge.markCardShown()
+        MindyOverlayBus.emitFastSkipBurst()
         persistNudge()
         logNudgeEvent(pending, atEpoch)
         DebugLog.i(TAG, "NUDGE_SHOWN streak=${nudge.currentStreak}")

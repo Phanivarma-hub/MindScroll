@@ -33,6 +33,9 @@ object AppPrefs {
     private const val KEY_BASELINE_RESET_AT = "baseline_reset_at_ms"
     private const val KEY_BASELINE_SNAPSHOT_JSON = "baseline_snapshot_json"
     private const val KEY_LAST_USAGE_SYNC_MS = "last_usage_sync_ms"
+    private const val KEY_PILL_SNOOZE_UNTIL = "pill_snooze_until_ms"
+    private const val KEY_PILL_HIDDEN_DAY = "pill_hidden_day_key"
+    private const val KEY_TAKE_HOME_ON_BREAK = "take_home_on_break_start"
 
     private const val MAX_NAME_LENGTH = 32
     private const val MAX_ACTIVITY_LENGTH = 40
@@ -109,6 +112,15 @@ object AppPrefs {
     private val _autoOcrEnabled = MutableStateFlow(true)
     val autoOcrEnabled: StateFlow<Boolean> = _autoOcrEnabled.asStateFlow()
 
+    private val _pillSnoozeUntilMs = MutableStateFlow(0L)
+    val pillSnoozeUntilMs: StateFlow<Long> = _pillSnoozeUntilMs.asStateFlow()
+
+    private val _pillHiddenDayKey = MutableStateFlow("")
+    val pillHiddenDayKey: StateFlow<String> = _pillHiddenDayKey.asStateFlow()
+
+    private val _takeHomeOnBreakStart = MutableStateFlow(false)
+    val takeHomeOnBreakStart: StateFlow<Boolean> = _takeHomeOnBreakStart.asStateFlow()
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -138,6 +150,9 @@ object AppPrefs {
         _humorEnabled.value = prefs.getBoolean(KEY_HUMOR_ENABLED, true)
         _baselineResetAtMs.value = prefs.getLong(KEY_BASELINE_RESET_AT, 0L).coerceAtLeast(0L)
         _baselineSnapshotJson.value = prefs.getString(KEY_BASELINE_SNAPSHOT_JSON, "") ?: ""
+        _pillSnoozeUntilMs.value = prefs.getLong(KEY_PILL_SNOOZE_UNTIL, 0L).coerceAtLeast(0L)
+        _pillHiddenDayKey.value = prefs.getString(KEY_PILL_HIDDEN_DAY, "") ?: ""
+        _takeHomeOnBreakStart.value = prefs.getBoolean(KEY_TAKE_HOME_ON_BREAK, false)
     }
 
     fun setConsentGiven(value: Boolean) {
@@ -188,6 +203,35 @@ object AppPrefs {
             .putInt(KEY_OVERLAY_X, x)
             .putInt(KEY_OVERLAY_Y, y)
             .apply()
+    }
+
+    fun snoozePillFor(durationMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        val until = (nowMs + durationMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+        _pillSnoozeUntilMs.value = until
+        if (::prefs.isInitialized) prefs.edit().putLong(KEY_PILL_SNOOZE_UNTIL, until).apply()
+    }
+
+    fun hidePillForToday(todayKey: String) {
+        _pillHiddenDayKey.value = todayKey
+        if (::prefs.isInitialized) prefs.edit().putString(KEY_PILL_HIDDEN_DAY, todayKey).apply()
+    }
+
+    fun clearPillSuppression() {
+        _pillSnoozeUntilMs.value = 0L
+        _pillHiddenDayKey.value = ""
+        if (::prefs.isInitialized) {
+            prefs.edit().remove(KEY_PILL_SNOOZE_UNTIL).remove(KEY_PILL_HIDDEN_DAY).apply()
+        }
+    }
+
+    fun isPillSuppressed(nowMs: Long = System.currentTimeMillis(), todayKey: String): Boolean {
+        if (_pillHiddenDayKey.value == todayKey && todayKey.isNotBlank()) return true
+        return _pillSnoozeUntilMs.value > nowMs
+    }
+
+    fun setTakeHomeOnBreakStart(enabled: Boolean) {
+        _takeHomeOnBreakStart.value = enabled
+        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_TAKE_HOME_ON_BREAK, enabled).apply()
     }
 
     fun setAutoOcrEnabled(value: Boolean) {
@@ -339,6 +383,9 @@ object AppPrefs {
         _humorEnabled.value = true
         _baselineResetAtMs.value = 0L
         _baselineSnapshotJson.value = ""
+        _pillSnoozeUntilMs.value = 0L
+        _pillHiddenDayKey.value = ""
+        _takeHomeOnBreakStart.value = false
         _consentGiven.value = false
     }
 }
