@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -425,27 +426,45 @@ fun MindScrollProgressBar(
     accentColor: Color = MindScrollAmber,
     trackColor: Color = MindScrollSurfaceElevated,
     height: Dp = 10.dp,
-    showHighlight: Boolean = true
+    showHighlight: Boolean = true,
+    useSpring: Boolean = false,
+    sparkAtHead: Boolean = false,
+    warnEdgeAbove80: Boolean = false
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val reducedMotion = rememberReducedMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else MindScrollDurations.CHART_DRAW_MS,
-            easing = MindScrollEasings.ChartDraw
-        ),
+        animationSpec = when {
+            reducedMotion -> tween(0)
+            useSpring -> spring(dampingRatio = 0.72f, stiffness = 240f)
+            else -> tween(
+                durationMillis = MindScrollDurations.CHART_DRAW_MS,
+                easing = MindScrollEasings.ChartDraw
+            )
+        },
         label = "mindScrollProgress"
     )
     val shape = RoundedCornerShape(MindScrollRadii.pill)
+    val showWarnEdge = warnEdgeAbove80 && clamped >= 0.80f
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(shape)
-            .background(trackColor)
+            .background(trackColor),
+        contentAlignment = Alignment.CenterStart
     ) {
+        if (showWarnEdge) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = MindScrollCoral.copy(alpha = 0.45f),
+                    radius = size.height * 1.1f,
+                    center = Offset(size.width - size.height * 0.4f, size.height / 2f)
+                )
+            }
+        }
         if (animatedProgress > 0f) {
             Box(
                 modifier = Modifier
@@ -463,6 +482,16 @@ fun MindScrollProgressBar(
                             .clip(shape)
                             .background(Color.White.copy(alpha = 0.24f))
                     )
+                }
+                if (sparkAtHead && animatedProgress >= 0.04f) {
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 2.dp)
+                            .size(height)
+                    ) {
+                        drawSparkFourPoint(center, size.minDimension * 0.44f, Color.White.copy(alpha = 0.92f))
+                    }
                 }
             }
         }
@@ -492,8 +521,8 @@ fun MindScrollScoreRing(
     val animatedProgress by animateFloatAsState(
         targetValue = if (revealed) target else 0f,
         animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else 700,
-            easing = MindScrollEasings.ChartDraw
+            durationMillis = if (reducedMotion) 0 else MindScrollDurations.SCORE_RING_SWEEP_MS,
+            easing = MindScrollEasings.Standard
         ),
         label = "mindScrollScoreRing"
     )
@@ -727,8 +756,8 @@ fun MindScrollExpandableSection(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(240)) + fadeIn(tween(200)),
-            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(200)) + fadeOut(tween(150))
+            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(spring(dampingRatio = 0.76f, stiffness = 320f)) + fadeIn(tween(200)),
+            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeOut(tween(150))
         ) {
             Column(
                 modifier = Modifier

@@ -3,6 +3,7 @@ package com.dynobyte.mindscroll.ui.screens
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -21,6 +23,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +68,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -89,17 +95,24 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollExpandableSection
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSegmentedPill
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateKind
+import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
+import com.dynobyte.mindscroll.ui.designsystem.UiSparkBurstFallback
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
+import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.pickMascotExpressionForState
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
+import kotlinx.coroutines.delay
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
@@ -576,7 +589,7 @@ private fun TrendsCurveHeroCard(
     val drawProgress by animateFloatAsState(
         targetValue = if (revealed) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else MindScrollDurations.CHART_DRAW_MS,
+            durationMillis = if (reducedMotion) 0 else MindScrollDurations.TREND_CURVE_DRAW_MS,
             delayMillis = if (reducedMotion) 0 else 80,
             easing = MindScrollEasings.ChartDraw
         ),
@@ -681,17 +694,42 @@ private fun TrendsCurveHeroCard(
                 modifier = Modifier.padding(MindScrollSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
             ) {
+                val peakValue = model.points.getOrNull(model.peakIndex) ?: 0f
+                val isScrubNearPeak = scrubIndex != null && model.peakIndex >= 0 && peakValue > 0f &&
+                    kotlin.math.abs(scrubIndex!! - model.peakIndex) <= 1
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = activeScrubLabel ?: "Drag curve to inspect",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (activeScrubLabel != null) FontWeight.Bold else FontWeight.Medium,
-                        color = if (activeScrubLabel != null) MindScrollAmber else MindScrollTextSecondary
-                    )
+                    if (activeScrubLabel != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            MindyCoreView(
+                                mood = if (isScrubNearPeak) 78f else 22f,
+                                size = 24.dp,
+                                persona = personaCodeFor(personality),
+                                tapTick = scrubIndex ?: 0,
+                                useAvatarFrame = false
+                            )
+                            Text(
+                                text = activeScrubLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isScrubNearPeak) MindScrollCoral else MindScrollAmber
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Drag curve to inspect",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MindScrollTextSecondary
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (scrubIndex != null) {
                             Surface(
@@ -726,16 +764,55 @@ private fun TrendsCurveHeroCard(
                     }
                 }
 
-                InteractiveTrendCanvas(
-                    values = model.points,
-                    peakIndex = model.peakIndex,
-                    scrubIndex = scrubIndex,
-                    revealProgress = drawProgress,
-                    onScrubIndex = { scrubIndex = it },
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(canvasHeight)
-                )
+                ) {
+                    InteractiveTrendCanvas(
+                        values = model.points,
+                        peakIndex = model.peakIndex,
+                        scrubIndex = scrubIndex,
+                        revealProgress = drawProgress,
+                        onScrubIndex = { scrubIndex = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    val peakPtVal = model.points.getOrNull(model.peakIndex) ?: 0f
+                    val maxChartVal = model.points.maxOrNull() ?: 0f
+                    if (drawProgress >= 0.88f && model.peakIndex in model.points.indices && maxChartVal > 0f && peakPtVal > 0f) {
+                        val fracX = if (model.points.size > 1) model.peakIndex.toFloat() / (model.points.size - 1).toFloat() else 0.5f
+                        val padPx = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+                        val usableW = (constraints.maxWidth.toFloat() - padPx * 2f).coerceAtLeast(1f)
+                        val sparkSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
+                        val xPx = (padPx + usableW * fracX - sparkSizePx / 2f).roundToInt()
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(xPx, 0) }
+                        ) {
+                            MindScrollRiveAsset(
+                                rawResName = "mindy_ui",
+                                artboardName = MindScrollRiveArtboards.UI_SPARK_BURST,
+                                viewModelName = "UiIconsVM",
+                                playing = !reducedMotion,
+                                replayKey = model.peakIndex + selectedWindow.ordinal * 100,
+                                modifier = Modifier.size(22.dp),
+                                bindContent = { vmi ->
+                                    LaunchedEffect(vmi, selectedWindow) {
+                                        vmi.setBoolean("reducedMotion", reducedMotion)
+                                        vmi.fireTrigger("burst")
+                                    }
+                                },
+                                fallbackContent = {
+                                    UiSparkBurstFallback(
+                                        burstKey = selectedWindow.ordinal,
+                                        size = 20.dp
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -806,6 +883,24 @@ private fun InteractiveTrendCanvas(
     val canScrub = values.size >= 2 && values.any { it > 0f }
     val latestScrubIndex by rememberUpdatedState(scrubIndex)
     val latestOnScrubIndex by rememberUpdatedState(onScrubIndex)
+    val reducedMotion = rememberReducedMotion()
+
+    // Smooth morph across time window switches by interpolating previous normalized profile
+    val maxCurrent = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
+    val targetNorms = remember(values, maxCurrent) {
+        if (values.isEmpty()) emptyList() else values.map { (it / maxCurrent).coerceIn(0f, 1f) }
+    }
+    var prevNorms by remember { mutableStateOf(targetNorms) }
+    val morphAnim = remember { Animatable(1f) }
+    LaunchedEffect(values, reducedMotion) {
+        if (!reducedMotion && prevNorms.isNotEmpty() && prevNorms != targetNorms) {
+            morphAnim.snapTo(0f)
+            morphAnim.animateTo(1f, tween(MindScrollDurations.STANDARD_MS, easing = MindScrollEasings.Standard))
+        } else {
+            morphAnim.snapTo(1f)
+        }
+        prevNorms = targetNorms
+    }
 
     Canvas(
         modifier = modifier
@@ -858,9 +953,18 @@ private fun InteractiveTrendCanvas(
         val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
         val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
+        val morphT = morphAnim.value.coerceIn(0f, 1f)
         val coords = values.mapIndexed { idx, value ->
             val x = padX + usableW * (idx.toFloat() / (values.size - 1).toFloat())
-            val norm = (value / maxVal).coerceIn(0f, 1f)
+            val targetNorm = (value / maxVal).coerceIn(0f, 1f)
+            val fromNorm = if (prevNorms.isNotEmpty()) {
+                val frac = idx.toFloat() / (values.size - 1).coerceAtLeast(1).toFloat()
+                val mappedIdx = (frac * (prevNorms.size - 1)).roundToInt().coerceIn(0, prevNorms.lastIndex)
+                prevNorms[mappedIdx]
+            } else {
+                targetNorm
+            }
+            val norm = fromNorm + (targetNorm - fromNorm) * morphT
             val y = topPad + usableH * (1f - norm)
             Offset(x, y)
         }
@@ -1201,18 +1305,36 @@ private fun TrendsRhythmPair(
                         style = MaterialTheme.typography.titleSmall,
                         color = MindScrollTextPrimary
                     )
+                    val reducedMotion = rememberReducedMotion()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
+                        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(required) { step ->
+                            val filled = step < observed
+                            val popScale = remember { Animatable(1f) }
+                            LaunchedEffect(filled, reducedMotion) {
+                                if (filled && !reducedMotion) {
+                                    delay(step * 70L)
+                                    popScale.snapTo(1.18f)
+                                    popScale.animateTo(1f, MindScrollSprings.Pop)
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(8.dp)
+                                    .graphicsLayer {
+                                        scaleX = popScale.value
+                                        scaleY = popScale.value
+                                    }
                                     .clip(RoundedCornerShape(MindScrollRadii.pill))
-                                    .background(if (step < observed) MindScrollLime else MindScrollBorder)
+                                    .background(if (filled) MindScrollLime else MindScrollBorder)
                             )
+                        }
+                        if (observed >= required) {
+                            UiSparkBurstFallback(burstKey = observed, size = 16.dp)
                         }
                     }
                     Text(
@@ -1283,10 +1405,23 @@ private fun MindlessScoreMeterCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                slrFactors.forEach { factor ->
+                val reduced = rememberReducedMotion()
+                slrFactors.forEachIndexed { idx, factor ->
                     val pct = factor.normalizedValue?.let { (it * 100).toInt() }
                     val isReady = factor.available && pct != null
                     val barColor = factorColors[factor.code] ?: MindScrollAmber
+                    var stepRevealed by remember(factor.code, isReady) { mutableStateOf(reduced) }
+                    LaunchedEffect(isReady, reduced) {
+                        if (isReady && !reduced) {
+                            delay(idx * 90L)
+                            stepRevealed = true
+                        }
+                    }
+                    val targetBar = if (isReady && (stepRevealed || reduced)) {
+                        (factor.normalizedValue ?: 0.0).toFloat()
+                    } else {
+                        0f
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
@@ -1300,7 +1435,7 @@ private fun MindlessScoreMeterCard(
                             modifier = Modifier.width(18.dp)
                         )
                         MindScrollProgressBar(
-                            progress = if (isReady) (factor.normalizedValue ?: 0.0).toFloat() else 0f,
+                            progress = targetBar,
                             accentColor = barColor,
                             trackColor = MindScrollBackground,
                             height = 8.dp,
@@ -1374,6 +1509,7 @@ private fun TopicPillClusterSection(
                     color = MindScrollTextSecondary
                 )
             } else {
+                val reduced = rememberReducedMotion()
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
                     verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
@@ -1386,18 +1522,31 @@ private fun TopicPillClusterSection(
                         } else {
                             pillStyles[idx % pillStyles.size]
                         }
-                        Surface(
-                            shape = RoundedCornerShape(MindScrollRadii.pill),
-                            color = bg,
-                            border = if (isUnknown) BorderStroke(1.dp, MindScrollBorder) else null
+                        var chipVisible by remember(slice.topic) { mutableStateOf(reduced) }
+                        LaunchedEffect(slice.topic, reduced) {
+                            if (!reduced) {
+                                delay(idx * MindScrollDurations.TOPIC_STAGGER_MS.toLong())
+                                chipVisible = true
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = chipVisible,
+                            enter = if (reduced) fadeIn(tween(0))
+                            else scaleIn(initialScale = 0.78f, animationSpec = MindScrollSprings.Pop) + fadeIn(tween(150))
                         ) {
-                            Text(
-                                text = "${slice.topic} · $pct%",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = fg,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(MindScrollRadii.pill),
+                                color = bg,
+                                border = if (isUnknown) BorderStroke(1.dp, MindScrollBorder) else null
+                            ) {
+                                Text(
+                                    text = "${slice.topic} · $pct%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fg,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }

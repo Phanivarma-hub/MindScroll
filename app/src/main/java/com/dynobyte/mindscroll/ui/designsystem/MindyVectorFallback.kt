@@ -453,3 +453,75 @@ fun UiCheckPopFallback(checked: Boolean, modifier: Modifier = Modifier, size: Dp
         }
     }
 }
+
+@Composable
+fun UiSleepingMiniFallback(modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val s = this.size.minDimension / 24f
+        drawCircle(MindyBodyPink, 8.5f * s, Offset(11f * s, 14f * s))
+        drawArc(MindyInk, 15f, 150f, false, Offset(6f * s, 11.5f * s), Size(4.2f * s, 3f * s), style = Stroke(1.6f * s, cap = StrokeCap.Round))
+        drawArc(MindyInk, 15f, 150f, false, Offset(12f * s, 11.5f * s), Size(4.2f * s, 3f * s), style = Stroke(1.6f * s, cap = StrokeCap.Round))
+        // Small floating 'z'
+        val z = Path().apply {
+            moveTo(16f * s, 4f * s)
+            lineTo(20.5f * s, 4f * s)
+            lineTo(16f * s, 8.5f * s)
+            lineTo(20.5f * s, 8.5f * s)
+        }
+        drawPath(z, MindScrollAmber, style = Stroke(1.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun UiRefreshMindyFallback(
+    pullProgress: Float,
+    refreshing: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp
+) {
+    val reducedMotion = rememberReducedMotion()
+    val rot = if (refreshing && !reducedMotion) {
+        val t = rememberInfiniteTransition(label = "refreshSpin")
+        val a by t.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Restart),
+            label = "refreshSpinDeg"
+        )
+        a
+    } else {
+        pullProgress.coerceIn(0f, 1f) * 180f
+    }
+    Canvas(modifier = modifier.size(size)) {
+        val s = this.size.minDimension / 32f
+        val p = if (refreshing) 1f else pullProgress.coerceIn(0f, 1f)
+        drawCircle(MindScrollAmber.copy(alpha = 0.25f + 0.55f * p), 14f * s, center, style = Stroke(2.2f * s))
+        rotate(rot, pivot = center) {
+            drawCircle(MindyBodyPink, 9.5f * s, center)
+            drawCircle(MindySclera, 2.3f * s, Offset(12.5f * s, 14f * s))
+            drawCircle(MindySclera, 2.3f * s, Offset(19.5f * s, 14f * s))
+            drawCircle(MindyInk, 1.3f * s, Offset(12.5f * s, 13.5f * s))
+            drawCircle(MindyInk, 1.3f * s, Offset(19.5f * s, 13.5f * s))
+        }
+    }
+}
+
+@Composable
+fun UiSparkBurstFallback(burstKey: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+    val reducedMotion = rememberReducedMotion()
+    val scale = remember { Animatable(if (reducedMotion) 1f else 0.7f) }
+    LaunchedEffect(burstKey) {
+        if (!reducedMotion) {
+            scale.snapTo(0.55f)
+            scale.animateTo(1.18f, tween(130, easing = MindScrollEasings.Standard))
+            scale.animateTo(1f, MindScrollSprings.Pop)
+        }
+    }
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+    ) {
+        drawSparkFourPoint(center, this.size.minDimension * 0.45f, MindScrollAmber)
+    }
+}

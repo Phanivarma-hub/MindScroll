@@ -826,15 +826,13 @@ fun ProfileScreen(
                         }
                     }
 
-                    // Dedicated Log Out CTA -> triggers 2-step Mindy persuasion popup
-                    MindScrollPrimaryButton(
+                    // Demoted outlined Log Out CTA -> triggers 2-step Mindy persuasion popup
+                    MindScrollSecondaryButton(
                         text = if (logoutBusy) "Clearing local data..." else "Log out",
                         onClick = { logoutDialogStage = 1 },
                         enabled = !logoutBusy,
-                        loading = logoutBusy,
-                        containerColor = MindScrollCoral,
-                        contentColor = MindScrollOnCoral,
-                        lipColor = MindScrollCoralLip,
+                        borderColor = MindScrollCoral.copy(alpha = 0.7f),
+                        contentColor = MindScrollCoral,
                         modifier = Modifier.fillMaxWidth()
                     )
 

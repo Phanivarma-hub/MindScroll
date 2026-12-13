@@ -40,6 +40,7 @@ import com.dynobyte.mindscroll.decide.LlmClient
 import com.dynobyte.mindscroll.decide.RecommendationContext
 import com.dynobyte.mindscroll.decide.SessionReelSample
 import com.dynobyte.mindscroll.decide.daypartForHour
+import com.dynobyte.mindscroll.intelligence.BaselineStatus
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
 import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
@@ -198,16 +199,19 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             combine(
                 multiDayTrends,
                 lateNightSummary,
-                AppPrefs.dailyUsageTargetMinutes
-            ) { trends, lateNight, targetMinutes ->
-                Triple(trends, lateNight, targetMinutes)
-            }.collectLatest { (trends, lateNight, targetMinutes) ->
-                if (trends.last30Days.any { it.durationMs > 0L }) {
-                    evaluatePassiveRewards(trends, lateNight, targetMinutes)
+                AppPrefs.dailyUsageTargetMinutes,
+                personalBaseline
+            ) { trends, lateNight, targetMinutes, baseline ->
+                Tuple4(trends, lateNight, targetMinutes, baseline)
+            }.collectLatest { (trends, lateNight, targetMinutes, baseline) ->
+                if (trends.last30Days.any { it.durationMs > 0L } || baseline.status == BaselineStatus.READY) {
+                    evaluatePassiveRewards(trends, lateNight, targetMinutes, baseline)
                 }
             }
         }
     }
+
+    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     fun dismissActiveReward() {
         _rewardQueue.update { queue ->
@@ -225,7 +229,8 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     private suspend fun evaluatePassiveRewards(
         trends: MultiDayTrendsSnapshot,
         lateNight: LateNightSummary,
-        targetMinutes: Int
+        targetMinutes: Int,
+        baseline: PersonalBaseline
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val todayIso = SparkStreakCalculator.todayIso(now)
@@ -257,6 +262,19 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             if (inserted) {
                 enqueueRewardForTestOrEvent(
                     AppPrefs.PendingRewardEntry(kind = 2, value = 1, tier = 3, epochMs = now + 1L)
+                )
+            }
+        }
+        if (baseline.status == BaselineStatus.READY) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_BASELINE,
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 4, value = 3, tier = 3, epochMs = now + 2L)
                 )
             }
         }
