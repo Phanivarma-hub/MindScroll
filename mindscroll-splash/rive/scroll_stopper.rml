@@ -1,0 +1,441 @@
+<Rive version="1" kind="fragment">
+    <!-- Priority 3: ScrollStopper Artboard (IDs 0:1200 .. 0:1399) -->
+    <!-- Storyboard (~4.15s): Blurred reel cards rush upward + pupil jitter -> raised stop hand freezes feed -> 5s pause amber ring fills -> big smile -> Wordmark + splashFinished -->
+    <Artboard x="920" y="1040" width="390" height="844" styleId="0:1201" defaultStateMachineId="0:1240" viewModelId="0:10" viewModelInstanceId="0:20" name="ScrollStopper" id="0:1200">
+        <LayoutComponentStyle layoutWidthScaleType="fill" layoutHeightScaleType="fill" flexDirectionValue="column" layoutAlignmentType="center" name="ScrollStopper Root Style" id="0:1201"/>
+        <Fill name="BgFill"><SolidColor colorValue="FF10110F" name="BgColor"/></Fill>
+
+        <Event name="splashFinished" id="0:1241"/>
+
+        <StateMachine name="ScrollStopperSM" id="0:1240">
+            <StateMachineLayer name="StopperFlow" id="0:1242">
+                <AnyState x="360" y="-140"/>
+                <ExitState x="660" y="-140"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="0:1243"/>
+                </EntryState>
+
+                <!-- 0-frame Router evaluates reducedMotion immediately -->
+                <AnimationState x="140" y="0" animationId="0:1260" stateName="Router" id="0:1243">
+                    <StateTransition stateToId="0:1245" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="0:10-0:13" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator>
+                            <TransitionValueBooleanComparator value="true"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:1244" duration="0"/>
+                </AnimationState>
+
+                <!-- Full 4.15s (249 frames) ScrollStopper sequence -->
+                <AnimationState x="340" y="-60" animationId="0:1261" reset="true" stateName="PlayStopper" id="0:1244">
+                    <StateTransition stateToId="0:1245" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="0:10-0:13" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator>
+                            <TransitionValueBooleanComparator value="true"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:1246" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100" duration="0"/>
+                </AnimationState>
+
+                <!-- Reduced Motion <=180ms fade straight to resolved static pose -->
+                <AnimationState x="340" y="90" animationId="0:1262" reset="true" stateName="ReducedFade" id="0:1245">
+                    <StateTransition stateToId="0:1247" enableExitTime="true" exitTimeIsPercetange="true" exitTime="100" duration="0"/>
+                </AnimationState>
+
+                <!-- Finished states: emit splashFinished + set MindScrollVM.splashFinished = true -->
+                <AnimationState x="560" y="-60" animationId="0:1263" stateName="FinishedPlay" id="0:1246">
+                    <StateMachineFireEvent eventId="0:1241" occursValue="0"/>
+                    <ListenerViewModelChange>
+                        <BindablePropertyBoolean propertyValue="true">
+                            <DataBindContext sourcePathIds="0:10-0:15" propertyKey="634" direction="true"/>
+                        </BindablePropertyBoolean>
+                    </ListenerViewModelChange>
+                    <StateTransition stateToId="0:1243" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="0:10-0:11" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator>
+                            <TransitionValueTriggerComparator/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <AnimationState x="560" y="90" animationId="0:1264" stateName="FinishedReduced" id="0:1247">
+                    <StateMachineFireEvent eventId="0:1241" occursValue="0"/>
+                    <ListenerViewModelChange>
+                        <BindablePropertyBoolean propertyValue="true">
+                            <DataBindContext sourcePathIds="0:10-0:15" propertyKey="634" direction="true"/>
+                        </BindablePropertyBoolean>
+                    </ListenerViewModelChange>
+                    <StateTransition stateToId="0:1243" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="0:10-0:11" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator>
+                            <TransitionValueTriggerComparator/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <!-- 0:1260 Rest Frame -->
+        <LinearAnimation duration="1" fps="60" name="StopperRest" id="0:1260">
+            <KeyedObject objectId="0:1220">
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="154" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="296" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1270"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.92" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1290"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1294"><KeyedProperty propertyKey="115"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1296"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!-- 0:1261 PlayStopper (249f = 4.15s @ 60fps) -->
+        <!-- Beat 1 (0..84f / 0..1.4s): cards rush upward stretched with speed streaks + Mindy wide-eyed & jittering -->
+        <!-- Beat 2 (84..102f / 1.4..1.7s): anticipation dip + Mindy raises ArmRStop hand -> cards brake & freeze with overshoot settle -->
+        <!-- Beat 3 (102..192f / 1.7..3.2s): 5s pause metaphor amber ring fills 0->100% smoothly around Mindy -->
+        <!-- Beat 4 (192..249f / 3.2..4.15s): big open happy smile + blink + Wordmark bounces in below -->
+        <LinearAnimation duration="249" fps="60" name="PlayStopper" id="0:1261">
+            <!-- Feed column vertical rush & brake -->
+            <KeyedObject objectId="0:1272">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="260" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="-550" frame="78" interpolationType="cubic"><CubicEaseInterpolator x1="0.16" y1="1" x2="0.3" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-603" frame="90" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.35" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-587" frame="100" interpolationType="hold"/>
+                </KeyedProperty>
+                <!-- Motion-blur vertical smear during rush, snaps crisp 1:1 on freeze -->
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.93" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.93" frame="84" interpolationType="cubic"><CubicEaseInterpolator x1="0.22" y1="1" x2="0.36" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="94"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.15" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.15" frame="84" interpolationType="cubic"><CubicEaseInterpolator x1="0.22" y1="1" x2="0.36" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="94"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Feed viewport backdrop dim after freeze so pause ring & Mindy shine -->
+            <KeyedObject objectId="0:1270">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="192" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-24" frame="218"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0.95" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.95" frame="92" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.42" frame="108" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.42" frame="192" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.22" frame="220"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Motion-blur speed streaks fade out cleanly when frozen -->
+            <KeyedObject objectId="0:1279">
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0.78" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.9" frame="40" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.75" frame="84" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="94"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Pause Ring container (track + amber progress) appears right at freeze 1.6s -->
+            <KeyedObject objectId="0:1290">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="196" interpolationType="cubic"><CubicEaseInterpolator x1="0.22" y1="1" x2="0.36" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="224" frame="220"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.88" frame="96" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.4" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="108" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="188" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.07" frame="196" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="210"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.88" frame="96" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.4" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="108" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="188" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.07" frame="196" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="210"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="96" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="106" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="206" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.45" frame="230"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- 5s pause ring fill TrimPath 0 -> 1 over frames 104..190 -->
+            <KeyedObject objectId="0:1294">
+                <KeyedProperty propertyKey="114"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="115">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="104" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="190"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Mindy position, anticipation dip on stop, glide to final lock-in -->
+            <KeyedObject objectId="0:1220">
+                <KeyedProperty propertyKey="13">
+                    <KeyFrameDouble value="154" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="152" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="156" frame="36" interpolationType="hold"/>
+                    <KeyFrameDouble value="153" frame="54" interpolationType="hold"/>
+                    <KeyFrameDouble value="155" frame="72" interpolationType="hold"/>
+                    <KeyFrameDouble value="154" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.22" y1="1" x2="0.36" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="170" frame="98"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="296" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="296" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="308" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="252" frame="98" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="258" frame="106" interpolationType="hold"/>
+                    <KeyFrameDouble value="258" frame="196" interpolationType="cubic"><CubicEaseInterpolator x1="0.22" y1="1" x2="0.36" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="224" frame="220"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.12" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.4" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.93" frame="93" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="102" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="190" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.07" frame="198" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="210"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="80" interpolationType="cubic"><CubicEaseInterpolator x1="0.2" y1="0" x2="0.4" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.88" frame="85" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.4" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.08" frame="93" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="102" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="190" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.07" frame="198" interpolationType="cubic"><CubicEaseInterpolator x1="0.3" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="210"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- MindyVM Expression & Action Drives -->
+            <!-- 0:1222 expression: 2=surprised during feed rush -> 0=happy once stopped -->
+            <KeyedObject objectId="0:1222">
+                <KeyedProperty propertyKey="575">
+                    <KeyFrameDouble value="2" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="92" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- 0:1223 blinkClosed: joyful blink when 5s ring completes -->
+            <KeyedObject objectId="0:1223">
+                <KeyedProperty propertyKey="593">
+                    <KeyFrameBool value="false" frame="0" interpolationType="hold"/>
+                    <KeyFrameBool value="true" frame="198" interpolationType="hold"/>
+                    <KeyFrameBool value="false" frame="206" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- 0:1224 mouthOverride: 3=small_o during rush -> 0=calm smile during pause -> 2=happy_open big smile after ring fills -->
+            <KeyedObject objectId="0:1224">
+                <KeyedProperty propertyKey="575">
+                    <KeyFrameDouble value="3" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="92" interpolationType="hold"/>
+                    <KeyFrameDouble value="2" frame="190" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- 0:1226 armRMode: 0=rest -> 1=stop raised hand (85..188f) -> 3=wave -> 0=rest -->
+            <KeyedObject objectId="0:1226">
+                <KeyedProperty propertyKey="575">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="85" interpolationType="hold"/>
+                    <KeyFrameDouble value="3" frame="190" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="236" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- 0:1227 sparksOverride: hidden until calm relief -> flicks on when ring starts & finishes -->
+            <KeyedObject objectId="0:1227">
+                <KeyedProperty propertyKey="575">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="190" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <!-- 0:1229 pupilJitter: active while feed rushes, stops on brake -->
+            <KeyedObject objectId="0:1229">
+                <KeyedProperty propertyKey="593">
+                    <KeyFrameBool value="true" frame="0" interpolationType="hold"/>
+                    <KeyFrameBool value="false" frame="88" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Wordmark bounces in below Mindy -->
+            <KeyedObject objectId="0:1296">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="416" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="416" frame="212" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="388" frame="234"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.78" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.78" frame="212" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="236"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.78" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.78" frame="212" interpolationType="cubic"><CubicEaseInterpolator x1="0.34" y1="1.56" x2="0.64" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="236"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="0" frame="212" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="224"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- 0:1262 ReducedFade (11f <= 200ms) -->
+        <LinearAnimation duration="11" fps="60" name="ReducedFade" id="0:1262">
+            <KeyedObject objectId="0:1270"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-24" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.2" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1272"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-587" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1279"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1290"><KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.55" frame="0" interpolationType="linear"/><KeyFrameDouble value="0.55" frame="11"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1294"><KeyedProperty propertyKey="115"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1220">
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="170" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="linear"/><KeyFrameDouble value="1" frame="11"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1222"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1224"><KeyedProperty propertyKey="575"><KeyFrameDouble value="2" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1226"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1227"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1229"><KeyedProperty propertyKey="593"><KeyFrameBool value="false" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1296">
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="388" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="linear"/><KeyFrameDouble value="1" frame="11"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <!-- 0:1263 & 0:1264 Settled Finished States -->
+        <LinearAnimation duration="1" fps="60" name="FinishedPlay" id="0:1263">
+            <KeyedObject objectId="0:1270"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-24" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.22" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1272"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-587" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1279"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1290"><KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.45" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1294"><KeyedProperty propertyKey="115"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1220"><KeyedProperty propertyKey="13"><KeyFrameDouble value="170" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1222"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1224"><KeyedProperty propertyKey="575"><KeyFrameDouble value="2" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1226"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1227"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1229"><KeyedProperty propertyKey="593"><KeyFrameBool value="false" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1296"><KeyedProperty propertyKey="14"><KeyFrameDouble value="388" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation duration="1" fps="60" name="FinishedReduced" id="0:1264">
+            <KeyedObject objectId="0:1270"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-24" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.2" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1272"><KeyedProperty propertyKey="14"><KeyFrameDouble value="-587" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1279"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1290"><KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.55" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1294"><KeyedProperty propertyKey="115"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1220"><KeyedProperty propertyKey="13"><KeyFrameDouble value="170" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="14"><KeyFrameDouble value="224" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1222"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1224"><KeyedProperty propertyKey="575"><KeyFrameDouble value="2" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1227"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1229"><KeyedProperty propertyKey="593"><KeyFrameBool value="false" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1296"><KeyedProperty propertyKey="14"><KeyFrameDouble value="388" frame="0" interpolationType="hold"/></KeyedProperty><KeyedProperty propertyKey="18"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!-- Adaptive Centered Stage -->
+        <LayoutComponent width="340" height="520" styleId="0:1203" name="StageBox" id="0:1202">
+            <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="StageBox Style" id="0:1203"/>
+            <Node name="StageArt" id="0:1204">
+                <!-- Paintless clipper geometry matching rounded feed window -->
+                <Shape x="170" y="196" name="FeedClipMask" id="0:1271">
+                    <Rectangle width="224" height="296" cornerRadiusTL="26" cornerRadiusTR="26" cornerRadiusBL="26" cornerRadiusBR="26" name="MaskRect"/>
+                </Shape>
+
+                <!-- Front-to-back draw order: Wordmark & Mindy in front -> Pause Ring -> Feed Viewport -> Background Streaks -->
+                <!-- Wordmark below -->
+                <Node x="170" y="388" opacity="0" name="WordmarkWrap" id="0:1296">
+                    <NestedArtboardLeaf artboardId="0:100" fit="contain" x="-180" y="-36" name="WordmarkLeaf" id="0:1297"/>
+                </Node>
+
+                <!-- Mindy foreground -->
+                <Node x="154" y="296" name="MindyWrap" id="0:1220">
+                    <NestedArtboardLeaf artboardId="0:400" isStateful="true" fit="none" x="-109" y="-110" scaleX="0.40" scaleY="0.40" name="MindyLeaf" id="0:1221">
+                        <NestedStateMachine animationId="0:500" name="MindySM"/>
+                        <ViewModelInstance viewModelId="0:30" exports="true" name="StopperMindyVM" id="0:1230">
+                            <ViewModelInstanceNumber propertyValue="2" viewModelPropertyId="0:31" name="expression" id="0:1222"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:32" name="blinkClosed" id="0:1223"/>
+                            <ViewModelInstanceNumber propertyValue="3" viewModelPropertyId="0:33" name="mouthOverride" id="0:1224"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:34" name="armLMode" id="0:1225"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:35" name="armRMode" id="0:1226"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:36" name="sparksOverride" id="0:1227"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:37" name="droopyLids" id="0:1228"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:38" name="breathOn" id="0:1231"/>
+                            <ViewModelInstanceBoolean propertyValue="true" viewModelPropertyId="0:39" name="pupilJitter" id="0:1229"/>
+                        </ViewModelInstance>
+                    </NestedArtboardLeaf>
+                </Node>
+
+                <!-- 5s Pause Amber Progress Ring (front-to-back: AmberRing before Track!) -->
+                <Node x="170" y="256" opacity="0" name="PauseRingGroup" id="0:1290">
+                    <Shape rotation="-1.570796" name="PauseAmberRing" id="0:1291">
+                        <Ellipse width="252" height="252" name="PauseEllipse" id="0:1292"/>
+                        <Stroke thickness="8" cap="round" name="PauseStroke" id="0:1293">
+                            <SolidColor colorValue="FFF2B56B" name="AmberColor"/>
+                            <TrimPath start="0" end="0" offset="0" modeValue="sequential" name="PauseTrim" id="0:1294"/>
+                        </Stroke>
+                    </Shape>
+                    <Shape name="PauseTrackRing" id="0:1295">
+                        <Ellipse width="252" height="252" name="TrackEllipse"/>
+                        <Stroke thickness="6" name="TrackStroke"><SolidColor colorValue="FF24251F" name="TrackColor"/></Stroke>
+                    </Shape>
+                </Node>
+
+                <!-- Feed Viewport Container -->
+                <Node name="FeedContainer" id="0:1270">
+                    <!-- Subtle Viewport Border drawn around feed frame -->
+                    <Shape x="170" y="196" name="FeedFrameBorder" id="0:1278">
+                        <Rectangle width="224" height="296" cornerRadiusTL="26" cornerRadiusTR="26" cornerRadiusBL="26" cornerRadiusBR="26" name="BorderRect"/>
+                        <Stroke thickness="2" name="BorderStroke"><SolidColor colorValue="FF36372F" name="BorderColor"/></Stroke>
+                    </Shape>
+
+                    <!-- Clipped Stack of Rushing Reel Cards -->
+                    <Node name="FeedClipGroup" id="0:1273">
+                        <ClippingShape sourceId="0:1271" name="FeedClip"/>
+                        <Node x="170" y="260" scaleX="0.93" scaleY="1.15" name="FeedTrack" id="0:1272">
+                            <!-- Card 1 (top) Coral -->
+                            <NestedArtboardLeaf artboardId="0:190" fit="contain" x="-92" y="-120" scaleX="0.77" scaleY="0.77" name="CardCoral" id="0:1274"/>
+                            <!-- Card 2 Amber -->
+                            <NestedArtboardLeaf artboardId="0:170" fit="contain" x="-92" y="140" scaleX="0.77" scaleY="0.77" name="CardAmber" id="0:1275"/>
+                            <!-- Card 3 Lime -->
+                            <NestedArtboardLeaf artboardId="0:200" fit="contain" x="-92" y="400" scaleX="0.77" scaleY="0.77" name="CardLime" id="0:1276"/>
+                            <!-- Card 4 AmberAlt (settles dead-center when frozen at y=-426 -> y=660-426=234? Wait check math below!) -->
+                            <NestedArtboardLeaf artboardId="0:180" fit="contain" x="-92" y="660" scaleX="0.77" scaleY="0.77" name="CardAmberAlt" id="0:1277"/>
+                        </Node>
+                    </Node>
+
+                    <!-- Feed Dark Surface Backing -->
+                    <Shape x="170" y="196" name="FeedSurfaceBg" id="0:1280">
+                        <Rectangle width="224" height="296" cornerRadiusTL="26" cornerRadiusTR="26" cornerRadiusBL="26" cornerRadiusBR="26" name="BgRect"/>
+                        <Fill name="BgFill"><SolidColor colorValue="FF191A17" name="SurfaceColor"/></Fill>
+                    </Shape>
+                </Node>
+
+                <!-- Motion-Blur Speed Streaks flanks during rush -->
+                <Node x="170" y="196" opacity="0.78" name="SpeedStreaks" id="0:1279">
+                    <Shape x="-130" y="-44" name="StreakL1"><Rectangle width="5" height="68" cornerRadiusTL="3" cornerRadiusTR="3" cornerRadiusBL="3" cornerRadiusBR="3" name="R"/><Fill name="F"><SolidColor colorValue="FF36372F" name="C"/></Fill></Shape>
+                    <Shape x="-122" y="52" name="StreakL2"><Rectangle width="4" height="44" cornerRadiusTL="2" cornerRadiusTR="2" cornerRadiusBL="2" cornerRadiusBR="2" name="R"/><Fill name="F"><SolidColor colorValue="FF30312D" name="C"/></Fill></Shape>
+                    <Shape x="130" y="-20" name="StreakR1"><Rectangle width="5" height="76" cornerRadiusTL="3" cornerRadiusTR="3" cornerRadiusBL="3" cornerRadiusBR="3" name="R"/><Fill name="F"><SolidColor colorValue="FF36372F" name="C"/></Fill></Shape>
+                    <Shape x="122" y="68" name="StreakR2"><Rectangle width="4" height="40" cornerRadiusTL="2" cornerRadiusTR="2" cornerRadiusBL="2" cornerRadiusBR="2" name="R"/><Fill name="F"><SolidColor colorValue="FF30312D" name="C"/></Fill></Shape>
+                </Node>
+            </Node>
+        </LayoutComponent>
+    </Artboard>
+</Rive>

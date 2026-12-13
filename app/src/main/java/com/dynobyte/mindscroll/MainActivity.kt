@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.dynobyte.mindscroll.collectors.ForegroundTracker
 import com.dynobyte.mindscroll.learn.MaintenanceRuntime
 import com.dynobyte.mindscroll.reels.ReelTracker
@@ -14,14 +15,23 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        var keepSystemSplash = true
+        splashScreen.setKeepOnScreenCondition { keepSystemSplash }
+        // Safety release in case Rive's async worker has not emitted Frame 0 within 450ms.
+        window.decorView.postDelayed({ keepSystemSplash = false }, 450L)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
             MindScrollTheme {
-                MindScrollRoot()
+                MindScrollRoot(
+                    onSplashFirstFrameReady = { keepSystemSplash = false }
+                )
             }
         }
     }

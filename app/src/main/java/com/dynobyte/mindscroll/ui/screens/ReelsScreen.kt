@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import com.dynobyte.mindscroll.ui.MetricChip
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.ScreenScaffold
 import com.dynobyte.mindscroll.ui.SectionCard
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollNudgeShowcase
 import com.dynobyte.mindscroll.ui.theme.StatusAmber
 import com.dynobyte.mindscroll.ui.theme.StatusGreen
 import com.dynobyte.mindscroll.ui.theme.StatusRed
@@ -369,6 +371,11 @@ private fun NudgeCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Spacer(Modifier.height(8.dp))
+        MindScrollNudgeShowcase(
+            modifier = Modifier.fillMaxWidth(),
+            initialDizzySelected = intel.reelsSinceActivity >= (ActivityRecommender.REELS_PER_ACTIVITY - 2)
+        )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onTestLlm, enabled = !testBusy) {

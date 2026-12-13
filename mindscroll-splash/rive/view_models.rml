@@ -1,0 +1,47 @@
+<Rive version="1" kind="fragment">
+    <!-- Primary contract ViewModel shared across all top-level screen artboards -->
+    <ViewModel defaultInstanceId="0:20" name="MindScrollVM" id="0:10">
+        <ViewModelPropertyTrigger input="true" name="start" id="0:11"/>
+        <ViewModelPropertyNumber input="true" name="hour" id="0:12"/>
+        <ViewModelPropertyBoolean input="true" name="reducedMotion" id="0:13"/>
+        <ViewModelPropertyNumber input="true" name="progress" id="0:14"/>
+        <ViewModelPropertyBoolean output="true" name="splashFinished" id="0:15"/>
+        <ViewModelPropertyTrigger output="true" name="splashFinishedTrigger" id="0:16"/>
+
+        <ViewModelInstance exports="true" name="MindScrollVM Default" id="0:20">
+            <ViewModelInstanceTrigger viewModelPropertyId="0:11" name="start" id="0:21"/>
+            <ViewModelInstanceNumber propertyValue="14" viewModelPropertyId="0:12" name="hour" id="0:22"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:13" name="reducedMotion" id="0:23"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:14" name="progress" id="0:24"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:15" name="splashFinished" id="0:25"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="0:16" name="splashFinishedTrigger" id="0:26"/>
+        </ViewModelInstance>
+    </ViewModel>
+
+    <!-- Mindy character component ViewModel (can be driven standalone or per stateful NestedArtboard placement) -->
+    <ViewModel defaultInstanceId="0:45" name="MindyVM" id="0:30">
+        <ViewModelPropertyNumber input="true" name="expression" id="0:31"/>
+        <ViewModelPropertyBoolean input="true" name="blinkClosed" id="0:32"/>
+        <ViewModelPropertyNumber input="true" name="mouthOverride" id="0:33"/>
+        <ViewModelPropertyNumber input="true" name="armLMode" id="0:34"/>
+        <ViewModelPropertyNumber input="true" name="armRMode" id="0:35"/>
+        <ViewModelPropertyNumber input="true" name="sparksOverride" id="0:36"/>
+        <ViewModelPropertyBoolean input="true" name="droopyLids" id="0:37"/>
+        <ViewModelPropertyBoolean input="true" name="breathOn" id="0:38"/>
+        <ViewModelPropertyBoolean input="true" name="pupilJitter" id="0:39"/>
+        <ViewModelPropertyBoolean input="true" name="footKick" id="0:40"/>
+
+        <ViewModelInstance exports="true" name="MindyVM Default" id="0:45">
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:31" name="expression" id="0:46"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:32" name="blinkClosed" id="0:47"/>
+            <ViewModelInstanceNumber propertyValue="-1" viewModelPropertyId="0:33" name="mouthOverride" id="0:48"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:34" name="armLMode" id="0:49"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:35" name="armRMode" id="0:50"/>
+            <ViewModelInstanceNumber propertyValue="-1" viewModelPropertyId="0:36" name="sparksOverride" id="0:51"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:37" name="droopyLids" id="0:52"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:38" name="breathOn" id="0:53"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:39" name="pupilJitter" id="0:54"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:40" name="footKick" id="0:55"/>
+        </ViewModelInstance>
+    </ViewModel>
+</Rive>

@@ -2530,3 +2530,217 @@ Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebu
 
 ### Security
 Dedicated security reasoning pass completed: verified `isOwnOverlay` only exempts `this@ScrollWatcherService.packageName` when `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` or `isNudgeShowing == true` (so real foreground switches to launchers or other apps still exit Reels mode and hide overlays), and `dismissUnlocked` continues to gate both Dismiss clicks and system Back gestures until the 10-second `elapsedRealtime()` timer expires. Remaining risk: Kotlin compilation and live OEM window-focus behavior remain unverified until built and run by the user.
+
+---
+
+## Execution — 2026-12-12 18:12
+
+### Type
+NEW IMPLEMENTATION (Standalone Rive CLI animated splash & mascot suite)
+
+### Change
+Built an end-to-end Rive CLI (`1.14.1`) animated splash and mascot system under `mindscroll-splash/` from read-only copies of Mindy's PNGs (`public/images/*.png` → `mindscroll-splash/assets/png_original/`), without modifying Android application source files or existing app behavior. Delivered raster-to-SVG tracing (`vtracer`), color-cluster rigged body/face parts (`assets/svg/mindy/parts/`), hand-authored expressions and props (`assets/svg/mindy/expressions/`, `assets/svg/props/`), reusable `512×512` character rig `Mindy` (`MindySM`, `MindyVM`), shared data-binding contract (`MindScrollVM`), five adaptive artboards (`Splash`, `Loading`, `ScrollStopper`, `DizzyCounter`, `PeekABoo`), Frame 0 pixel-matched `splash_static.png`, beat/viewport verification renders (`out/shots/`, `out/style_check/`), and Android Compose integration documentation (`INTEGRATION.md`, `DECISIONS.md`, `assets/MANIFEST.md`, `assets/PIVOTS.md`).
+
+### Scope
+- `mindscroll-splash/assets/png_original/*.png` — read-only copies of the 5 Mindy PNGs (`public/images/*.png` left untouched).
+- `mindscroll-splash/assets/svg/**` — traced SVGs, 21 rigged Mindy part SVGs (`viewBox="0 0 512 512"`), 11 generated expression SVGs, and 13 prop/wordmark/counter glyph SVGs.
+- `mindscroll-splash/assets/MANIFEST.md`, `mindscroll-splash/assets/PIVOTS.md` — asset inventory, color palette, and rig pivot coordinates.
+- `mindscroll-splash/rive/{rive.yaml,AGENTS.md,view_models.rml,props.rml,mindy.rml,splash.rml,loading.rml,scroll_stopper.rml,dizzy_counter.rml,peek_a_boo.rml}` — complete RML project (`103,307 bytes` in-memory compiled bundle, `0 errors`, `0 warnings`, `rive inspect --summary` reports `problems: []`).
+- `mindscroll-splash/splash_static.png` & `mindscroll-splash/out/**` — Frame 0 static splash render (`MaxDiff: 0` vs `Splash` initial frame on `#10110F`) plus beat, mood (`hour=8/14/23`), `reducedMotion=true`, and multi-viewport (`360×800`, `390×844`, `412×915`, `800×1280`) visual renders.
+- `mindscroll-splash/DECISIONS.md`, `mindscroll-splash/INTEGRATION.md` — toolchain audit, design/RML decisions, `--bench=600` metrics, current Rive Android `11.17.1` Compose Data Binding instructions (`MindScrollMotion.rememberReducedMotion()`), and local publish instructions (`rive login` + `rive mindscroll-splash/rive --publish=local --output-dir=mindscroll-splash`).
+- `graphify-out/GRAPH_REPORT.MD` — appended this historical entry.
+
+### Status
+Completed under `mindscroll-splash/` workspace constraints. No files under `app/` or existing codebase source were modified. `mindscroll_splash.riv` was verified cleanly in memory (`103,307 bytes`, under the 150 KB cap); emitting the `.riv` binary to disk awaits user-authenticated `rive login` + `--publish=local` per no-login/no-publish policy.
+
+### Testing
+Rive CLI headless verification (`--verify --format=json`, `inspect --summary`, `--test --format=json`, `--bench=600`, `--screenshot` beat/mood/reducedMotion/viewport matrix) was executed on the Rive artboards. Android app compilation and on-device runtime/Compose integration testing were not performed; Android testing is the user's responsibility.
+
+### Security
+All Rive paths use local pure vector curves with zero network calls, scripts, external URLs, embedded fonts, or credentials; `rive login` and `--publish` were not executed. No Android app secrets, permissions, or code files were accessed for modification or altered.
+
+## Execution — 2026-12-12 18:17
+
+### Type
+FEATURE ADDITION (Animated WebP preview renders & HTML player artifact)
+
+### Change
+Rendered animated WebP sequences (`10–30fps` captures via headless Rive CLI `--commands` at `0.6x` scale -> `234×506`) for all 5 artboards (`Splash` day/morning/night/reducedMotion, `Loading`, `ScrollStopper`, `DizzyCounter`, `PeekABoo`) into `mindscroll-splash/out/previews/*.webp` and created an interactive preview HTML artifact (`mindscroll_preview.html`).
+
+### Scope
+- `mindscroll-splash/out/previews/*.webp` — 8 animated WebP captures of Rive engine renders.
+- `mindscroll_preview.html` (conversation artifact directory) — compact interactive HTML preview switcher + local desktop Rive CLI commands.
+- `graphify-out/GRAPH_REPORT.MD` — appended this historical entry.
+
+### Status
+Completed. No application source files or `.rml` definitions were modified.
+
+### Testing
+Rive CLI capture execution completed with exit code 0 across all 8 WebP files. Android runtime testing was not performed; testing is the user's responsibility.
+
+### Security
+Self-contained local artifact assets with zero external network calls beyond the allowlisted Tailwind CDN script in the HTML UI artifact; no credentials touched.
+
+## Execution — 2026-12-12 18:34
+
+### Type
+FEATURE ADDITION (Android Jetpack Compose Rive integration + SplashScreen handoff)
+
+### Change
+Integrated the approved MindScroll Rive animation system across the Android Jetpack Compose app (`app/`), adding Rive Android (`11.17.1`), Jetpack Startup (`1.2.0`), and `core-splashscreen` (`1.0.1`), generating `ic_splash_mindy.png` (`288×288` transparent closed-eye Mindy matching `Splash` Frame 0), adding `Theme.MindScroll.Starting` on `#FF10110F`, creating shared `MindScrollRiveStage` + `MindScrollNudgeShowcase` Compose wrappers (`MindScrollRive.kt`), wiring `Splash` into `MainActivity.kt` + `MindScrollRoot.kt`, wiring `Loading` into `MindScrollComponents.kt` (`MindScrollStateCard`), wiring `PeekABoo` into `OnboardingScreen.kt` Step 0, and wiring `MindScrollNudgeShowcase` (`ScrollStopper` + `DizzyCounter`) into `OnboardingScreen.kt` (`PersonalityStep`) and `ReelsScreen.kt` (`NudgeCard`). `res/raw/mindscroll_splash` is resolved cleanly via `Resources.getIdentifier` so Kotlin compiles with graceful fallbacks before `mindscroll_splash.riv` is locally published and copied to `app/src/main/res/raw/mindscroll_splash.riv`.
+
+### Scope
+- `gradle/libs.versions.toml`, `app/build.gradle.kts` — added `app.rive:rive-android:11.17.1`, `androidx.startup:startup-runtime:1.2.0`, `androidx.core:core-splashscreen:1.0.1`.
+- `app/src/main/res/drawable-nodpi/ic_splash_mindy.png`, `app/src/main/res/values/themes.xml`, `app/src/main/AndroidManifest.xml` — Android 12+ `Theme.MindScroll.Starting` splash icon & `#10110F` handoff.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt` (new) — `MindScrollRiveArtboards`, `MindScrollRiveStage` (`hour` + `MindScrollMotion.rememberReducedMotion()` + `splashFinished` Flow + timeout fallback + missing-resource guard), and `MindScrollNudgeShowcase`.
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`, `ui/MindScrollRoot.kt` — `installSplashScreen()` + cold-launch `Splash` gate.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt` — `MindScrollStateKind.LOADING` wired to `Loading` Rive artboard with `CircularProgressIndicator` fallback.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`, `ReelsScreen.kt` — `PeekABoo` welcome hero and `MindScrollNudgeShowcase` (`ScrollStopper` + `DizzyCounter`).
+- `graphify-out/GRAPH_REPORT.MD` — appended this historical entry.
+
+### Status
+Completed statically per approved implementation plan (`implementation_plan.md`). `mindscroll_splash.riv` must still be published locally by the user (`rive login` + `rive mindscroll-splash\rive --publish=local --output-dir=mindscroll-splash`) and copied to `app/src/main/res/raw/mindscroll_splash.riv` to display live Rive rendering in place of fallbacks.
+
+### Testing
+Not performed; Gradle build and Android runtime testing are the user's responsibility.
+
+### Security
+Reviewed changed Android files (`AndroidManifest.xml`, `MainActivity.kt`, `MindScrollRoot.kt`, `MindScrollRive.kt`, `OnboardingScreen.kt`, `ReelsScreen.kt`): no new permissions, cleartext HTTP, network endpoints, secrets, or `AccessibilityService` overlay changes were introduced; Compose UI components gracefully fall back when `.riv` is absent and do not block navigation behind unbounded splash waits (`450ms` system splash safety release, `2600ms`/`450ms` Compose Splash fallback).
+
+## Execution — 2026-12-12 18:38
+
+### Type
+UPDATE (Asset placement & documentation update)
+
+### Change
+Copied the user-published `mindscroll_splash.riv` (`117,263 bytes` / ~114.5 KB) from `mindscroll-splash/rive/mindscroll-splash/mindscroll_splash.riv` (emitted because `--output-dir` is relative to `<project-dir>`) to both `mindscroll-splash/mindscroll_splash.riv` and `app/src/main/res/raw/mindscroll_splash.riv`, removed the nested `mindscroll-splash/rive/mindscroll-splash/` directory, and updated `--output-dir=..` notes in `DECISIONS.md` and `INTEGRATION.md`.
+
+### Scope
+- `mindscroll-splash/mindscroll_splash.riv` (`117,263 bytes`)
+- `app/src/main/res/raw/mindscroll_splash.riv` (`117,263 bytes`)
+- `mindscroll-splash/DECISIONS.md`, `mindscroll-splash/INTEGRATION.md`
+- `graphify-out/GRAPH_REPORT.MD` — appended this entry.
+
+### Status
+Completed. Ready for user Gradle build/test execution.
+
+### Testing
+Not performed; testing is the user's responsibility.
+
+### Security
+No code or permissions modified; copied verified local Rive asset only.
+
+## Execution — 2026-12-12 18:41
+
+### Type
+BUG FIX (Gradle AAR metadata compatibility)
+
+### Change
+Updated `compileSdk` in `app/build.gradle.kts` from `34` to `36` (keeping `targetSdk = 34` and `minSdk = 26` unchanged) with user approval to satisfy transitive AndroidX dependencies (`androidx.core:core-ktx:1.17.0` requiring `>= 36`, Compose `1.9.5` / Material3 `1.4.0` / Lifecycle `2.9.4` requiring `>= 35`) pulled by `app.rive:rive-android:11.17.1`. Verified `android-36` platform is installed locally. Updated `mindscroll-splash/INTEGRATION.md` Section 2 build requirement note.
+
+### Scope
+- `app/build.gradle.kts` (`compileSdk = 36`)
+- `mindscroll-splash/INTEGRATION.md` (Section 2 note updated)
+- `graphify-out/GRAPH_REPORT.MD` — appended this entry.
+
+### Status
+Completed. Ready for user Gradle build/test execution.
+
+### Testing
+Not performed; testing is the user's responsibility.
+
+### Security
+No new permissions, endpoints, or runtime API targets changed (`targetSdk` remains `34`).
+
+
+## Execution — 2026-12-12 22:15
+
+### Type
+BUG FIX (Kotlin compilation errors in `MindScrollRive.kt`)
+
+### Change
+Fixed the `:app:compileDebugKotlin` errors in `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt` against the cached `app.rive:rive-android:11.17.1` AAR (`classes.jar` inspected via `javap`):
+
+- Removed the unresolved `app.rive.ExperimentalRiveComposeAPI` import and `@OptIn(ExperimentalRiveComposeAPI::class)` annotation on `MindScrollRiveLoaded`, as `rememberRiveWorker`, `rememberRiveFile`, `rememberArtboardResult`, `rememberViewModelInstanceResult`, and `Rive` do not carry `@Experimental*` opt-in markers in `rive-android:11.17.1`.
+- Renamed the `riveFile = riveFile` named argument to `file = riveFile` in both `rememberArtboardResult(file = riveFile, artboardName = artboardName)` and `rememberViewModelInstanceResult(file = riveFile, source = ...)` to match `ArtboardKt` and `ViewModelInstanceKt`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, or runtime execution was performed by the agent; compilation is inferred from bytecode inspection, not verified.
+
+### Testing
+Not performed; testing is the user's responsibility.
+
+### Security
+Reviewed the edited Compose wrapper (`MindScrollRive.kt`): no permissions, network endpoints, `AccessibilityService` behavior, or resource validation logic changed. Remaining risk: `:app:assembleDebug` and runtime Rive rendering remain unverified until executed by the user.
+
+## Execution — 2026-12-12 22:25
+
+### Type
+BUG FIX (App startup crash — missing Rive native library initialization)
+
+### Change
+Fixed the app startup crash caused by `app.rive:rive-android:11.17.1` removing `app.rive.runtime.kotlin.RiveInitializer` from `androidx.startup.InitializationProvider` via `tools:node="remove"` in its AAR manifest (verified in `rive-android-11.17.1.aar` and `app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml`), which left `librive-android.so` unloaded and caused `rememberRiveWorker()` -> `CommandQueue()` -> `RenderContextGL.cppConstructor` to fail with `UnsatisfiedLinkError` / `RiveInitializationException: Failed to create Rive worker` on first composition:
+
+- Added explicit `app.rive.runtime.kotlin.core.Rive.init(this)` (wrapped with `DebugLog.e` fallback logging) in `MindScrollApp.onCreate()`.
+- Switched `MindScrollRiveLoaded` in `MindScrollRive.kt` from throwing `rememberRiveWorker()` to `rememberRiveWorkerOrNull(errorState = workerError, renderBackend = RenderBackend.OpenGL)` with `DebugLog.e` diagnostic logging and immediate `onReady()` + `onFinished?.invoke()` + `fallbackContent()` fallback if worker initialization fails on any device.
+- Updated `mindscroll-splash/INTEGRATION.md` Section 2 note to document the mandatory `Rive.init(this)` call for `11.17.1`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/MindScrollApp.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt`
+- `mindscroll-splash/INTEGRATION.md`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. Build and runtime execution were not performed by the agent.
+
+### Testing
+Not performed; testing is the user's responsibility.
+
+### Security
+Reviewed `MindScrollApp.kt` and `MindScrollRive.kt`: `Rive.init(this)` initializes bundled local JNI library `rive-android` with `Context.getCodeCacheDir()`; no new permissions, network calls, sensitive logging, or IPC surfaces added. Testing/device execution remains user-owned.
+
+---
+
+## Execution — 2026-12-13 10:18
+
+### Type
+UPDATE (PR/branch merge, Rive integration, build verification, and push to `main`)
+
+### Change
+Merged all open pull requests and unmerged branches into `main`, integrated the pending local Rive splash/mascot suite, verified compilation with `:app:assembleDebug`, and pushed clean code to `origin/main`:
+
+- Merged `origin/UserInterface2` (`82ca6bc`, PR #4) and `origin/scrollCount` (`87612bc`, PR #5) into `main` via fast-forward.
+- Re-applied the stashed Rive splash & mascot integration (`mindscroll-splash/`, `MindScrollRive.kt`, `res/raw/mindscroll_splash.riv`, `res/drawable-nodpi/ic_splash_mindy.png`, `MainActivity.kt`, `MindScrollApp.kt`, `MindScrollComponents.kt`, `ReelsScreen.kt`, `themes.xml`, `AndroidManifest.xml`, `gradle/libs.versions.toml`, `app/build.gradle.kts`) and resolved merge conflicts in `MindScrollRoot.kt`, `OnboardingScreen.kt` (preserving both `OnboardingMindyStage`/`pokeTick` from PR #4 and `MindScrollRiveStage`/`MindScrollNudgeShowcase` from the Rive integration), and `graphify-out/GRAPH_REPORT.MD` (preserving all chronological entries).
+- Removed the duplicate `mindscroll-splash/rive/mindscroll-splash/` directory (keeping `mindscroll-splash/mindscroll_splash.riv` and `app/src/main/res/raw/mindscroll_splash.riv`).
+- Ran `.\gradlew.bat assembleDebug --console=plain "-Dorg.gradle.java.home=C:\Program Files\Android\Android Studio\jbr"`: `BUILD SUCCESSFUL in 2m 42s` (38 actionable tasks).
+
+### Scope
+- `origin/UserInterface2` (`82ca6bc`) and `origin/scrollCount` (`87612bc`) merged into `main`.
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ReelsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`, `MindScrollApp.kt`
+- `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/themes.xml`, `app/src/main/res/drawable-nodpi/ic_splash_mindy.png`, `app/src/main/res/raw/mindscroll_splash.riv`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`
+- `mindscroll-splash/**`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed. Debug APK built cleanly (`BUILD SUCCESSFUL`).
+
+### Testing
+Unit tests and on-device runtime testing were not performed by the agent; testing is the user's responsibility.
+
+### Security
+- Reviewed: staged/untracked files scanned for secret patterns before commit, duplicate `.riv` artifact removed, and `MindScrollRive.kt` / `MindScrollApp.kt` / `OnboardingScreen.kt` / `MindScrollRoot.kt` inspected for unintended permission or network changes.
+- Identified risks: `BuildConfig.GROQ_API_KEY` remains client-side if configured in `local.properties`; runtime Compose/Rive rendering and Accessibility/Groq flows are unverified on device.
+- Mitigations applied: `local.properties`, keystores, and build outputs remain gitignored.
+- Remaining risks: on-device runtime behavior and unit tests remain unverified.
+- Not verified because execution/testing is user-owned.

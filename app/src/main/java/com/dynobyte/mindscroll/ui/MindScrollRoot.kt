@@ -51,7 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +79,8 @@ import androidx.navigation.navArgument
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveStage
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
@@ -123,8 +128,30 @@ private val mainDestinations = listOf(
 
 @Composable
 fun MindScrollRoot(
-    viewModel: MindScrollViewModel = viewModel()
+    viewModel: MindScrollViewModel = viewModel(),
+    onSplashFirstFrameReady: () -> Unit = {}
 ) {
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    if (showSplash) {
+        MindScrollRiveStage(
+            artboardName = MindScrollRiveArtboards.SPLASH,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MindScrollBackground),
+            fallbackTimeoutMs = 2600L,
+            onFirstFrameReady = onSplashFirstFrameReady,
+            onFinished = { showSplash = false },
+            fallbackContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MindScrollBackground)
+                )
+            }
+        )
+        return
+    }
+
     val consentGiven by viewModel.consentGiven.collectAsStateWithLifecycle()
     if (!consentGiven) {
         OnboardingScreen(

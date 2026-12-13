@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "artboard": "Splash",
+  "stateMachine": "SplashSM",
+  "viewModel": {
+    "name": "MindScrollVM Default",
+    "viewModel": "MindScrollVM",
+    "properties": [
+      {
+        "name": "start",
+        "path": "start",
+        "type": "trigger",
+        "changed": false
+      },
+      {
+        "name": "hour",
+        "path": "hour",
+        "type": "number",
+        "value": 14,
+        "changed": false
+      },
+      {
+        "name": "reducedMotion",
+        "path": "reducedMotion",
+        "type": "boolean",
+        "value": false,
+        "changed": false
+      },
+      {
+        "name": "progress",
+        "path": "progress",
+        "type": "number",
+        "value": 0,
+        "changed": false
+      },
+      {
+        "name": "splashFinished",
+        "path": "splashFinished",
+        "type": "boolean",
+        "value": false,
+        "changed": false
+      },
+      {
+        "name": "splashFinishedTrigger",
+        "path": "splashFinishedTrigger",
+        "type": "trigger",
+        "changed": false
+      }
+    ]
+  },
+  "globals": [],
+  "nested": [
+    {
+      "path": "WordmarkLeaf",
+      "artboard": "Wordmark",
+      "inherits": true
+    },
+    {
+      "path": "MoonLeaf",
+      "artboard": "Moon",
+      "inherits": true
+    },
+    {
+      "path": "SunLeaf",
+      "artboard": "SunLime",
+      "inherits": true
+    },
+    {
+      "path": "ZLeaf",
+      "artboard": "ZGlyphs",
+      "inherits": true
+    },
+    {
+      "path": "MindyLeaf",
+      "artboard": "Mindy",
+      "viewModels": [
+        {
+          "name": "SplashMindyVM",
+          "viewModel": "MindyVM",
+          "properties": [
+            {
+              "name": "expression",
+              "path": "expression",
+              "type": "number",
+              "value": 1
+            },
+            {
+              "name": "blinkClosed",
+              "path": "blinkClosed",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "name": "mouthOverride",
+              "path": "mouthOverride",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "name": "armLMode",
+              "path": "armLMode",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "name": "armRMode",
+              "path": "armRMode",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "name": "sparksOverride",
+              "path": "sparksOverride",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "name": "droopyLids",
+              "path": "droopyLids",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "name": "breathOn",
+              "path": "breathOn",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "name": "pupilJitter",
+              "path": "pupilJitter",
+              "type": "boolean",
+              "value": null
+            },
+            {
+              "name": "footKick",
+              "path": "footKick",
+              "type": "boolean",
+              "value": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

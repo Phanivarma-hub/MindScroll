@@ -779,10 +779,16 @@ fun MindScrollStateCard(
             verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
         ) {
             if (kind == MindScrollStateKind.LOADING) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(36.dp),
-                    color = MindScrollAmber,
-                    strokeWidth = 3.dp
+                MindScrollRiveStage(
+                    artboardName = MindScrollRiveArtboards.LOADING,
+                    modifier = Modifier.size(120.dp),
+                    fallbackContent = {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(36.dp),
+                            color = MindScrollAmber,
+                            strokeWidth = 3.dp
+                        )
+                    }
                 )
             } else {
                 MindyMascot(expression = resolvedExpression, size = 72.dp, ambientFloat = true)

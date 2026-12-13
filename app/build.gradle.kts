@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.dynobyte.mindscroll"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.dynobyte.mindscroll"
@@ -94,6 +94,9 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.gson)
     implementation(libs.okhttp)
+    implementation(libs.rive.android)
+    implementation(libs.androidx.startup.runtime)
+    implementation(libs.androidx.core.splashscreen)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

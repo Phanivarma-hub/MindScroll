@@ -1,0 +1,235 @@
+<Rive version="1" kind="fragment">
+    <!-- Priority 2: Loading Artboard (IDs 0:1000 .. 0:1199) -->
+    <!-- Storyboard (~4.0s loop): Calm breathing Mindy + amber breathing ring, with reducedMotion static fallback -->
+    <Artboard x="460" y="1040" width="390" height="844" styleId="0:1001" defaultStateMachineId="0:1040" viewModelId="0:10" viewModelInstanceId="0:20" name="Loading" id="0:1000">
+        <LayoutComponentStyle layoutWidthScaleType="fill" layoutHeightScaleType="fill" flexDirectionValue="column" layoutAlignmentType="center" name="Loading Root Style" id="0:1001"/>
+        <Fill name="BgFill"><SolidColor colorValue="FF10110F" name="BgColor"/></Fill>
+
+        <StateMachine name="LoadingSM" id="0:1040">
+            <StateMachineLayer name="BreathFlow" id="0:1041">
+                <AnyState x="360" y="-140"/>
+                <ExitState x="620" y="-140"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="0:1042"/>
+                </EntryState>
+
+                <!-- 0-frame Router checks reducedMotion immediately -->
+                <AnimationState x="140" y="0" animationId="0:1060" stateName="Router" id="0:1042">
+                    <StateTransition stateToId="0:1044" duration="0">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="0:10-0:13" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator>
+                            <TransitionValueBooleanComparator value="true"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                    <StateTransition stateToId="0:1043" duration="0"/>
+                </AnimationState>
+
+                <!-- 4.0s looping breathing cycle -->
+                <AnimationState x="360" y="-60" animationId="0:1061" reset="true" stateName="BreatheLoop" id="0:1043">
+                    <StateTransition stateToId="0:1044" duration="150">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="0:10-0:13" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator>
+                            <TransitionValueBooleanComparator value="true"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+
+                <!-- Reduced Motion static calm fallback -->
+                <AnimationState x="360" y="80" animationId="0:1062" reset="true" stateName="ReducedHold" id="0:1044">
+                    <StateTransition stateToId="0:1043" duration="150">
+                        <TransitionViewModelCondition opValue="equal">
+                            <TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="0:10-0:13" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator>
+                            <TransitionValueBooleanComparator value="false"/>
+                        </TransitionViewModelCondition>
+                    </StateTransition>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <!-- Timeline 0:1060 RouterRest -->
+        <LinearAnimation duration="1" fps="60" name="LoadingRest" id="0:1060">
+            <KeyedObject objectId="0:1005"><KeyedProperty propertyKey="18"><KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1014">
+                <KeyedProperty propertyKey="115"><KeyFrameDouble value="0.28" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="116"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1022"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1023"><KeyedProperty propertyKey="593"><KeyFrameBool value="false" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1027"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!-- Timeline 0:1061 BreatheLoop (4.0s / 240f @ 60fps): synced inhale 0..2s, exhale 2..4s + gentle blink -->
+        <LinearAnimation duration="240" fps="60" loopValue="1" name="BreatheLoop" id="0:1061">
+            <!-- Outer soft halo -->
+            <KeyedObject objectId="0:1005">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.98" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.08" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.08" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.98" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.98" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.08" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.08" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.98" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0.25" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.65" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.65" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.25" frame="240"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Elevated dark ring track scales subtly with breath -->
+            <KeyedObject objectId="0:1008">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.075" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.075" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.075" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.075" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Active amber ring scales with track + sweeps smoothly -->
+            <KeyedObject objectId="0:1011">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.075" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.075" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.075" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.075" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1014">
+                <KeyedProperty propertyKey="114"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="115">
+                    <KeyFrameDouble value="0.28" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.74" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="0.74" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="0.28" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="116">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Mindy gentle breathing squash-and-stretch -->
+            <KeyedObject objectId="0:1020">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="264" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="258" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="258" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="264" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.055" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.055" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.065" frame="115" interpolationType="hold"/>
+                    <KeyFrameDouble value="1.065" frame="125" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="240"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Calm natural blink once per 4s cycle around 3.0s -->
+            <KeyedObject objectId="0:1022"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1023">
+                <KeyedProperty propertyKey="593">
+                    <KeyFrameBool value="false" frame="0" interpolationType="hold"/>
+                    <KeyFrameBool value="true" frame="178" interpolationType="hold"/>
+                    <KeyFrameBool value="false" frame="186" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1027"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!-- Timeline 0:1062 ReducedHold: static calm Mindy + complete solid amber ring -->
+        <LinearAnimation duration="1" fps="60" name="ReducedHold" id="0:1062">
+            <KeyedObject objectId="0:1005">
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="18"><KeyFrameDouble value="0.42" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1008">
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1011">
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1014">
+                <KeyedProperty propertyKey="114"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="115"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="116"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1020">
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="264" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:1022"><KeyedProperty propertyKey="575"><KeyFrameDouble value="0" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1023"><KeyedProperty propertyKey="593"><KeyFrameBool value="false" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="0:1027"><KeyedProperty propertyKey="575"><KeyFrameDouble value="1" frame="0" interpolationType="hold"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+
+        <!-- Adaptive centered stage -->
+        <LayoutComponent width="340" height="520" styleId="0:1003" name="StageBox" id="0:1002">
+            <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="StageBox Style" id="0:1003"/>
+            <Node name="StageArt" id="0:1004">
+                <!-- Draw front-to-back: Mindy -> AmberRing -> RingTrack -> OuterHalo -->
+                <Node x="170" y="264" name="MindyWrap" id="0:1020">
+                    <NestedArtboardLeaf artboardId="0:400" isStateful="true" fit="none" x="-109" y="-110" scaleX="0.40" scaleY="0.40" name="MindyLeaf" id="0:1021">
+                        <NestedStateMachine animationId="0:500" name="MindySM"/>
+                        <ViewModelInstance viewModelId="0:30" exports="true" name="LoadingMindyVM" id="0:1030">
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:31" name="expression" id="0:1022"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:32" name="blinkClosed" id="0:1023"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:33" name="mouthOverride" id="0:1024"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:34" name="armLMode" id="0:1025"/>
+                            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="0:35" name="armRMode" id="0:1026"/>
+                            <ViewModelInstanceNumber propertyValue="1" viewModelPropertyId="0:36" name="sparksOverride" id="0:1027"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:37" name="droopyLids" id="0:1028"/>
+                            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="0:38" name="breathOn" id="0:1029"/>
+                        </ViewModelInstance>
+                    </NestedArtboardLeaf>
+                </Node>
+
+                <Shape x="170" y="260" rotation="-1.570796" name="AmberRing" id="0:1011">
+                    <Ellipse width="256" height="256" name="AmberEllipse" id="0:1012"/>
+                    <Stroke thickness="8" cap="round" name="AmberStroke" id="0:1013">
+                        <SolidColor colorValue="FFF2B56B" name="AmberColor"/>
+                        <TrimPath start="0" end="0.28" offset="0" modeValue="sequential" name="AmberTrim" id="0:1014"/>
+                    </Stroke>
+                </Shape>
+
+                <Shape x="170" y="260" name="RingTrack" id="0:1008">
+                    <Ellipse width="256" height="256" name="TrackEllipse" id="0:1009"/>
+                    <Stroke thickness="6" name="TrackStroke" id="0:1010"><SolidColor colorValue="FF24251F" name="ElevatedColor"/></Stroke>
+                </Shape>
+
+                <Shape x="170" y="260" opacity="0.28" name="OuterHalo" id="0:1005">
+                    <Ellipse width="288" height="288" name="HaloEllipse" id="0:1006"/>
+                    <Stroke thickness="2" name="HaloStroke" id="0:1007"><SolidColor colorValue="FF36372F" name="BorderColor"/></Stroke>
+                </Shape>
+            </Node>
+        </LayoutComponent>
+    </Artboard>
+</Rive>

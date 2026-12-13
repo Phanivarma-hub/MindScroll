@@ -1,0 +1,1009 @@
+<Rive version="1" kind="fragment">
+    <!-- Reusable flat-vector prop & brand component artboards (IDs 0:100 .. 0:399) -->
+
+    <!-- Wordmark "MindScroll" outlined in Inter ExtraBold (#F3F0E7) -->
+    <ComponentAsset artboardId="0:100" name="Wordmark"/>
+    <Artboard x="0" y="0" width="360" height="72" isComponent="true" styleId="0:101" defaultStateMachineId="0:103" name="Wordmark" id="0:100">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="Wordmark Style" id="0:101"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:102"/>
+        <StateMachine name="State Machine" id="0:103">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:104"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:102" id="0:104"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="180.3" y="36.27" name="MindScrollWordmark" id="0:105">
+            <PointsPath isClosed="true" name="M">
+                <StraightVertex x="-116.64" y="16.73"/>
+                <StraightVertex x="-116.64" y="-16.74"/>
+                <StraightVertex x="-104.7" y="-16.74"/>
+                <CubicDetachedVertex x="-100.37" y="-3.60004" outRotation="1.27934" outDistance="0.835223"/>
+                <CubicMirroredVertex x="-99.52" y="-0.670036" rotation="1.29479" distance="1.1987"/>
+                <CubicMirroredVertex x="-98.52" y="2.95996" rotation="1.30855" distance="1.31151"/>
+                <CubicMirroredVertex x="-97.55" y="6.57996" rotation="1.30947" distance="1.18696"/>
+                <CubicDetachedVertex x="-96.83" y="9.47997" inRotation="-1.78767" inDistance="0.80554"/>
+                <StraightVertex x="-98.88" y="9.47997"/>
+                <CubicDetachedVertex x="-98.17" y="6.57996" outRotation="-1.32174" outDistance="1.19005"/>
+                <CubicDetachedVertex x="-97.22" y="2.95996" inRotation="1.83436" inDistance="1.30506"/>
+                <StraightVertex x="-96.22" y="-0.670036"/>
+                <StraightVertex x="-95.39" y="-3.60004"/>
+                <StraightVertex x="-91.13" y="-16.74"/>
+                <StraightVertex x="-79.17" y="-16.74"/>
+                <StraightVertex x="-79.17" y="16.73"/>
+                <StraightVertex x="-87.09" y="16.73"/>
+                <CubicDetachedVertex x="-87.09" y="2.23996" outRotation="-1.5708" outDistance="0.753334"/>
+                <CubicDetachedVertex x="-87.04" y="-0.56004" inRotation="1.60073" inDistance="1.11383"/>
+                <StraightVertex x="-86.94" y="-4.20004"/>
+                <CubicDetachedVertex x="-86.83" y="-8.15004" outRotation="-1.5408" outDistance="1.33393"/>
+                <CubicDetachedVertex x="-86.77" y="-11.92" inRotation="1.5708" inDistance="1.18"/>
+                <StraightVertex x="-85.83" y="-11.92"/>
+                <StraightVertex x="-86.88" y="-8.05004"/>
+                <CubicDetachedVertex x="-87.98" y="-4.09004" outRotation="1.83748" outDistance="1.34073"/>
+                <CubicMirroredVertex x="-88.98" y="-0.510044" rotation="1.8499" distance="1.13735"/>
+                <CubicDetachedVertex x="-89.8" y="2.23996" inRotation="-1.26535" inDistance="0.775916"/>
+                <StraightVertex x="-94.62" y="16.73"/>
+                <StraightVertex x="-101.15" y="16.73"/>
+                <CubicDetachedVertex x="-106.03" y="2.23996" outRotation="-1.87624" outDistance="0.775916"/>
+                <CubicDetachedVertex x="-106.87" y="-0.510036" inRotation="1.28046" inDistance="1.14109" outRotation="-1.86672" outDistance="1.14302"/>
+                <CubicDetachedVertex x="-107.91" y="-4.09004" inRotation="1.29932" inDistance="1.3425"/>
+                <StraightVertex x="-109.03" y="-8.05004"/>
+                <StraightVertex x="-110.12" y="-11.92"/>
+                <CubicDetachedVertex x="-109.02" y="-11.92" outRotation="1.5708" outDistance="1.18"/>
+                <CubicDetachedVertex x="-108.97" y="-8.15004" inRotation="-1.59579" inDistance="1.33375"/>
+                <CubicDetachedVertex x="-108.87" y="-4.20004" outRotation="1.53491" outDistance="1.30084"/>
+                <CubicDetachedVertex x="-108.76" y="-0.570034" inRotation="-1.5946" inDistance="1.12032" outRotation="1.54104" outDistance="1.12049"/>
+                <CubicDetachedVertex x="-108.71" y="2.23997" inRotation="-1.5708" inDistance="0.753334"/>
+                <StraightVertex x="-108.71" y="16.73"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="iStem">
+                <StraightVertex x="-74.67" y="16.73"/>
+                <StraightVertex x="-74.67" y="-6.99004"/>
+                <StraightVertex x="-66.92" y="-6.99004"/>
+                <StraightVertex x="-66.92" y="16.73"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="iDot">
+                <CubicDetachedVertex x="-70.81" y="-9.29004" outRotation="3.14159" outDistance="1.24667"/>
+                <CubicMirroredVertex x="-73.88" y="-10.4" rotation="-2.39513" distance="1.08977"/>
+                <CubicMirroredVertex x="-75.08" y="-13.21" rotation="-1.5708" distance="1.13333"/>
+                <CubicMirroredVertex x="-73.88" y="-16.01" rotation="-0.74195" distance="1.08525"/>
+                <CubicDetachedVertex x="-70.82" y="-17.1" inRotation="-3.13622" inDistance="1.24002" outRotation="0" outDistance="1.24"/>
+                <CubicAsymmetricVertex x="-67.75" y="-16" rotation="0.737403" inDistance="1.09018" outDistance="1.08076"/>
+                <CubicMirroredVertex x="-66.55" y="-13.2" rotation="1.5708" distance="1.14"/>
+                <CubicDetachedVertex x="-67.75" y="-10.4" inRotation="-0.737403" inDistance="1.08076" outRotation="2.39964" outDistance="1.08525"/>
+                <CubicDetachedVertex x="-70.81" y="-9.30004" inRotation="0" inDistance="1.24"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="n">
+                <StraightVertex x="-54.7" y="3.82996"/>
+                <StraightVertex x="-54.7" y="16.73"/>
+                <StraightVertex x="-62.45" y="16.73"/>
+                <StraightVertex x="-62.45" y="-6.99004"/>
+                <StraightVertex x="-54.81" y="-6.99004"/>
+                <StraightVertex x="-54.81" y="-0.640038"/>
+                <CubicDetachedVertex x="-55.95" y="-0.640038" outRotation="-1.23" outDistance="2.21399"/>
+                <CubicMirroredVertex x="-52.75" y="-5.64004" rotation="-0.729899" distance="1.86964"/>
+                <CubicAsymmetricVertex x="-47.26" y="-7.51004" rotation="0" inDistance="2.26668" outDistance="1.73334"/>
+                <CubicDetachedVertex x="-42.85" y="-6.39004" inRotation="-2.58747" inDistance="1.419" outRotation="0.541222" outDistance="1.42344"/>
+                <CubicDetachedVertex x="-40.05" y="-3.19004" inRotation="-2.00351" inDistance="1.54213" outRotation="1.14021" outDistance="1.53329"/>
+                <CubicDetachedVertex x="-39.09" y="1.81997" inRotation="-1.5708" inDistance="1.94667"/>
+                <StraightVertex x="-39.09" y="16.73"/>
+                <StraightVertex x="-46.84" y="16.73"/>
+                <CubicDetachedVertex x="-46.84" y="3.42996" outRotation="-1.5708" outDistance="1.4"/>
+                <CubicDetachedVertex x="-47.84" y="0.209961" inRotation="0.84194" inDistance="1.00098" outRotation="-2.30861" outDistance="0.991075"/>
+                <CubicAsymmetricVertex x="-50.69" y="-0.890038" rotation="3.14159" inDistance="1.23334" outDistance="0.813339"/>
+                <CubicDetachedVertex x="-52.81" y="-0.390038" inRotation="-0.507098" inDistance="0.686373" outRotation="2.62604" outDistance="0.689636"/>
+                <CubicMirroredVertex x="-54.21" y="1.16996" rotation="2.01522" distance="0.775315"/>
+                <CubicDetachedVertex x="-54.71" y="3.83996" inRotation="-1.5708" inDistance="1.08"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="dOuter">
+                <CubicDetachedVertex x="-25.33" y="17.25" outRotation="3.14159" outDistance="2.06667"/>
+                <CubicDetachedVertex x="-30.73" y="15.7" inRotation="0.593005" inDistance="1.84902" outRotation="-2.55359" outDistance="1.85085"/>
+                <CubicDetachedVertex x="-34.31" y="11.37" inRotation="1.14363" inDistance="2.04363" outRotation="-1.99957" outDistance="2.05247"/>
+                <CubicAsymmetricVertex x="-35.59" y="4.83996" rotation="-1.5708" inDistance="2.48667" outDistance="2.43333"/>
+                <CubicMirroredVertex x="-34.29" y="-1.59004" rotation="-1.13338" distance="2.04596"/>
+                <CubicMirroredVertex x="-30.69" y="-5.94004" rotation="-0.598956" distance="1.85651"/>
+                <CubicAsymmetricVertex x="-25.4" y="-7.51004" rotation="0" inDistance="1.99333" outDistance="1.03334"/>
+                <CubicDetachedVertex x="-22.6" y="-7.11004" inRotation="-2.83189" inDistance="0.874955" outRotation="0.312272" outDistance="0.889692"/>
+                <CubicDetachedVertex x="-20.33" y="-5.88004" inRotation="-2.45478" inDistance="0.862146" outRotation="0.680804" outDistance="0.857934"/>
+                <CubicDetachedVertex x="-18.59" y="-3.79004" inRotation="-2.09497" inDistance="0.985675"/>
+                <StraightVertex x="-18.56" y="-3.79004"/>
+                <StraightVertex x="-18.56" y="-16.74"/>
+                <StraightVertex x="-10.81" y="-16.74"/>
+                <StraightVertex x="-10.81" y="16.73"/>
+                <StraightVertex x="-18.47" y="16.73"/>
+                <StraightVertex x="-18.47" y="13.07"/>
+                <CubicDetachedVertex x="-18.5" y="13.07" outRotation="1.98433" outDistance="1.01197"/>
+                <CubicDetachedVertex x="-20.12" y="15.39" inRotation="-0.74419" inDistance="0.915295" outRotation="2.39245" outDistance="0.910412"/>
+                <CubicDetachedVertex x="-22.44" y="16.79" inRotation="-0.342064" inDistance="0.934124" outRotation="2.80861" outDistance="0.938208"/>
+                <CubicDetachedVertex x="-25.34" y="17.25" inRotation="0" inDistance="1.04666"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="dHole">
+                <CubicDetachedVertex x="-23.17" y="11.06" outRotation="0" outDistance="0.979996"/>
+                <CubicDetachedVertex x="-20.6" y="10.29" inRotation="2.53087" inDistance="0.89515" outRotation="-0.604594" outDistance="0.891343"/>
+                <CubicMirroredVertex x="-18.87" y="8.12996" rotation="-1.14794" distance="1.02348"/>
+                <CubicMirroredVertex x="-18.25" y="4.82996" rotation="-1.57606" distance="1.26668"/>
+                <CubicMirroredVertex x="-18.87" y="1.55996" rotation="-1.98969" distance="0.999776"/>
+                <CubicMirroredVertex x="-20.6" y="-0.590038" rotation="-2.53326" distance="0.90989"/>
+                <CubicDetachedVertex x="-23.17" y="-1.36004" inRotation="-0.00689391" inDistance="0.966698" outRotation="3.14159" outDistance="0.940002"/>
+                <CubicDetachedVertex x="-25.62" y="-0.610039" inRotation="-0.624786" inDistance="0.854813" outRotation="2.52316" outDistance="0.850932"/>
+                <CubicDetachedVertex x="-27.22" y="1.50996" inRotation="-1.1853" inDistance="0.992863" outRotation="1.95005" outDistance="0.990378"/>
+                <CubicAsymmetricVertex x="-27.77" y="4.83996" rotation="1.5708" inDistance="1.3" outDistance="1.29333"/>
+                <CubicDetachedVertex x="-27.22" y="8.16996" inRotation="-1.94758" inDistance="0.996576" outRotation="1.19029" outDistance="1.00523"/>
+                <CubicDetachedVertex x="-25.62" y="10.32" inRotation="-2.51682" inDistance="0.854825" outRotation="0.618433" outDistance="0.850932"/>
+                <CubicDetachedVertex x="-23.17" y="11.06" inRotation="3.14159" inDistance="0.940002"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="S">
+                <CubicDetachedVertex x="6.99002" y="17.27" outRotation="3.14159" outDistance="2.96001"/>
+                <CubicDetachedVertex x="-0.569977" y="15.91" inRotation="0.411064" inDistance="2.26902" outRotation="-2.73323" outDistance="2.26636"/>
+                <CubicMirroredVertex x="-5.32997" y="11.96" rotation="-2.13354" distance="2.04935"/>
+                <CubicDetachedVertex x="-6.95998" y="5.67997" inRotation="1.57351" inDistance="2.45334"/>
+                <CubicDetachedVertex x="0.740021" y="5.67997" outRotation="1.53955" outDistance="1.06719"/>
+                <CubicMirroredVertex x="1.57002" y="8.41997" rotation="0.970744" distance="0.920873"/>
+                <CubicMirroredVertex x="3.75002" y="10.17" rotation="0.410909" distance="1.01808"/>
+                <CubicDetachedVertex x="7.08002" y="10.79" inRotation="-3.13641" inDistance="1.28668" outRotation="0" outDistance="1.14"/>
+                <CubicDetachedVertex x="10.06" y="10.33" inRotation="2.79409" inDistance="0.900492" outRotation="-0.340528" outDistance="0.898243"/>
+                <CubicMirroredVertex x="12.04" y="9.05997" rotation="-0.857175" distance="0.723106"/>
+                <CubicAsymmetricVertex x="12.75" y="7.13997" rotation="-1.5708" inDistance="0.733334" outDistance="0.633335"/>
+                <CubicDetachedVertex x="12.15" y="5.47997" inRotation="0.869158" inDistance="0.619718" outRotation="-2.27943" outDistance="0.614643"/>
+                <CubicDetachedVertex x="10.28" y="4.23997" inRotation="0.402039" inDistance="0.920022" outRotation="-2.75018" outDistance="0.90872"/>
+                <CubicDetachedVertex x="7.00002" y="3.29997" inRotation="0.204999" inDistance="1.37547"/>
+                <CubicDetachedVertex x="3.57002" y="2.59997" outRotation="-2.94067" outDistance="3.34053"/>
+                <CubicMirroredVertex x="-3.82997" y="-0.800034" rotation="-2.37459" distance="2.30555"/>
+                <CubicDetachedVertex x="-6.32997" y="-6.85003" inRotation="1.56806" inDistance="2.43334" outRotation="-1.5708" outDistance="2.08"/>
+                <CubicDetachedVertex x="-4.66997" y="-12.31" inRotation="2.18781" inDistance="1.91268" outRotation="-0.955796" outDistance="1.91812"/>
+                <CubicDetachedVertex x="-0.0499725" y="-15.97" inRotation="2.72494" inDistance="2.15795" outRotation="-0.412588" outDistance="2.16136"/>
+                <CubicAsymmetricVertex x="6.85002" y="-17.27" rotation="0" inDistance="2.62" outDistance="2.66667"/>
+                <CubicDetachedVertex x="13.75" y="-15.97" inRotation="-2.72017" inDistance="2.1187" outRotation="0.42585" outDistance="2.13026"/>
+                <CubicMirroredVertex x="18.27" y="-12.2" rotation="0.989416" distance="1.95444"/>
+                <CubicDetachedVertex x="19.99" y="-6.30003" inRotation="-1.60267" inDistance="2.30117"/>
+                <CubicDetachedVertex x="12.51" y="-6.30003" outRotation="-1.65157" outDistance="1.40458"/>
+                <CubicDetachedVertex x="10.85" y="-9.60003" inRotation="0.678006" inDistance="1.27542" outRotation="-2.47093" outDistance="1.27647"/>
+                <CubicAsymmetricVertex x="6.95003" y="-10.79" rotation="3.14159" inDistance="1.59999" outDistance="1.00667"/>
+                <CubicDetachedVertex x="4.27003" y="-10.33" inRotation="-0.374597" inDistance="0.838118" outRotation="2.77442" outDistance="0.835703"/>
+                <CubicDetachedVertex x="2.43004" y="-9.09003" inRotation="-0.867401" inDistance="0.690574" outRotation="2.2606" outDistance="0.691409"/>
+                <CubicAsymmetricVertex x="1.77003" y="-7.24003" rotation="1.5708" inDistance="0.700001" outDistance="0.613333"/>
+                <CubicDetachedVertex x="2.32004" y="-5.66003" inRotation="-2.26554" inDistance="0.572753" outRotation="0.867179" outDistance="0.577045"/>
+                <CubicDetachedVertex x="4.08003" y="-4.51003" inRotation="-2.75393" inDistance="0.864127" outRotation="0.394788" outDistance="0.866669"/>
+                <CubicDetachedVertex x="7.18004" y="-3.63003" inRotation="-2.9442" inDistance="1.29176"/>
+                <CubicDetachedVertex x="10.13" y="-3.03003" outRotation="0.199477" outDistance="1.88402"/>
+                <CubicMirroredVertex x="14.91" y="-1.63003" rotation="0.395852" distance="1.45231"/>
+                <CubicDetachedVertex x="18.21" y="0.369968" inRotation="-2.40921" inDistance="1.15657" outRotation="0.737048" outDistance="1.17045"/>
+                <CubicDetachedVertex x="20.12" y="3.08997" inRotation="-1.94793" inDistance="1.10427" outRotation="1.18806" outDistance="1.10675"/>
+                <CubicAsymmetricVertex x="20.74" y="6.56997" rotation="1.5708" inDistance="1.29333" outDistance="2.23333"/>
+                <CubicDetachedVertex x="19.11" y="12.32" inRotation="-0.974189" inDistance="1.93413" outRotation="2.17025" outDistance="1.93788"/>
+                <CubicDetachedVertex x="14.39" y="15.99" inRotation="-0.391098" inDistance="2.22104" outRotation="2.74772" outDistance="2.22359"/>
+                <CubicDetachedVertex x="6.99004" y="17.27" inRotation="0" inDistance="2.87999"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="c">
+                <CubicDetachedVertex x="35.88" y="17.27" outRotation="3.14159" outDistance="2.45332"/>
+                <CubicMirroredVertex x="29.44" y="15.71" rotation="-2.62714" distance="2.11359"/>
+                <CubicDetachedVertex x="25.14" y="11.36" inRotation="1.06644" inDistance="2.12453" outRotation="-2.0709" outDistance="2.12717"/>
+                <CubicMirroredVertex x="23.61" y="4.87997" rotation="-1.5708" distance="2.45333"/>
+                <CubicMirroredVertex x="25.14" y="-1.61003" rotation="-1.0722" distance="2.13302"/>
+                <CubicMirroredVertex x="29.44" y="-5.97003" rotation="-0.51016" distance="2.11612"/>
+                <CubicDetachedVertex x="35.88" y="-7.53003" inRotation="3.13887" inDistance="2.44668" outRotation="0" outDistance="1.64"/>
+                <CubicDetachedVertex x="40.42" y="-6.81003" inRotation="-2.80835" inDistance="1.46739" outRotation="0.334735" outDistance="1.4611"/>
+                <CubicMirroredVertex x="44.03" y="-4.77003" rotation="0.708631" distance="1.35219"/>
+                <CubicMirroredVertex x="46.47" y="-1.65003" rotation="1.10714" distance="1.34164"/>
+                <CubicDetachedVertex x="47.49" y="2.34997" inRotation="-1.62529" inDistance="1.46885"/>
+                <CubicDetachedVertex x="40.04" y="2.34997" outRotation="-1.68655" outDistance="0.577197"/>
+                <CubicDetachedVertex x="39.63" y="0.799973" inRotation="1.14855" inDistance="0.504291" outRotation="-1.99853" outDistance="0.49822"/>
+                <CubicMirroredVertex x="38.8" y="-0.380028" rotation="-2.3758" distance="0.480923"/>
+                <CubicDetachedVertex x="37.58" y="-1.14003" inRotation="0.355639" inDistance="0.49781" outRotation="-2.77346" outDistance="0.500171"/>
+                <CubicAsymmetricVertex x="36.01" y="-1.41003" rotation="3.14159" inDistance="0.580002" outDistance="0.960007"/>
+                <CubicDetachedVertex x="33.55" y="-0.640026" inRotation="-0.646624" inDistance="0.85201" outRotation="2.5059" outDistance="0.853353"/>
+                <CubicDetachedVertex x="31.98" y="1.51997" inRotation="-1.20267" inDistance="1.00036" outRotation="1.94272" outDistance="1.00898"/>
+                <CubicAsymmetricVertex x="31.43" y="4.87997" rotation="1.5708" inDistance="1.3" outDistance="1.28667"/>
+                <CubicDetachedVertex x="31.98" y="8.21997" inRotation="-1.94272" inDistance="1.00898" outRotation="1.20267" outDistance="1.00036"/>
+                <CubicDetachedVertex x="33.55" y="10.39" inRotation="-2.49965" inDistance="0.857341" outRotation="0.63108" outDistance="0.858728"/>
+                <CubicAsymmetricVertex x="36.01" y="11.15" rotation="0" inDistance="0.946671" outDistance="0.580002"/>
+                <CubicMirroredVertex x="37.57" y="10.88" rotation="-0.372983" distance="0.49397"/>
+                <CubicMirroredVertex x="38.77" y="10.11" rotation="-0.775501" distance="0.476138"/>
+                <CubicMirroredVertex x="39.6" y="8.90997" rotation="-1.14202" distance="0.513117"/>
+                <CubicDetachedVertex x="40.03" y="7.32997" inRotation="1.69513" inDistance="0.59123"/>
+                <CubicDetachedVertex x="47.49" y="7.32997" outRotation="1.59831" outDistance="1.45389"/>
+                <CubicDetachedVertex x="46.56" y="11.33" inRotation="-1.12488" inDistance="1.34483" outRotation="2.02102" outDistance="1.33282"/>
+                <CubicMirroredVertex x="44.14" y="14.47" rotation="2.42873" distance="1.36596"/>
+                <CubicMirroredVertex x="40.49" y="16.54" rotation="2.80704" distance="1.48217"/>
+                <CubicDetachedVertex x="35.88" y="17.27" inRotation="0" inDistance="1.67334"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="r">
+                <StraightVertex x="50.9" y="16.73"/>
+                <StraightVertex x="50.9" y="-6.99004"/>
+                <StraightVertex x="58.4" y="-6.99004"/>
+                <StraightVertex x="58.4" y="-2.82004"/>
+                <CubicDetachedVertex x="58.46" y="-2.82004" outRotation="-1.29074" outDistance="1.56774"/>
+                <CubicMirroredVertex x="60.49" y="-6.08004" rotation="-0.627071" distance="1.13615"/>
+                <CubicAsymmetricVertex x="64.27" y="-7.08004" rotation="0" inDistance="1.59999" outDistance="0.41333"/>
+                <CubicDetachedVertex x="65.39" y="-7.06004" inRotation="-3.10161" inDistance="0.333595" outRotation="0" outDistance="0.339996"/>
+                <CubicDetachedVertex x="66.36" y="-7.04004" inRotation="-3.09814" inDistance="0.306961"/>
+                <StraightVertex x="66.36" y="-0.660038"/>
+                <CubicDetachedVertex x="65.06" y="-0.700039" outRotation="-3.10827" outDistance="0.600324"/>
+                <CubicAsymmetricVertex x="63.31" y="-0.730038" rotation="3.14159" inDistance="0.566666" outDistance="0.91333"/>
+                <CubicDetachedVertex x="60.89" y="-0.100037" inRotation="-0.540424" inDistance="0.816332" outRotation="2.61234" outDistance="0.81867"/>
+                <CubicDetachedVertex x="59.24" y="1.69996" inRotation="-1.10716" inDistance="0.879517" outRotation="2.02775" outDistance="0.891462"/>
+                <CubicDetachedVertex x="58.65" y="4.58996" inRotation="-1.5708" inDistance="1.12667"/>
+                <StraightVertex x="58.65" y="16.73"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="oOuter">
+                <CubicDetachedVertex x="80.7" y="17.27" outRotation="3.14159" outDistance="2.46667"/>
+                <CubicDetachedVertex x="74.18" y="15.74" inRotation="0.49711" inDistance="2.13887" outRotation="-2.64175" outDistance="2.14207"/>
+                <CubicMirroredVertex x="69.79" y="11.42" rotation="-2.08489" distance="2.12846"/>
+                <CubicMirroredVertex x="68.22" y="4.87996" rotation="-1.5708" distance="2.50667"/>
+                <CubicMirroredVertex x="69.79" y="-1.66004" rotation="-1.0567" distance="2.12847"/>
+                <CubicMirroredVertex x="74.18" y="-5.98004" rotation="-0.499846" distance="2.14206"/>
+                <CubicDetachedVertex x="80.7" y="-7.53004" inRotation="3.13889" inDistance="2.46668" outRotation="0" outDistance="2.48666"/>
+                <CubicDetachedVertex x="87.23" y="-5.98004" inRotation="-2.63601" inDistance="2.1336" outRotation="0.502843" outDistance="2.13037"/>
+                <CubicMirroredVertex x="91.6" y="-1.66004" rotation="1.0567" distance="2.12846"/>
+                <CubicMirroredVertex x="93.17" y="4.87996" rotation="1.5708" distance="2.50667"/>
+                <CubicMirroredVertex x="91.6" y="11.42" rotation="2.08489" distance="2.12846"/>
+                <CubicMirroredVertex x="87.23" y="15.74" rotation="2.63875" distance="2.13038"/>
+                <CubicDetachedVertex x="80.7" y="17.27" inRotation="0.00268153" inDistance="2.48667"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="oHole">
+                <CubicDetachedVertex x="80.7" y="11.11" outRotation="0" outDistance="0.906647"/>
+                <CubicDetachedVertex x="83.1" y="10.39" inRotation="2.53605" inDistance="0.84327" outRotation="-0.607536" outDistance="0.852537"/>
+                <CubicMirroredVertex x="84.75" y="8.26996" rotation="-1.16331" distance="1.00931"/>
+                <CubicAsymmetricVertex x="85.35" y="4.87996" rotation="-1.5708" inDistance="1.33333" outDistance="1.34667"/>
+                <CubicDetachedVertex x="84.75" y="1.47996" inRotation="1.16068" inDistance="1.00319" outRotation="-1.97568" outDistance="1.01543"/>
+                <CubicMirroredVertex x="83.1" y="-0.640038" rotation="-2.54051" distance="0.848748"/>
+                <CubicDetachedVertex x="80.7" y="-1.37004" inRotation="0.0074089" inDistance="0.900019" outRotation="3.14159" outDistance="0.893341"/>
+                <CubicDetachedVertex x="78.3" y="-0.640038" inRotation="-0.60309" inDistance="0.858033" outRotation="2.54493" outDistance="0.854269"/>
+                <CubicDetachedVertex x="76.64" y="1.46996" inRotation="-1.16331" inDistance="1.00931" outRotation="1.97568" outDistance="1.01543"/>
+                <CubicAsymmetricVertex x="76.04" y="4.87996" rotation="1.5708" inDistance="1.34" outDistance="1.33333"/>
+                <CubicMirroredVertex x="76.64" y="8.26996" rotation="1.16331" distance="1.00931"/>
+                <CubicMirroredVertex x="78.3" y="10.39" rotation="0.60309" distance="0.858033"/>
+                <CubicDetachedVertex x="80.7" y="11.11" inRotation="3.13413" inDistance="0.893366"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="l1">
+                <StraightVertex x="104.42" y="-16.74"/>
+                <StraightVertex x="104.42" y="16.73"/>
+                <StraightVertex x="96.67" y="16.73"/>
+                <StraightVertex x="96.67" y="-16.74"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="l2">
+                <StraightVertex x="116.64" y="-16.74"/>
+                <StraightVertex x="116.64" y="16.73"/>
+                <StraightVertex x="108.89" y="16.73"/>
+                <StraightVertex x="108.89" y="-16.74"/>
+            </PointsPath>
+            <Fill name="Fill">
+                <SolidColor colorValue="FFF3F0E7" name="Color"/>
+            </Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Sleepy Z glyphs (#F3F0E7 & #A4A398) -->
+    <ComponentAsset artboardId="0:110" name="ZGlyphs"/>
+    <Artboard x="420" y="0" width="128" height="128" isComponent="true" styleId="0:111" defaultStateMachineId="0:113" name="ZGlyphs" id="0:110">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="ZGlyphs Style" id="0:111"/>
+        <LinearAnimation duration="90" fps="60" loopValue="1" name="Float" id="0:112">
+            <KeyedObject objectId="0:115">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="33" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="27" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="33" frame="90"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:116">
+                <KeyedProperty propertyKey="14">
+                    <KeyFrameDouble value="79.5" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="74.5" frame="45" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="79.5" frame="90"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+        <StateMachine name="State Machine" id="0:113">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:114"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:112" id="0:114"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="95" y="33" name="ZLarge" id="0:115">
+            <PointsPath isClosed="true" name="Path">
+                <StraightVertex x="-14.17" y="-11.4"/>
+                <CubicDetachedVertex x="8.5" y="-11.4" outRotation="0" outDistance="1.88667"/>
+                <CubicDetachedVertex x="11.37" y="-14.2" inRotation="1.58508" inDistance="1.86686" outRotation="-1.56008" outDistance="1.86677"/>
+                <CubicDetachedVertex x="9.39" y="-16.15" inRotation="-0.400077" inDistance="1.4549" outRotation="2.73909" outDistance="1.46363"/>
+                <CubicDetachedVertex x="4.54" y="-12.46" inRotation="-0.785399" inDistance="2.66815"/>
+                <StraightVertex x="-1.13" y="-6.79"/>
+                <StraightVertex x="-6.78999" y="-1.13"/>
+                <CubicDetachedVertex x="-12.46" y="4.54" outRotation="2.35619" outDistance="2.66815"/>
+                <CubicAsymmetricVertex x="-18.95" y="12.19" rotation="2.21993" inDistance="4.03473" outDistance="4.0254"/>
+                <CubicMirroredVertex x="-16.97" y="19.8" rotation="0.461513" distance="4.19189"/>
+                <CubicDetachedVertex x="-8.5" y="22.6" inRotation="3.14159" inDistance="1.89333"/>
+                <CubicDetachedVertex x="14.17" y="22.6" outRotation="0" outDistance="1.88667"/>
+                <CubicDetachedVertex x="18.4" y="22.22" inRotation="2.87655" inDistance="0.967105" outRotation="-0.258377" outDistance="0.965379"/>
+                <CubicDetachedVertex x="20.82" y="20.82" inRotation="2.35132" inDistance="0.966392" outRotation="-0.780519" outDistance="0.966392"/>
+                <CubicDetachedVertex x="22.22" y="18.4" inRotation="1.82917" inDistance="0.965379" outRotation="-1.30575" outDistance="0.967105"/>
+                <CubicDetachedVertex x="22.22" y="15.6" inRotation="1.30575" inDistance="0.967101" outRotation="-1.82917" outDistance="0.965379"/>
+                <CubicDetachedVertex x="20.82" y="13.18" inRotation="0.780519" inDistance="0.966392" outRotation="-2.35132" outDistance="0.966389"/>
+                <CubicDetachedVertex x="18.4" y="11.78" inRotation="0.258381" inDistance="0.96538" outRotation="-2.87655" outDistance="0.967105"/>
+                <CubicDetachedVertex x="14.17" y="11.4" inRotation="0" inDistance="1.88667"/>
+                <CubicDetachedVertex x="-8.5" y="11.4" outRotation="3.14159" outDistance="1.88667"/>
+                <CubicDetachedVertex x="-11.37" y="14.2" inRotation="-1.55651" inDistance="1.86686" outRotation="1.58151" outDistance="1.86677"/>
+                <CubicDetachedVertex x="-9.39" y="16.15" inRotation="2.74152" inDistance="1.4549" outRotation="-0.4025" outDistance="1.46363"/>
+                <CubicDetachedVertex x="-4.54" y="12.46" inRotation="2.35619" inDistance="2.66815"/>
+                <StraightVertex x="1.13" y="6.79"/>
+                <StraightVertex x="6.78999" y="1.13"/>
+                <CubicDetachedVertex x="12.46" y="-4.54" outRotation="-0.785399" outDistance="2.66815"/>
+                <CubicAsymmetricVertex x="18.95" y="-12.19" rotation="-0.921664" inDistance="4.03473" outDistance="4.0254"/>
+                <CubicMirroredVertex x="16.97" y="-19.8" rotation="-2.68008" distance="4.19189"/>
+                <CubicDetachedVertex x="8.49998" y="-22.6" inRotation="0" inDistance="1.89333"/>
+                <CubicDetachedVertex x="-14.17" y="-22.6" outRotation="3.14159" outDistance="1.88667"/>
+                <CubicDetachedVertex x="-18.4" y="-22.22" inRotation="-0.265042" inDistance="0.967104" outRotation="2.88321" outDistance="0.965379"/>
+                <CubicDetachedVertex x="-20.82" y="-20.82" inRotation="-0.790276" inDistance="0.966391" outRotation="2.36107" outDistance="0.966392"/>
+                <CubicDetachedVertex x="-22.22" y="-18.4" inRotation="-1.31242" inDistance="0.965378" outRotation="1.83584" outDistance="0.967104"/>
+                <CubicDetachedVertex x="-22.22" y="-15.6" inRotation="-1.83584" inDistance="0.967103" outRotation="1.31242" outDistance="0.965377"/>
+                <CubicDetachedVertex x="-20.82" y="-13.18" inRotation="-2.36107" inDistance="0.966392" outRotation="0.790276" outDistance="0.966391"/>
+                <CubicDetachedVertex x="-18.4" y="-11.78" inRotation="-2.88322" inDistance="0.965379" outRotation="0.265041" outDistance="0.967104"/>
+                <CubicDetachedVertex x="-14.17" y="-11.4" inRotation="3.14159" inDistance="1.88667"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF3F0E7" name="Color"/></Fill>
+        </Shape>
+        <Shape x="51.4825" y="79.5" name="ZSmallPair" id="0:116">
+            <PointsPath isClosed="true" name="ZSmall1">
+                <StraightVertex x="-27.6525" y="10.3"/>
+                <CubicDetachedVertex x="-12.9825" y="10.3" outRotation="0" outDistance="1.22"/>
+                <CubicMirroredVertex x="-11.2125" y="8.4" rotation="-1.60237" distance="1.2673"/>
+                <CubicDetachedVertex x="-12.5625" y="6.99" inRotation="-0.363014" inDistance="0.919949" outRotation="2.77336" outDistance="0.907502"/>
+                <CubicDetachedVertex x="-15.6725" y="9.31" inRotation="-0.782674" inDistance="1.73006"/>
+                <StraightVertex x="-19.3325" y="12.98"/>
+                <StraightVertex x="-23.0025" y="16.65"/>
+                <CubicDetachedVertex x="-26.6725" y="20.31" outRotation="2.35347" outDistance="1.73006"/>
+                <CubicDetachedVertex x="-30.8925" y="25.32" inRotation="-0.924777" inDistance="2.64668" outRotation="2.2153" outDistance="2.652"/>
+                <CubicMirroredVertex x="-29.5525" y="30.4" rotation="0.471127" distance="2.79069"/>
+                <CubicDetachedVertex x="-23.9825" y="32.3" inRotation="3.14159" inDistance="1.22667"/>
+                <CubicDetachedVertex x="-9.3125" y="32.3" outRotation="0" outDistance="1.22"/>
+                <CubicDetachedVertex x="-6.5325" y="32.05" inRotation="2.88427" inDistance="0.654893" outRotation="-0.26714" outDistance="0.656626"/>
+                <CubicDetachedVertex x="-4.8825" y="31.1" inRotation="2.36339" inDistance="0.655269" outRotation="-0.792594" outDistance="0.655269"/>
+                <CubicDetachedVertex x="-3.9325" y="29.45" inRotation="1.83794" inDistance="0.65663" outRotation="-1.31347" outDistance="0.654894"/>
+                <CubicDetachedVertex x="-3.9325" y="27.55" inRotation="1.31347" inDistance="0.654902" outRotation="-1.83794" outDistance="0.656622"/>
+                <CubicDetachedVertex x="-4.8825" y="25.9" inRotation="0.79259" inDistance="0.655272" outRotation="-2.36339" outDistance="0.655269"/>
+                <CubicDetachedVertex x="-6.5325" y="24.95" inRotation="0.26714" inDistance="0.656626" outRotation="-2.88427" outDistance="0.654897"/>
+                <CubicDetachedVertex x="-9.3125" y="24.7" inRotation="0" inDistance="1.22"/>
+                <CubicDetachedVertex x="-23.9825" y="24.7" outRotation="3.14159" outDistance="1.22"/>
+                <CubicMirroredVertex x="-25.7525" y="26.6" rotation="1.53923" distance="1.2673"/>
+                <CubicDetachedVertex x="-24.4025" y="28.01" inRotation="2.77858" inDistance="0.919953" outRotation="-0.36823" outDistance="0.9075"/>
+                <CubicDetachedVertex x="-21.2925" y="25.69" inRotation="2.35892" inDistance="1.73006"/>
+                <StraightVertex x="-17.6325" y="22.02"/>
+                <StraightVertex x="-13.9625" y="18.35"/>
+                <CubicDetachedVertex x="-10.2925" y="14.69" outRotation="-0.78812" outDistance="1.73006"/>
+                <CubicDetachedVertex x="-6.07249" y="9.68001" inRotation="2.21682" inDistance="2.64668" outRotation="-0.926291" outDistance="2.652"/>
+                <CubicMirroredVertex x="-7.4125" y="4.6" rotation="-2.67047" distance="2.79069"/>
+                <CubicDetachedVertex x="-12.9825" y="2.7" inRotation="0" inDistance="1.22667"/>
+                <CubicDetachedVertex x="-27.6525" y="2.7" outRotation="3.14159" outDistance="1.22"/>
+                <CubicDetachedVertex x="-30.4325" y="2.95" inRotation="-0.25732" inDistance="0.654895" outRotation="2.87445" outDistance="0.656624"/>
+                <CubicDetachedVertex x="-32.0825" y="3.89999" inRotation="-0.778205" inDistance="0.655268" outRotation="2.349" outDistance="0.65527"/>
+                <CubicDetachedVertex x="-33.0325" y="5.55" inRotation="-1.30365" inDistance="0.65663" outRotation="1.82812" outDistance="0.654894"/>
+                <CubicDetachedVertex x="-33.0325" y="7.45" inRotation="-1.82812" inDistance="0.654901" outRotation="1.30365" outDistance="0.656623"/>
+                <CubicDetachedVertex x="-32.0825" y="9.1" inRotation="-2.349" inDistance="0.65527" outRotation="0.778202" outDistance="0.655269"/>
+                <CubicDetachedVertex x="-30.4325" y="10.05" inRotation="-2.87445" inDistance="0.656624" outRotation="0.25732" outDistance="0.654895"/>
+                <CubicDetachedVertex x="-27.6525" y="10.3" inRotation="3.14159" inDistance="1.22"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="ZSmall2">
+                <StraightVertex x="2.8475" y="-22.7"/>
+                <CubicDetachedVertex x="21.5175" y="-22.7" outRotation="0" outDistance="1.55334"/>
+                <CubicMirroredVertex x="23.7875" y="-25.1" rotation="-1.59579" distance="1.6005"/>
+                <CubicDetachedVertex x="22.0875" y="-26.86" inRotation="-0.372071" inDistance="1.17363" outRotation="2.77277" outDistance="1.165"/>
+                <CubicDetachedVertex x="18.1275" y="-23.89" inRotation="-0.787539" inDistance="2.20147"/>
+                <StraightVertex x="13.4575" y="-19.23"/>
+                <StraightVertex x="8.78751" y="-14.56"/>
+                <CubicDetachedVertex x="4.12751" y="-9.89001" outRotation="2.35834" outDistance="2.20147"/>
+                <CubicMirroredVertex x="-1.24249" y="-3.53001" rotation="2.21549" distance="3.36134"/>
+                <CubicDetachedVertex x="0.447506" y="2.89999" inRotation="-2.67119" inDistance="3.53008" outRotation="0.468698" outDistance="3.54198"/>
+                <CubicDetachedVertex x="7.51751" y="5.3" inRotation="3.14159" inDistance="1.55333"/>
+                <CubicDetachedVertex x="26.1875" y="5.3" outRotation="0" outDistance="1.55334"/>
+                <CubicMirroredVertex x="29.7175" y="4.98" rotation="-0.260604" distance="0.827951"/>
+                <CubicMirroredVertex x="31.7975" y="3.78" rotation="-0.785392" distance="0.829671"/>
+                <CubicMirroredVertex x="32.9975" y="1.7" rotation="-1.3102" distance="0.827957"/>
+                <CubicMirroredVertex x="32.9975" y="-0.700005" rotation="-1.83139" distance="0.82795"/>
+                <CubicMirroredVertex x="31.7975" y="-2.78001" rotation="-2.35619" distance="0.829677"/>
+                <CubicMirroredVertex x="29.7175" y="-3.98" rotation="-2.881" distance="0.82795"/>
+                <CubicDetachedVertex x="26.1875" y="-4.3" inRotation="4.91162e-06" inDistance="1.55334"/>
+                <CubicDetachedVertex x="7.5175" y="-4.3" outRotation="3.14159" outDistance="1.55333"/>
+                <CubicMirroredVertex x="5.2475" y="-1.9" rotation="1.5458" distance="1.6005"/>
+                <CubicDetachedVertex x="6.9475" y="-0.139999" inRotation="2.76953" inDistance="1.17364" outRotation="-0.368816" outDistance="1.16501"/>
+                <CubicDetachedVertex x="10.9075" y="-3.11" inRotation="2.35405" inDistance="2.20147"/>
+                <StraightVertex x="15.5775" y="-7.77"/>
+                <StraightVertex x="20.2475" y="-12.44"/>
+                <CubicDetachedVertex x="24.9075" y="-17.11" outRotation="-0.783258" outDistance="2.20146"/>
+                <CubicMirroredVertex x="30.2775" y="-23.47" rotation="-0.926104" distance="3.36134"/>
+                <CubicDetachedVertex x="28.5875" y="-29.9" inRotation="0.470404" inDistance="3.5301" outRotation="-2.67289" outDistance="3.54197"/>
+                <CubicDetachedVertex x="21.5175" y="-32.3" inRotation="0" inDistance="1.55334"/>
+                <CubicDetachedVertex x="2.8475" y="-32.3" outRotation="3.14159" outDistance="1.55333"/>
+                <CubicMirroredVertex x="-0.682495" y="-31.98" rotation="2.88099" distance="0.827955"/>
+                <CubicMirroredVertex x="-2.7625" y="-30.78" rotation="2.3562" distance="0.829674"/>
+                <CubicMirroredVertex x="-3.9625" y="-28.7" rotation="1.83139" distance="0.827954"/>
+                <CubicMirroredVertex x="-3.9625" y="-26.3" rotation="1.3102" distance="0.827958"/>
+                <CubicMirroredVertex x="-2.7625" y="-24.22" rotation="0.785395" distance="0.829674"/>
+                <CubicMirroredVertex x="-0.682495" y="-23.02" rotation="0.260607" distance="0.827956"/>
+                <CubicDetachedVertex x="2.8475" y="-22.7" inRotation="3.14159" inDistance="1.55333"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFA4A398" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Night Crescent Moon (#F2B56B) + Star (#F9E4CF) -->
+    <ComponentAsset artboardId="0:120" name="Moon"/>
+    <Artboard x="600" y="0" width="128" height="128" isComponent="true" styleId="0:121" defaultStateMachineId="0:123" name="Moon" id="0:120">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="Moon Style" id="0:121"/>
+        <LinearAnimation duration="120" fps="60" loopValue="1" name="Glow" id="0:122">
+            <KeyedObject objectId="0:125">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.15" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1.15" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.4" y1="0" x2="0.6" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+        <StateMachine name="State Machine" id="0:123">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:124"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:122" id="0:124"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="102" y="34" name="MoonStar" id="0:125">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="0" y="-12" outRotation="1.31098" outDistance="6.53948"/>
+                <CubicDetachedVertex x="12" y="0" inRotation="-2.88178" inDistance="6.53948" outRotation="2.88178" outDistance="6.53948"/>
+                <CubicDetachedVertex x="0" y="12" inRotation="-1.31098" inDistance="6.53948" outRotation="-1.83061" outDistance="6.53948"/>
+                <CubicDetachedVertex x="-12" y="0" inRotation="0.259814" inDistance="6.53948" outRotation="-0.259814" outDistance="6.53948"/>
+                <CubicDetachedVertex x="0" y="-12" inRotation="1.83061" inDistance="6.53948"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF9E4CF" name="Color"/></Fill>
+        </Shape>
+        <Shape x="68.9369" y="70.0336" name="MoonCrescent" id="0:126">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="5.0631" y="-52.0336" outRotation="3.00904" outDistance="30.2655"/>
+                <CubicDetachedVertex x="-44.9369" y="7.96635" inRotation="-1.63736" inDistance="30.0666" outRotation="1.49686" outDistance="27.074"/>
+                <CubicDetachedVertex x="7.0631" y="51.9664" inRotation="3.06765" inDistance="27.074" outRotation="-0.0587558" outDistance="17.0294"/>
+                <CubicDetachedVertex x="45.0631" y="28.9664" inRotation="2.06474" inDistance="14.7648" outRotation="2.89661" outDistance="16.4924"/>
+                <CubicDetachedVertex x="2.0631" y="10.9664" inRotation="1.03038" inDistance="17.4929" outRotation="-2.1294" outDistance="18.868"/>
+                <CubicDetachedVertex x="11.0631" y="-40.0336" inRotation="2.4275" inDistance="19.8494" outRotation="-0.785398" outDistance="5.65685"/>
+                <CubicDetachedVertex x="5.0631" y="-52.0336" inRotation="-0.165149" inDistance="6.08276"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Morning Lime Sun (#C6E477) with gentle rotation -->
+    <ComponentAsset artboardId="0:130" name="SunLime"/>
+    <Artboard x="780" y="0" width="128" height="128" isComponent="true" styleId="0:131" defaultStateMachineId="0:133" name="SunLime" id="0:130">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="SunLime Style" id="0:131"/>
+        <LinearAnimation duration="180" fps="60" loopValue="1" name="Spin" id="0:132">
+            <KeyedObject objectId="0:135">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="linear"/>
+                    <KeyFrameDouble value="1.5708" frame="180"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+        <StateMachine name="State Machine" id="0:133">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:134"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:132" id="0:134"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="64" y="64" name="SunRaysAndDisc" id="0:135">
+            <PointsPath isClosed="true" name="Core">
+                <CubicDetachedVertex x="7.62939e-06" y="-26" outRotation="0" outDistance="14.3594"/>
+                <CubicMirroredVertex x="26" y="-7.62939e-06" rotation="1.5708" distance="14.3594"/>
+                <CubicMirroredVertex x="7.62939e-06" y="26" rotation="3.14159" distance="14.3594"/>
+                <CubicMirroredVertex x="-26" y="-1.14441e-05" rotation="-1.5708" distance="14.3594"/>
+                <CubicDetachedVertex x="7.62939e-06" y="-26" inRotation="3.14159" inDistance="14.3594"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayE">
+                <StraightVertex x="42.08" y="5.8"/>
+                <CubicDetachedVertex x="52.92" y="5.8" outRotation="0" outDistance="0.720001"/>
+                <CubicMirroredVertex x="55.45" y="5.41" rotation="-0.262749" distance="1.00102"/>
+                <CubicMirroredVertex x="57.96" y="3.96" rotation="-0.785393" distance="0.999381"/>
+                <CubicMirroredVertex x="59.41" y="1.45" rotation="-1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="59.41" y="-1.45" rotation="-1.83354" distance="1.00102"/>
+                <CubicMirroredVertex x="57.96" y="-3.96" rotation="-2.3562" distance="0.999383"/>
+                <CubicMirroredVertex x="55.45" y="-5.41" rotation="-2.87885" distance="1.00102"/>
+                <CubicDetachedVertex x="52.92" y="-5.8" inRotation="0" inDistance="0.720001"/>
+                <CubicDetachedVertex x="42.08" y="-5.8" outRotation="3.14159" outDistance="0.720001"/>
+                <CubicMirroredVertex x="39.55" y="-5.41" rotation="2.87885" distance="1.00102"/>
+                <CubicMirroredVertex x="37.04" y="-3.96" rotation="2.3562" distance="0.999383"/>
+                <CubicMirroredVertex x="35.59" y="-1.45" rotation="1.83354" distance="1.00102"/>
+                <CubicMirroredVertex x="35.59" y="1.45" rotation="1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="37.04" y="3.96" rotation="0.785393" distance="0.999381"/>
+                <CubicMirroredVertex x="39.55" y="5.41" rotation="0.262749" distance="1.00102"/>
+                <CubicDetachedVertex x="42.08" y="5.8" inRotation="3.14159" inDistance="0.720001"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RaySE">
+                <StraightVertex x="25.66" y="33.86"/>
+                <StraightVertex x="27.19" y="35.39"/>
+                <StraightVertex x="28.72" y="36.92"/>
+                <StraightVertex x="30.25" y="38.45"/>
+                <StraightVertex x="31.78" y="39.99"/>
+                <CubicDetachedVertex x="33.32" y="41.52" outRotation="0.785398" outDistance="0.716537"/>
+                <CubicDetachedVertex x="35.38" y="43.04" inRotation="-2.61256" inDistance="1.0039" outRotation="0.523277" outDistance="1.00056"/>
+                <CubicMirroredVertex x="38.18" y="43.79" rotation="0" distance="1"/>
+                <CubicDetachedVertex x="40.98" y="43.04" inRotation="2.61832" inDistance="1.00056" outRotation="-0.529031" outDistance="1.00391"/>
+                <CubicDetachedVertex x="43.04" y="40.98" inRotation="2.09982" inDistance="1.0039" outRotation="-1.04752" outDistance="1.00056"/>
+                <CubicMirroredVertex x="43.79" y="38.18" rotation="-1.5708" distance="1"/>
+                <CubicDetachedVertex x="43.04" y="35.38" inRotation="1.04752" inDistance="1.00056" outRotation="-2.09983" outDistance="1.00391"/>
+                <CubicDetachedVertex x="41.52" y="33.32" inRotation="0.785398" inDistance="0.716526"/>
+                <StraightVertex x="39.99" y="31.78"/>
+                <StraightVertex x="38.45" y="30.25"/>
+                <StraightVertex x="36.92" y="28.72"/>
+                <StraightVertex x="35.39" y="27.19"/>
+                <CubicDetachedVertex x="33.86" y="25.66" outRotation="-2.35619" outDistance="0.725956"/>
+                <CubicMirroredVertex x="31.79" y="24.14" rotation="-2.61832" distance="1.00056"/>
+                <CubicMirroredVertex x="28.99" y="23.39" rotation="3.14159" distance="1"/>
+                <CubicMirroredVertex x="26.19" y="24.14" rotation="2.61832" distance="1.00056"/>
+                <CubicMirroredVertex x="24.14" y="26.19" rotation="2.09407" distance="1.00056"/>
+                <CubicMirroredVertex x="23.39" y="28.99" rotation="1.5708" distance="1"/>
+                <CubicMirroredVertex x="24.14" y="31.79" rotation="1.04752" distance="1.00056"/>
+                <CubicDetachedVertex x="25.66" y="33.86" inRotation="-2.35619" inDistance="0.725956"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayS">
+                <StraightVertex x="-5.8" y="42.08"/>
+                <CubicDetachedVertex x="-5.8" y="52.92" outRotation="1.5708" outDistance="0.720001"/>
+                <CubicMirroredVertex x="-5.41" y="55.45" rotation="1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="-3.96" y="57.96" rotation="0.785401" distance="0.999383"/>
+                <CubicMirroredVertex x="-1.45" y="59.41" rotation="0.262743" distance="1.00102"/>
+                <CubicMirroredVertex x="1.45" y="59.41" rotation="-0.262742" distance="1.00102"/>
+                <CubicMirroredVertex x="3.96001" y="57.96" rotation="-0.785404" distance="0.999381"/>
+                <CubicMirroredVertex x="5.41" y="55.45" rotation="-1.30805" distance="1.00102"/>
+                <CubicDetachedVertex x="5.8" y="52.92" inRotation="1.5708" inDistance="0.720001"/>
+                <CubicDetachedVertex x="5.8" y="42.08" outRotation="-1.5708" outDistance="0.720001"/>
+                <CubicMirroredVertex x="5.41" y="39.55" rotation="-1.83355" distance="1.00102"/>
+                <CubicMirroredVertex x="3.96001" y="37.04" rotation="-2.35619" distance="0.999381"/>
+                <CubicMirroredVertex x="1.45" y="35.59" rotation="-2.87885" distance="1.00102"/>
+                <CubicMirroredVertex x="-1.45" y="35.59" rotation="2.87885" distance="1.00102"/>
+                <CubicMirroredVertex x="-3.96" y="37.04" rotation="2.35619" distance="0.999383"/>
+                <CubicMirroredVertex x="-5.41" y="39.55" rotation="1.83354" distance="1.00102"/>
+                <CubicDetachedVertex x="-5.8" y="42.08" inRotation="-1.5708" inDistance="0.720001"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RaySW">
+                <StraightVertex x="-33.86" y="25.66"/>
+                <StraightVertex x="-35.39" y="27.19"/>
+                <StraightVertex x="-36.92" y="28.72"/>
+                <StraightVertex x="-38.45" y="30.25"/>
+                <StraightVertex x="-39.99" y="31.78"/>
+                <CubicDetachedVertex x="-41.52" y="33.32" outRotation="2.35619" outDistance="0.716536"/>
+                <CubicDetachedVertex x="-43.04" y="35.38" inRotation="-1.04176" inDistance="1.0039" outRotation="2.09407" outDistance="1.00056"/>
+                <CubicMirroredVertex x="-43.79" y="38.18" rotation="1.5708" distance="1"/>
+                <CubicDetachedVertex x="-43.04" y="40.98" inRotation="-2.09407" inDistance="1.00056" outRotation="1.04177" outDistance="1.00391"/>
+                <CubicDetachedVertex x="-40.98" y="43.04" inRotation="-2.61257" inDistance="1.0039" outRotation="0.523278" outDistance="1.00056"/>
+                <CubicMirroredVertex x="-38.18" y="43.79" rotation="0" distance="1"/>
+                <CubicDetachedVertex x="-35.38" y="43.04" inRotation="2.61831" inDistance="1.00056" outRotation="-0.529032" outDistance="1.0039"/>
+                <CubicDetachedVertex x="-33.32" y="41.52" inRotation="2.3562" inDistance="0.71653"/>
+                <StraightVertex x="-31.78" y="39.99"/>
+                <StraightVertex x="-30.25" y="38.45"/>
+                <StraightVertex x="-28.72" y="36.92"/>
+                <StraightVertex x="-27.19" y="35.39"/>
+                <CubicDetachedVertex x="-25.66" y="33.86" outRotation="-0.785394" outDistance="0.725959"/>
+                <CubicMirroredVertex x="-24.14" y="31.79" rotation="-1.04752" distance="1.00056"/>
+                <CubicMirroredVertex x="-23.39" y="28.99" rotation="-1.5708" distance="1"/>
+                <CubicMirroredVertex x="-24.14" y="26.19" rotation="-2.09407" distance="1.00056"/>
+                <CubicMirroredVertex x="-26.19" y="24.14" rotation="-2.61831" distance="1.00055"/>
+                <CubicMirroredVertex x="-28.99" y="23.39" rotation="3.14159" distance="1"/>
+                <CubicMirroredVertex x="-31.79" y="24.14" rotation="2.61831" distance="1.00056"/>
+                <CubicDetachedVertex x="-33.86" y="25.66" inRotation="-0.785393" inDistance="0.72596"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayW">
+                <StraightVertex x="-42.08" y="-5.80001"/>
+                <CubicDetachedVertex x="-52.92" y="-5.80001" outRotation="3.14159" outDistance="0.72"/>
+                <CubicMirroredVertex x="-55.45" y="-5.41001" rotation="2.87885" distance="1.00102"/>
+                <CubicMirroredVertex x="-57.96" y="-3.96001" rotation="2.35619" distance="0.999379"/>
+                <CubicMirroredVertex x="-59.41" y="-1.45001" rotation="1.83354" distance="1.00102"/>
+                <CubicMirroredVertex x="-59.41" y="1.44999" rotation="1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="-57.96" y="3.95999" rotation="0.785402" distance="0.999382"/>
+                <CubicMirroredVertex x="-55.45" y="5.40999" rotation="0.262742" distance="1.00102"/>
+                <CubicDetachedVertex x="-52.92" y="5.79999" inRotation="-3.14158" inDistance="0.72"/>
+                <CubicDetachedVertex x="-42.08" y="5.79999" outRotation="0" outDistance="0.719999"/>
+                <CubicMirroredVertex x="-39.55" y="5.40999" rotation="-0.262749" distance="1.00102"/>
+                <CubicMirroredVertex x="-37.04" y="3.95999" rotation="-0.785397" distance="0.999377"/>
+                <CubicMirroredVertex x="-35.59" y="1.44999" rotation="-1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="-35.59" y="-1.45001" rotation="-1.83354" distance="1.00102"/>
+                <CubicMirroredVertex x="-37.04" y="-3.96001" rotation="-2.35619" distance="0.999379"/>
+                <CubicMirroredVertex x="-39.55" y="-5.41001" rotation="-2.87885" distance="1.00102"/>
+                <CubicDetachedVertex x="-42.08" y="-5.80001" inRotation="0" inDistance="0.719999"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayNW">
+                <StraightVertex x="-25.66" y="-33.86"/>
+                <StraightVertex x="-27.19" y="-35.39"/>
+                <StraightVertex x="-28.72" y="-36.92"/>
+                <StraightVertex x="-30.25" y="-38.45"/>
+                <StraightVertex x="-31.78" y="-39.99"/>
+                <CubicDetachedVertex x="-33.32" y="-41.52" outRotation="-2.35619" outDistance="0.716534"/>
+                <CubicDetachedVertex x="-35.38" y="-43.04" inRotation="0.52903" inDistance="1.0039" outRotation="-2.61831" outDistance="1.00056"/>
+                <CubicMirroredVertex x="-38.18" y="-43.79" rotation="3.14159" distance="1"/>
+                <CubicDetachedVertex x="-40.98" y="-43.04" inRotation="-0.523278" inDistance="1.00056" outRotation="2.61256" outDistance="1.0039"/>
+                <CubicDetachedVertex x="-43.04" y="-40.98" inRotation="-1.04177" inDistance="1.0039" outRotation="2.09407" outDistance="1.00056"/>
+                <CubicMirroredVertex x="-43.79" y="-38.18" rotation="1.5708" distance="1"/>
+                <CubicDetachedVertex x="-43.04" y="-35.38" inRotation="-2.09407" inDistance="1.00056" outRotation="1.04177" outDistance="1.0039"/>
+                <CubicDetachedVertex x="-41.52" y="-33.32" inRotation="-2.35619" inDistance="0.716534"/>
+                <StraightVertex x="-39.99" y="-31.78"/>
+                <StraightVertex x="-38.45" y="-30.25"/>
+                <StraightVertex x="-36.92" y="-28.72"/>
+                <StraightVertex x="-35.39" y="-27.19"/>
+                <CubicDetachedVertex x="-33.86" y="-25.66" outRotation="0.785396" outDistance="0.725963"/>
+                <CubicMirroredVertex x="-31.79" y="-24.14" rotation="0.523279" distance="1.00055"/>
+                <CubicMirroredVertex x="-28.99" y="-23.39" rotation="0" distance="1"/>
+                <CubicMirroredVertex x="-26.19" y="-24.14" rotation="-0.523279" distance="1.00055"/>
+                <CubicMirroredVertex x="-24.14" y="-26.19" rotation="-1.04752" distance="1.00055"/>
+                <CubicMirroredVertex x="-23.39" y="-28.99" rotation="-1.5708" distance="1"/>
+                <CubicMirroredVertex x="-24.14" y="-31.79" rotation="-2.09407" distance="1.00056"/>
+                <CubicDetachedVertex x="-25.66" y="-33.86" inRotation="0.7854" inDistance="0.725963"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayN">
+                <StraightVertex x="5.80001" y="-42.08"/>
+                <CubicDetachedVertex x="5.80001" y="-52.92" outRotation="-1.5708" outDistance="0.72"/>
+                <CubicMirroredVertex x="5.41001" y="-55.45" rotation="-1.83355" distance="1.00102"/>
+                <CubicMirroredVertex x="3.96001" y="-57.96" rotation="-2.35619" distance="0.999377"/>
+                <CubicMirroredVertex x="1.45001" y="-59.41" rotation="-2.87885" distance="1.00102"/>
+                <CubicMirroredVertex x="-1.44999" y="-59.41" rotation="2.87884" distance="1.00102"/>
+                <CubicMirroredVertex x="-3.95999" y="-57.96" rotation="2.3562" distance="0.999379"/>
+                <CubicMirroredVertex x="-5.40999" y="-55.45" rotation="1.83354" distance="1.00102"/>
+                <CubicDetachedVertex x="-5.79999" y="-52.92" inRotation="-1.5708" inDistance="0.72"/>
+                <CubicDetachedVertex x="-5.79999" y="-42.08" outRotation="1.5708" outDistance="0.719999"/>
+                <CubicMirroredVertex x="-5.40999" y="-39.55" rotation="1.30805" distance="1.00102"/>
+                <CubicMirroredVertex x="-3.95999" y="-37.04" rotation="0.785397" distance="0.999379"/>
+                <CubicMirroredVertex x="-1.44999" y="-35.59" rotation="0.262748" distance="1.00102"/>
+                <CubicMirroredVertex x="1.45001" y="-35.59" rotation="-0.262747" distance="1.00102"/>
+                <CubicMirroredVertex x="3.96001" y="-37.04" rotation="-0.785399" distance="0.999377"/>
+                <CubicMirroredVertex x="5.41001" y="-39.55" rotation="-1.30805" distance="1.00102"/>
+                <CubicDetachedVertex x="5.80001" y="-42.08" inRotation="1.5708" inDistance="0.719999"/>
+            </PointsPath>
+            <PointsPath isClosed="true" name="RayNE">
+                <StraightVertex x="33.86" y="-25.66"/>
+                <StraightVertex x="35.39" y="-27.19"/>
+                <StraightVertex x="36.92" y="-28.72"/>
+                <StraightVertex x="38.45" y="-30.25"/>
+                <StraightVertex x="39.99" y="-31.78"/>
+                <CubicDetachedVertex x="41.52" y="-33.32" outRotation="-0.785396" outDistance="0.716536"/>
+                <CubicDetachedVertex x="43.04" y="-35.38" inRotation="2.09982" inDistance="1.0039" outRotation="-1.04752" outDistance="1.00056"/>
+                <CubicMirroredVertex x="43.79" y="-38.18" rotation="-1.5708" distance="1"/>
+                <CubicDetachedVertex x="43.04" y="-40.98" inRotation="1.04752" inDistance="1.00056" outRotation="-2.09983" outDistance="1.0039"/>
+                <CubicDetachedVertex x="40.98" y="-43.04" inRotation="0.529033" inDistance="1.0039" outRotation="-2.61832" outDistance="1.00056"/>
+                <CubicMirroredVertex x="38.18" y="-43.79" rotation="3.14159" distance="1"/>
+                <CubicDetachedVertex x="35.38" y="-43.04" inRotation="-0.523277" inDistance="1.00056" outRotation="2.61256" outDistance="1.00391"/>
+                <CubicDetachedVertex x="33.32" y="-41.52" inRotation="-0.785404" inDistance="0.71653"/>
+                <StraightVertex x="31.78" y="-39.99"/>
+                <StraightVertex x="30.25" y="-38.45"/>
+                <StraightVertex x="28.72" y="-36.92"/>
+                <StraightVertex x="27.19" y="-35.39"/>
+                <CubicDetachedVertex x="25.66" y="-33.86" outRotation="2.35619" outDistance="0.72596"/>
+                <CubicMirroredVertex x="24.14" y="-31.79" rotation="2.09408" distance="1.00055"/>
+                <CubicMirroredVertex x="23.39" y="-28.99" rotation="1.5708" distance="1"/>
+                <CubicMirroredVertex x="24.14" y="-26.19" rotation="1.04752" distance="1.00055"/>
+                <CubicMirroredVertex x="26.19" y="-24.14" rotation="0.523277" distance="1.00056"/>
+                <CubicMirroredVertex x="28.99" y="-23.39" rotation="0" distance="1"/>
+                <CubicMirroredVertex x="31.79" y="-24.14" rotation="-0.523277" distance="1.00056"/>
+                <CubicDetachedVertex x="33.86" y="-25.66" inRotation="2.35619" inDistance="0.725959"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFC6E477" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Lime Check success badge (#C6E477 circle + #10110F check) -->
+    <ComponentAsset artboardId="0:140" name="LimeCheck"/>
+    <Artboard x="960" y="0" width="128" height="128" isComponent="true" styleId="0:141" defaultStateMachineId="0:143" name="LimeCheck" id="0:140">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="LimeCheck Style" id="0:141"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:142"/>
+        <StateMachine name="State Machine" id="0:143">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:144"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:142" id="0:144"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="65.0013" y="64.1443" name="CheckMark">
+            <PointsPath isClosed="true" name="Path">
+                <StraightVertex x="-30.8013" y="8.65574"/>
+                <StraightVertex x="-27.8013" y="11.6557"/>
+                <StraightVertex x="-24.8013" y="14.6557"/>
+                <StraightVertex x="-21.8013" y="17.6557"/>
+                <CubicDetachedVertex x="-18.8013" y="20.6557" outRotation="0.785398" outDistance="1.41421"/>
+                <CubicDetachedVertex x="-11.8513" y="24.5257" inRotation="-2.7314" inDistance="3.96201" outRotation="0.40865" outDistance="3.95936"/>
+                <CubicDetachedVertex x="-1.9813" y="22.7857" inRotation="2.39374" inDistance="4.0192" outRotation="-0.749071" outDistance="4.02373"/>
+                <CubicDetachedVertex x="5.43871" y="15.5157" inRotation="2.33023" inDistance="2.90483"/>
+                <StraightVertex x="11.4387" y="9.17574"/>
+                <StraightVertex x="17.4387" y="2.84574"/>
+                <StraightVertex x="23.4387" y="-3.48426"/>
+                <CubicDetachedVertex x="29.4387" y="-9.82426" outRotation="-0.811366" outDistance="2.90483"/>
+                <CubicDetachedVertex x="33.3687" y="-14.6943" inRotation="2.06892" inDistance="1.29769" outRotation="-1.0772" outDistance="1.29452"/>
+                <CubicMirroredVertex x="34.2387" y="-18.3443" rotation="-1.59656" distance="1.29376"/>
+                <CubicMirroredVertex x="33.1687" y="-21.9343" rotation="-2.12448" distance="1.29321"/>
+                <CubicMirroredVertex x="30.4487" y="-24.5143" rotation="-2.64101" distance="1.29184"/>
+                <CubicMirroredVertex x="26.7987" y="-25.3843" rotation="3.11083" distance="1.30062"/>
+                <CubicDetachedVertex x="23.2087" y="-24.3143" inRotation="-0.551996" inDistance="1.28404" outRotation="2.59231" outDistance="1.28972"/>
+                <CubicDetachedVertex x="18.5587" y="-20.1343" inRotation="-0.812944" inDistance="2.90967"/>
+                <StraightVertex x="12.5587" y="-13.8043"/>
+                <StraightVertex x="6.55871" y="-7.46426"/>
+                <StraightVertex x="0.558708" y="-1.13426"/>
+                <CubicDetachedVertex x="-5.44129" y="5.19574" outRotation="2.32865" outDistance="2.90967"/>
+                <CubicMirroredVertex x="-10.0213" y="10.5957" rotation="2.18722" distance="1.82201"/>
+                <CubicMirroredVertex x="-9.15129" y="12.1857" rotation="-0.255519" distance="1.68815"/>
+                <CubicDetachedVertex x="-8.20129" y="10.0557" inRotation="0.782049" inDistance="1.4095"/>
+                <StraightVertex x="-11.2013" y="7.05574"/>
+                <StraightVertex x="-14.2013" y="4.05574"/>
+                <StraightVertex x="-17.2013" y="1.05574"/>
+                <CubicDetachedVertex x="-20.2013" y="-1.94426" outRotation="-2.35619" outDistance="1.41421"/>
+                <CubicMirroredVertex x="-23.3813" y="-4.41426" rotation="-2.61797" distance="1.29328"/>
+                <CubicMirroredVertex x="-27.0013" y="-5.38427" rotation="-3.14159" distance="1.29333"/>
+                <CubicMirroredVertex x="-30.6213" y="-4.41426" rotation="2.61797" distance="1.29328"/>
+                <CubicMirroredVertex x="-33.2713" y="-1.76426" rotation="2.09442" distance="1.29328"/>
+                <CubicMirroredVertex x="-34.2413" y="1.85574" rotation="1.57079" distance="1.29333"/>
+                <CubicMirroredVertex x="-33.2713" y="5.47574" rotation="1.04718" distance="1.29328"/>
+                <CubicDetachedVertex x="-30.8013" y="8.65574" inRotation="-2.3562" inDistance="1.41422"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FF10110F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="64" y="64" name="BadgeCircle">
+            <Ellipse width="108" height="108" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FFC6E477" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Amber Spark variants (sm / md / lg) -->
+    <ComponentAsset artboardId="0:150" name="SparkSm"/>
+    <Artboard x="1140" y="0" width="64" height="64" isComponent="true" styleId="0:151" defaultStateMachineId="0:153" name="SparkSm" id="0:150">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="SparkSm Style" id="0:151"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:152"/>
+        <StateMachine name="State Machine" id="0:153">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:154"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:152" id="0:154"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="32" y="32" name="Star">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="0" y="-18" outRotation="1.31596" outDistance="9.83772"/>
+                <CubicDetachedVertex x="18" y="0" inRotation="-2.88675" inDistance="9.83772" outRotation="2.88675" outDistance="9.83772"/>
+                <CubicDetachedVertex x="0" y="18" inRotation="-1.31596" inDistance="9.83772" outRotation="-1.82564" outDistance="9.83772"/>
+                <CubicDetachedVertex x="-18" y="0" inRotation="0.25484" inDistance="9.83772" outRotation="-0.25484" outDistance="9.83772"/>
+                <CubicDetachedVertex x="0" y="-18" inRotation="1.82564" inDistance="9.83772"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <ComponentAsset artboardId="0:155" name="SparkMd"/>
+    <Artboard x="1260" y="0" width="96" height="96" isComponent="true" styleId="0:156" defaultStateMachineId="0:158" name="SparkMd" id="0:155">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="SparkMd Style" id="0:156"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:157"/>
+        <StateMachine name="State Machine" id="0:158">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:159"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:157" id="0:159"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="48" y="48" name="Star">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="0" y="-32" outRotation="1.31658" outDistance="17.4957"/>
+                <CubicDetachedVertex x="32" y="0" inRotation="-2.88737" inDistance="17.4957" outRotation="2.88737" outDistance="17.4957"/>
+                <CubicDetachedVertex x="0" y="32" inRotation="-1.31658" inDistance="17.4957" outRotation="-1.82502" outDistance="17.4957"/>
+                <CubicDetachedVertex x="-32" y="0" inRotation="0.25422" inDistance="17.4957" outRotation="-0.25422" outDistance="17.4957"/>
+                <CubicDetachedVertex x="0" y="-32" inRotation="1.82502" inDistance="17.4957"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <ComponentAsset artboardId="0:160" name="SparkLg"/>
+    <Artboard x="1410" y="0" width="128" height="128" isComponent="true" styleId="0:161" defaultStateMachineId="0:163" name="SparkLg" id="0:160">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="SparkLg Style" id="0:161"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:162"/>
+        <StateMachine name="State Machine" id="0:163">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:164"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:162" id="0:164"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="64" y="64" name="Star">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="0" y="-48" outRotation="1.31658" outDistance="26.2435"/>
+                <CubicDetachedVertex x="48" y="0" inRotation="-2.88737" inDistance="26.2435" outRotation="2.88737" outDistance="26.2435"/>
+                <CubicDetachedVertex x="0" y="48" inRotation="-1.31658" inDistance="26.2435" outRotation="-1.82502" outDistance="26.2435"/>
+                <CubicDetachedVertex x="-48" y="0" inRotation="0.25422" inDistance="26.2435" outRotation="-0.254221" outDistance="26.2435"/>
+                <CubicDetachedVertex x="0" y="-48" inRotation="1.82502" inDistance="26.2435"/>
+            </PointsPath>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <!-- Reel Cards (#24251F card, #36372F border, #30312D inset, accent blobs) -->
+    <ComponentAsset artboardId="0:170" name="ReelCardAmber"/>
+    <Artboard x="1600" y="0" width="240" height="320" isComponent="true" styleId="0:171" defaultStateMachineId="0:173" name="ReelCardAmber" id="0:170">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="ReelCardAmber Style" id="0:171"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:172"/>
+        <StateMachine name="State Machine" id="0:173">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:174"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:172" id="0:174"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="85" y="280" name="FooterRow">
+            <Rectangle x="-25" y="0" width="68" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipA"/>
+            <Rectangle x="39" y="0" width="40" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipB"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="74" y="256" name="Subline">
+            <Rectangle width="96" height="12" cornerRadiusTL="6" cornerRadiusTR="6" cornerRadiusBL="6" cornerRadiusBR="6" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="99" y="233" name="Headline">
+            <Rectangle width="146" height="14" cornerRadiusTL="7" cornerRadiusTR="7" cornerRadiusBL="7" cornerRadiusBR="7" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FFA4A398" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="117" name="PlayTriangleBadge">
+            <Rectangle width="48" height="34" cornerRadiusTL="14" cornerRadiusTR="14" cornerRadiusBL="14" cornerRadiusBR="14" name="Pill"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="152" y="92" name="BlobB">
+            <Ellipse width="52" height="52" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="96" y="118" name="BlobA">
+            <Ellipse width="88" height="88" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="117" name="MediaInset">
+            <Rectangle width="192" height="186" cornerRadiusTL="18" cornerRadiusTR="18" cornerRadiusBL="18" cornerRadiusBR="18" name="Inset"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardSurface">
+            <Rectangle width="216" height="296" cornerRadiusTL="24" cornerRadiusTR="24" cornerRadiusBL="24" cornerRadiusBR="24" name="Surface"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardBorder">
+            <Rectangle width="224" height="304" cornerRadiusTL="28" cornerRadiusTR="28" cornerRadiusBL="28" cornerRadiusBR="28" name="Frame"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <ComponentAsset artboardId="0:180" name="ReelCardAmberAlt"/>
+    <Artboard x="1890" y="0" width="240" height="320" isComponent="true" styleId="0:181" defaultStateMachineId="0:183" name="ReelCardAmberAlt" id="0:180">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="ReelCardAmberAlt Style" id="0:181"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:182"/>
+        <StateMachine name="State Machine" id="0:183">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:184"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:182" id="0:184"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="80" y="280" name="FooterRow">
+            <Rectangle x="-23" y="0" width="62" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipA"/>
+            <Rectangle x="36" y="0" width="36" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipB"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="77" y="256" name="Subline">
+            <Rectangle width="102" height="12" cornerRadiusTL="6" cornerRadiusTR="6" cornerRadiusBL="6" cornerRadiusBR="6" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="102" y="233" name="Headline">
+            <Rectangle width="152" height="14" cornerRadiusTL="7" cornerRadiusTR="7" cornerRadiusBL="7" cornerRadiusBR="7" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="132" y="112" name="Badge">
+            <Rectangle width="40" height="28" cornerRadiusTL="14" cornerRadiusTR="14" cornerRadiusBL="14" cornerRadiusBR="14" name="Pill"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="78" y="150" name="BlobB">
+            <Ellipse width="44" height="44" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="132" y="112" name="BlobA">
+            <Ellipse width="92" height="92" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF2B56B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="117" name="MediaInset">
+            <Rectangle width="192" height="186" cornerRadiusTL="18" cornerRadiusTR="18" cornerRadiusBL="18" cornerRadiusBR="18" name="Inset"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardSurface">
+            <Rectangle width="216" height="296" cornerRadiusTL="24" cornerRadiusTR="24" cornerRadiusBL="24" cornerRadiusBR="24" name="Surface"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardBorder">
+            <Rectangle width="224" height="304" cornerRadiusTL="28" cornerRadiusTR="28" cornerRadiusBL="28" cornerRadiusBR="28" name="Frame"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <ComponentAsset artboardId="0:190" name="ReelCardCoral"/>
+    <Artboard x="2180" y="0" width="240" height="320" isComponent="true" styleId="0:191" defaultStateMachineId="0:193" name="ReelCardCoral" id="0:190">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="ReelCardCoral Style" id="0:191"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:192"/>
+        <StateMachine name="State Machine" id="0:193">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:194"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:192" id="0:194"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="83" y="280" name="FooterRow">
+            <Rectangle x="-25" y="0" width="50" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipA"/>
+            <Rectangle x="30" y="0" width="54" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipB"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="85" y="256" name="Subline">
+            <Rectangle width="118" height="12" cornerRadiusTL="6" cornerRadiusTR="6" cornerRadiusBL="6" cornerRadiusBR="6" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="107" y="233" name="Headline">
+            <Rectangle width="162" height="14" cornerRadiusTL="7" cornerRadiusTR="7" cornerRadiusBL="7" cornerRadiusBR="7" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FFA4A398" name="Color"/></Fill>
+        </Shape>
+        <Shape x="121" y="116" name="Badge">
+            <Rectangle width="34" height="24" cornerRadiusTL="12" cornerRadiusTR="12" cornerRadiusBL="12" cornerRadiusBR="12" name="Pill"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="126" y="116" rotation="0.26" name="BlobMain">
+            <Ellipse width="116" height="72" name="Oval"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF28F9B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="72" y="74" name="BlobAccent">
+            <Ellipse width="36" height="36" name="Dot"/>
+            <Fill name="Fill"><SolidColor colorValue="FFF28F9B" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="117" name="MediaInset">
+            <Rectangle width="192" height="186" cornerRadiusTL="18" cornerRadiusTR="18" cornerRadiusBL="18" cornerRadiusBR="18" name="Inset"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardSurface">
+            <Rectangle width="216" height="296" cornerRadiusTL="24" cornerRadiusTR="24" cornerRadiusBL="24" cornerRadiusBR="24" name="Surface"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardBorder">
+            <Rectangle width="224" height="304" cornerRadiusTL="28" cornerRadiusTR="28" cornerRadiusBL="28" cornerRadiusBR="28" name="Frame"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+
+    <ComponentAsset artboardId="0:200" name="ReelCardLime"/>
+    <Artboard x="2470" y="0" width="240" height="320" isComponent="true" styleId="0:201" defaultStateMachineId="0:203" name="ReelCardLime" id="0:200">
+        <LayoutComponentStyle layoutWidthScaleType="fixed" layoutHeightScaleType="fixed" name="ReelCardLime Style" id="0:201"/>
+        <LinearAnimation duration="1" fps="60" name="Idle" id="0:202"/>
+        <StateMachine name="State Machine" id="0:203">
+            <StateMachineLayer name="Base">
+                <EntryState x="0" y="0"><StateTransition stateToId="0:204"/></EntryState>
+                <AnimationState x="160" y="0" animationId="0:202" id="0:204"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <Shape x="67" y="280" name="FooterRow">
+            <Rectangle width="82" height="8" cornerRadiusTL="4" cornerRadiusTR="4" cornerRadiusBL="4" cornerRadiusBR="4" name="ChipA"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="100" y="256" name="Subline">
+            <Rectangle width="148" height="12" cornerRadiusTL="6" cornerRadiusTR="6" cornerRadiusBL="6" cornerRadiusBR="6" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="89" y="233" name="Headline">
+            <Rectangle width="126" height="14" cornerRadiusTL="7" cornerRadiusTR="7" cornerRadiusBL="7" cornerRadiusBR="7" name="Bar"/>
+            <Fill name="Fill"><SolidColor colorValue="FFA4A398" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="116" name="Badge">
+            <Ellipse width="32" height="32" name="Circle"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="150" y="124" rotation="-0.17" name="BlobB">
+            <Ellipse width="68" height="84" name="Oval"/>
+            <Fill name="Fill"><SolidColor colorValue="FFC6E477" name="Color"/></Fill>
+        </Shape>
+        <Shape x="92" y="114" rotation="0.14" name="BlobA">
+            <Ellipse width="64" height="100" name="Oval"/>
+            <Fill name="Fill"><SolidColor colorValue="FFC6E477" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="117" name="MediaInset">
+            <Rectangle width="192" height="186" cornerRadiusTL="18" cornerRadiusTR="18" cornerRadiusBL="18" cornerRadiusBR="18" name="Inset"/>
+            <Fill name="Fill"><SolidColor colorValue="FF30312D" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardSurface">
+            <Rectangle width="216" height="296" cornerRadiusTL="24" cornerRadiusTR="24" cornerRadiusBL="24" cornerRadiusBR="24" name="Surface"/>
+            <Fill name="Fill"><SolidColor colorValue="FF24251F" name="Color"/></Fill>
+        </Shape>
+        <Shape x="120" y="160" name="CardBorder">
+            <Rectangle width="224" height="304" cornerRadiusTL="28" cornerRadiusTR="28" cornerRadiusBL="28" cornerRadiusBR="28" name="Frame"/>
+            <Fill name="Fill"><SolidColor colorValue="FF36372F" name="Color"/></Fill>
+        </Shape>
+    </Artboard>
+</Rive>

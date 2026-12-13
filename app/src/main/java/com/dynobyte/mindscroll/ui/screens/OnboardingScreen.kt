@@ -81,8 +81,11 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollNudgeShowcase
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveStage
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
@@ -590,20 +593,24 @@ private fun StitchWelcomeStep() {
 
             Spacer(Modifier.height(MindScrollSpacing.md))
 
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                MindyMascot(
-                    expression = MindyExpression.EXCITED,
-                    size = 188.dp,
-                    showAccentRing = true,
-                    ambientFloat = true,
-                    interactive = true,
-                    reactionTick = pokeTick,
-                    onTap = { pokeTick++ }
-                )
-            }
+            // Mindy Character Stage (Rive PeekABoo with static mascot fallback)
+            MindScrollRiveStage(
+                artboardName = MindScrollRiveArtboards.PEEK_A_BOO,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                fallbackContent = {
+                    MindyMascot(
+                        expression = MindyExpression.EXCITED,
+                        size = 188.dp,
+                        showAccentRing = true,
+                        ambientFloat = true,
+                        interactive = true,
+                        reactionTick = pokeTick,
+                        onTap = { pokeTick++ }
+                    )
+                }
+            )
 
             Spacer(Modifier.height(MindScrollSpacing.md))
 
@@ -1063,6 +1070,7 @@ private fun PersonalityStep(
 
     StepHeader("How should Mindy talk?")
     OnboardingMindyStage(expression = mood, caption = preview, reactionTick = tick)
+    MindScrollNudgeShowcase(modifier = Modifier.fillMaxWidth())
 
     Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
         PersonalityOptions.forEach { (option, description, accent) ->

@@ -7,4 +7,10 @@
         <item name="android:navigationBarColor">#00000000</item>
         <item name="android:statusBarColor">#00000000</item>
     </style>
+
+    <style name="Theme.MindScroll.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FF10110F</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mindy</item>
+        <item name="postSplashScreenTheme">@style/Theme.MindScroll</item>
+    </style>
 </resources>
