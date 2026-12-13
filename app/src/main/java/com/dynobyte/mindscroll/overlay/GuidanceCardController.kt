@@ -32,14 +32,88 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dynobyte.mindscroll.R
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.decide.Recommendation
 import com.dynobyte.mindscroll.decide.UrlSafety
-import kotlin.math.roundToInt
+import com.dynobyte.mindscroll.reels.ReelTracker
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
+import com.dynobyte.mindscroll.ui.designsystem.MindyStrings
+import com.dynobyte.mindscroll.ui.designsystem.MindyVectorFallback
+import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
+import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
+import com.dynobyte.mindscroll.ui.designsystem.mindScrollChunkyPress
+import com.dynobyte.mindscroll.util.AppPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private const val TAG = "MS_DECIDE"
 
@@ -83,6 +157,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     @Volatile
     private var rootView: View? = null
+    private var activityLifecycleOwner: OverlayLifecycleOwner? = null
     private var autoDismiss: Runnable? = null
     private var nudgeTicker: Runnable? = null
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -120,9 +195,12 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
      */
     fun showActivity(
         recommendation: Recommendation,
+        sessionReels: Int = ReelTracker.stats.value.sessionCount,
+        sessionElapsedMs: Long = ReelTracker.stats.value.sessionElapsedMs,
         onAction: () -> Unit,
         onNotNow: () -> Unit,
-        onTimeout: () -> Unit
+        onTimeout: () -> Unit,
+        onBreakCompleted: (durationMin: Int) -> Unit = {}
     ): Boolean {
         val url = recommendation.url
         if (url != null && !UrlSafety.isAllowedLaunchUri(url)) {
@@ -130,11 +208,27 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             return false
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return showActivityNow(recommendation, onAction, onNotNow, onTimeout)
+            return showActivityNow(
+                recommendation = recommendation,
+                sessionReels = sessionReels,
+                sessionElapsedMs = sessionElapsedMs,
+                onAction = onAction,
+                onNotNow = onNotNow,
+                onTimeout = onTimeout,
+                onBreakCompleted = onBreakCompleted
+            )
         }
         return runBlocking {
             withContext(Dispatchers.Main.immediate) {
-                showActivityNow(recommendation, onAction, onNotNow, onTimeout)
+                showActivityNow(
+                    recommendation = recommendation,
+                    sessionReels = sessionReels,
+                    sessionElapsedMs = sessionElapsedMs,
+                    onAction = onAction,
+                    onNotNow = onNotNow,
+                    onTimeout = onTimeout,
+                    onBreakCompleted = onBreakCompleted
+                )
             }
         }
     }
@@ -278,41 +372,82 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     private fun showActivityNow(
         recommendation: Recommendation,
+        sessionReels: Int,
+        sessionElapsedMs: Long,
         onAction: () -> Unit,
         onNotNow: () -> Unit,
-        onTimeout: () -> Unit
+        onTimeout: () -> Unit,
+        onBreakCompleted: (durationMin: Int) -> Unit
     ): Boolean {
         hideNow("replace")
         pendingNotNow = onNotNow
         pendingTimeout = onTimeout
         currentType = CardType.ACTIVITY
 
-        val view = buildActivityView(recommendation, onAction, onNotNow)
+        val owner = OverlayLifecycleOwner()
+        val reducedMotion = isSystemReducedMotion(context) ||
+            isMinimalTone(AppPrefs.reminderPersonality.value)
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                BreakSuggestionSheetOverlay(
+                    recommendation = recommendation,
+                    sessionReels = sessionReels,
+                    sessionElapsedMs = sessionElapsedMs,
+                    language = AppPrefs.preferredLanguage.value,
+                    tone = AppPrefs.reminderPersonality.value,
+                    reducedMotion = reducedMotion,
+                    onAcceptStarted = {
+                        // Keep card mounted for countdown timer; cancel auto-dismiss
+                        autoDismiss?.let { handler.removeCallbacks(it) }
+                        autoDismiss = null
+                        pendingTimeout = null
+                        pendingNotNow = null
+                        onAction()
+                        if (AppPrefs.takeHomeOnBreakStart.value) {
+                            try {
+                                serviceContext.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    },
+                    onDeclineFinished = {
+                        val cb = pendingNotNow
+                        hideNow("not-now")
+                        cb?.invoke()
+                    },
+                    onBreakFinished = { minutes ->
+                        MindyOverlayBus.emitBreakCompletedAt(ReelTracker.stats.value.sessionCount)
+                        onBreakCompleted(minutes)
+                        hideNow("break-completed")
+                    }
+                )
+            }
+        }
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM
-            y = dp(96)
+            gravity = Gravity.FILL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         return try {
-            windowManager.addView(view, params)
-            rootView = view
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                view.translationY = dp(48).toFloat()
-                view.alpha = 0f
-                view.animate()
-                    .translationY(0f)
-                    .alpha(1f)
-                    .setDuration(240L)
-                    .start()
-            }
+            owner.onAttach()
+            windowManager.addView(composeView, params)
+            rootView = composeView
+            activityLifecycleOwner = owner
             val runnable = Runnable {
                 autoDismiss = null
                 val timeout = pendingTimeout
@@ -323,10 +458,12 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             }
             autoDismiss = runnable
             handler.postDelayed(runnable, ACTIVITY_AUTO_DISMISS_MS)
-            DebugLog.i(TAG, "ACTIVITY_CARD_SHOWN")
+            DebugLog.i(TAG, "ACTIVITY_CARD_SHOWN compose-sheet")
             true
         } catch (t: Throwable) {
+            owner.onDetach()
             rootView = null
+            activityLifecycleOwner = null
             pendingNotNow = null
             pendingTimeout = null
             DebugLog.e(TAG, "ACTIVITY_CARD_HIDDEN reason=add-failed", t)
@@ -350,11 +487,15 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     private fun removeView(): Boolean {
         val view = rootView ?: return false
+        val owner = activityLifecycleOwner
         rootView = null
+        activityLifecycleOwner = null
         try {
             windowManager.removeView(view)
         } catch (_: Throwable) {
             // Already detached by the system.
+        } finally {
+            owner?.onDetach()
         }
         return true
     }
@@ -573,123 +714,358 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     /** Activity card: title, message body, "<activity> · <durationMin> min", "Do it" and "Not now". */
-    private fun buildActivityView(
+    @Composable
+    private fun BreakSuggestionSheetOverlay(
         recommendation: Recommendation,
-        onAction: () -> Unit,
-        onNotNow: () -> Unit
-    ): View {
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(18), dp(14), dp(18), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(withAlpha(COLOR_CREAM, 0.97f))
-                setStroke(dp(1.5f).coerceAtLeast(1), COLOR_BORDER)
-            }
-            elevation = dp(8).toFloat()
-            contentDescription = "MindScroll suggestion"
+        sessionReels: Int,
+        sessionElapsedMs: Long,
+        language: String,
+        tone: String,
+        reducedMotion: Boolean,
+        onAcceptStarted: () -> Unit,
+        onDeclineFinished: () -> Unit,
+        onBreakFinished: (durationMin: Int) -> Unit
+    ) {
+        val haptic = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
+        val sheetBg = androidx.compose.ui.graphics.Color(0xFFFFE9C7)
+        val sheetBorder = androidx.compose.ui.graphics.Color(0xFFE8B26A)
+        val sheetInk = androidx.compose.ui.graphics.Color(0xFF5A3A1E)
+        val sheetMuted = androidx.compose.ui.graphics.Color(0xFF755233)
+        val actionFill = androidx.compose.ui.graphics.Color(0xFF8A4B1E)
+        val chipBg = androidx.compose.ui.graphics.Color(0xFFF6D9AD)
+
+        val propIndex = remember(recommendation.activity) {
+            BreakCardHelper.mapActivityToBreakProp(recommendation.activity)
+        }
+        val titleText = remember(recommendation) {
+            BreakCardHelper.titleForRecommendation(recommendation)
+        }
+        val reasonText = remember(sessionReels, sessionElapsedMs, language) {
+            BreakCardHelper.formatReason(sessionReels, sessionElapsedMs, language)
+        }
+        val durationMin = recommendation.durationMin.coerceIn(1, 30)
+
+        var entered by remember { mutableStateOf(false) }
+        var dismissed by remember { mutableStateOf(false) }
+        var timerActive by remember { mutableStateOf(false) }
+        var enterPulse by remember { mutableIntStateOf(0) }
+        var acceptPulse by remember { mutableIntStateOf(0) }
+        var declinePulse by remember { mutableIntStateOf(0) }
+
+        LaunchedEffect(Unit) {
+            entered = true
+            if (!reducedMotion) delay(120L)
+            enterPulse++
         }
 
-        val headerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val mascotBadge = ImageView(context).apply {
-            setImageResource(R.drawable.mascot_excited)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Mindy"
-        }
-        val headerView = TextView(context).apply {
-            text = "MINDSCROLL · SUGGESTED BREAK"
-            setTextColor(COLOR_MUTED)
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(8), 0, 0, 0)
-        }
-        headerRow.addView(
-            mascotBadge,
-            LinearLayout.LayoutParams(dp(30), dp(30))
+        val scrimAlpha by animateFloatAsState(
+            targetValue = if (entered && !dismissed) 0.45f else 0f,
+            animationSpec = tween(
+                durationMillis = if (reducedMotion) 0 else if (dismissed) 200 else 200
+            ),
+            label = "breakScrimAlpha"
         )
-        headerRow.addView(headerView)
-        column.addView(headerRow)
-
-        val messageView = TextView(context).apply {
-            text = recommendation.message
-            setTextColor(COLOR_TEXT)
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 3
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-        }
-        column.addView(
-            messageView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-        )
-
-        val metaView = TextView(context).apply {
-            text = "${recommendation.activity} · ${recommendation.durationMin} min"
-            setTextColor(COLOR_MUTED)
-            textSize = 13f
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-        }
-        column.addView(
-            metaView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4) }
+        val sheetProgress by animateFloatAsState(
+            targetValue = if (entered && !dismissed) 1f else 0f,
+            animationSpec = if (reducedMotion) {
+                tween(0)
+            } else if (dismissed) {
+                tween(220, easing = MindScrollEasings.Standard)
+            } else {
+                MindScrollSprings.Pop
+            },
+            label = "breakSheetSlide"
         )
 
-        val actionView = TextView(context).apply {
-            text = "Do it"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            minHeight = dp(44)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(13).toFloat()
-                setColor(COLOR_ACTION)
-            }
-            isClickable = true
-            contentDescription = "Do it: ${recommendation.activity}"
-            setOnClickListener {
-                hideNow("action-tap")
-                onAction()
+        val mindyScale = remember { Animatable(if (reducedMotion) 1f else 0.7f) }
+        LaunchedEffect(enterPulse) {
+            if (enterPulse > 0 && !reducedMotion) {
+                mindyScale.snapTo(1.12f)
+                mindyScale.animateTo(1f, MindScrollSprings.Pop)
+            } else if (enterPulse > 0) {
+                mindyScale.snapTo(1f)
             }
         }
-        val actionParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) }
-        column.addView(actionView, actionParams)
 
-        val dismissView = TextView(context).apply {
-            text = "Not now"
-            setTextColor(COLOR_MUTED)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            minHeight = dp(36)
-            setPadding(dp(12), dp(8), dp(12), dp(4))
-            isClickable = true
-            contentDescription = "Not now"
-            setOnClickListener {
-                hideNow("not-now")
-                onNotNow()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha))
+                .clickable(enabled = !dismissed, indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                    // Prevent accidental background clicks bleeding through to Reels
+                },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val heightPx = 360f * density
+                        translationY = (1f - sheetProgress) * heightPx
+                    }
+            ) {
+                // Opaque bottom-anchored sheet
+                Surface(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = sheetBg,
+                    border = BorderStroke(1.5.dp, sheetBorder),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp)
+                    ) {
+                        AnimatedContent(
+                            targetState = timerActive,
+                            transitionSpec = {
+                                if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                else fadeIn(tween(MindScrollDurations.STANDARD_MS)) togetherWith fadeOut(tween(150))
+                            },
+                            label = "breakSheetCountdownMorph"
+                        ) { inCountdown ->
+                            if (!inCountdown) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = MindyStrings.breakEyebrow(language, tone).uppercase(),
+                                        color = sheetMuted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp
+                                    )
+                                    Text(
+                                        text = titleText,
+                                        color = sheetInk,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = reasonText,
+                                            color = sheetMuted,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = chipBg,
+                                            border = BorderStroke(1.dp, sheetBorder)
+                                        ) {
+                                            Text(
+                                                text = "$durationMin min",
+                                                color = sheetInk,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    val doItInteraction = remember { MutableInteractionSource() }
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            acceptPulse++
+                                            timerActive = true
+                                            onAcceptStarted()
+                                        },
+                                        interactionSource = doItInteraction,
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = actionFill,
+                                            contentColor = androidx.compose.ui.graphics.Color.White
+                                        ),
+                                        contentPadding = PaddingValues(vertical = 14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(56.dp)
+                                            .mindScrollChunkyPress(doItInteraction, reducedMotion = reducedMotion)
+                                    ) {
+                                        Text(
+                                            text = MindyStrings.breakDoIt(language),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    TextButton(
+                                        onClick = {
+                                            if (!dismissed) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                declinePulse++
+                                                scope.launch {
+                                                    if (!reducedMotion) delay(120L)
+                                                    dismissed = true
+                                                    if (!reducedMotion) delay(220L)
+                                                    onDeclineFinished()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text(
+                                            text = MindyStrings.breakNotNow(language),
+                                            color = sheetInk,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Countdown ring state after "Do it"
+                                val totalSeconds = durationMin * 60
+                                var remainingSeconds by remember { mutableIntStateOf(totalSeconds) }
+                                LaunchedEffect(Unit) {
+                                    while (remainingSeconds > 0) {
+                                        delay(1_000L)
+                                        remainingSeconds--
+                                    }
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dismissed = true
+                                    if (!reducedMotion) delay(220L)
+                                    onBreakFinished(durationMin)
+                                }
+                                val ringFraction by animateFloatAsState(
+                                    targetValue = remainingSeconds.toFloat() / totalSeconds.coerceAtLeast(1).toFloat(),
+                                    animationSpec = tween(if (reducedMotion) 0 else 250),
+                                    label = "breakCountdownRing"
+                                )
+                                val minsLeft = remainingSeconds / 60
+                                val secsLeft = remainingSeconds % 60
+                                val formattedClock = String.format("%d:%02d", minsLeft, secsLeft)
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = MindyStrings.breakTimerTitle(language, tone),
+                                        color = sheetInk,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(116.dp)
+                                            .semantics { contentDescription = "Break countdown $formattedClock" }
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            drawArc(
+                                                color = sheetBorder.copy(alpha = 0.35f),
+                                                startAngle = 0f,
+                                                sweepAngle = 360f,
+                                                useCenter = false,
+                                                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+                                            drawArc(
+                                                color = actionFill,
+                                                startAngle = -90f,
+                                                sweepAngle = 360f * ringFraction.coerceIn(0f, 1f),
+                                                useCenter = false,
+                                                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+                                        }
+                                        Text(
+                                            text = formattedClock,
+                                            color = sheetInk,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            scope.launch {
+                                                dismissed = true
+                                                if (!reducedMotion) delay(220L)
+                                                onBreakFinished(durationMin)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = actionFill,
+                                            contentColor = androidx.compose.ui.graphics.Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(56.dp)
+                                    ) {
+                                        Text(
+                                            text = MindyStrings.breakIDidIt(language),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // BreakMindy (~96dp) peeking over top sheet edge
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .size(width = 164.dp, height = 96.dp)
+                        .graphicsLayer {
+                            scaleX = mindyScale.value
+                            scaleY = mindyScale.value
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    MindScrollRiveAsset(
+                        rawResName = "mindy_break",
+                        artboardName = MindScrollRiveArtboards.BREAK_MINDY,
+                        viewModelName = "BreakMindyVM",
+                        playing = !reducedMotion || acceptPulse > 0 || declinePulse > 0,
+                        modifier = Modifier.fillMaxSize(),
+                        bindContent = { vmi ->
+                            LaunchedEffect(vmi, propIndex, reducedMotion) {
+                                vmi.setNumber("prop", propIndex.toFloat())
+                                vmi.setBoolean("reducedMotion", reducedMotion)
+                            }
+                            LaunchedEffect(vmi, enterPulse) { if (enterPulse > 0) vmi.fireTrigger("enter") }
+                            LaunchedEffect(vmi, acceptPulse) { if (acceptPulse > 0) vmi.fireTrigger("accept") }
+                            LaunchedEffect(vmi, declinePulse) { if (declinePulse > 0) vmi.fireTrigger("decline") }
+                        },
+                        fallbackContent = {
+                            MindyVectorFallback(
+                                mood = 0f,
+                                size = 92.dp,
+                                proudOverride = acceptPulse > 0,
+                                bobPulse = enterPulse + acceptPulse,
+                                sparklePulse = acceptPulse,
+                                reducedMotion = reducedMotion,
+                                showPropIndex = propIndex
+                            )
+                        }
+                    )
+                }
             }
         }
-        column.addView(dismissView)
-
-        return column
     }
 
     private fun dp(value: Int): Int {

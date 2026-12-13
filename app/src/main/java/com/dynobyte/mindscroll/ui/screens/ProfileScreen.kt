@@ -194,6 +194,7 @@ fun ProfileScreen(
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
+    val takeHomeOnBreak by viewModel.takeHomeOnBreakStart.collectAsStateWithLifecycle()
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val logoutBusy by viewModel.logoutInProgress.collectAsStateWithLifecycle()
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
@@ -590,6 +591,13 @@ fun ProfileScreen(
                                 subtitle = "Show Mindy & reel count over Reels",
                                 checked = overlayEnabled,
                                 onCheckedChange = viewModel::setOverlayEnabled
+                            )
+                            HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
+                            ProfileSwitchRow(
+                                title = "Take me home on break",
+                                subtitle = "Return to your phone home screen when you start a break",
+                                checked = takeHomeOnBreak,
+                                onCheckedChange = viewModel::setTakeHomeOnBreakStart
                             )
                         }
                     }

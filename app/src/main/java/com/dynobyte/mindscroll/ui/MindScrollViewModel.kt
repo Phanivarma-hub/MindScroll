@@ -183,6 +183,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val humorEnabled: StateFlow<Boolean> = AppPrefs.humorEnabled
     val collectionEnabled: StateFlow<Boolean> = AppPrefs.collectionEnabled
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
+    val takeHomeOnBreakStart: StateFlow<Boolean> = AppPrefs.takeHomeOnBreakStart
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
@@ -519,6 +520,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun setOverlayEnabled(enabled: Boolean) {
         AppPrefs.setOverlayEnabled(enabled)
         DebugLog.i("MS_UI", "Reel overlay ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    fun setTakeHomeOnBreakStart(enabled: Boolean) {
+        AppPrefs.setTakeHomeOnBreakStart(enabled)
+        DebugLog.i("MS_UI", "Take home on break start=${enabled}")
     }
 
     fun toggleWatched(packageName: String) {

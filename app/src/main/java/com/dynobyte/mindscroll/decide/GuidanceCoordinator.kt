@@ -390,11 +390,17 @@ class GuidanceCoordinator(
                         recommendation = finalRecommendation,
                         reel = pending.reel
                     )
+                    val statsSnap = ReelTracker.stats.value
                     val shown = card.showActivity(
                         recommendation = finalRecommendation,
+                        sessionReels = statsSnap.sessionCount.coerceAtLeast(pending.activityReels),
+                        sessionElapsedMs = statsSnap.sessionElapsedMs,
                         onAction = { onCardAction(handle) },
                         onNotNow = { onCardNotNow(handle) },
-                        onTimeout = { onCardTimeout(handle) }
+                        onTimeout = { onCardTimeout(handle) },
+                        onBreakCompleted = { mins ->
+                            AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
+                        }
                     )
                     if (!shown) {
                         attachSkipReason = "window attach failed"

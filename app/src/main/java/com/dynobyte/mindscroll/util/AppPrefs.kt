@@ -36,6 +36,8 @@ object AppPrefs {
     private const val KEY_PILL_SNOOZE_UNTIL = "pill_snooze_until_ms"
     private const val KEY_PILL_HIDDEN_DAY = "pill_hidden_day_key"
     private const val KEY_TAKE_HOME_ON_BREAK = "take_home_on_break_start"
+    private const val KEY_PENDING_REWARDS = "pending_rewards_queue"
+    private const val KEY_LAST_RECAP_WEEK = "last_recap_week_key"
 
     private const val MAX_NAME_LENGTH = 32
     private const val MAX_ACTIVITY_LENGTH = 40
@@ -232,6 +234,46 @@ object AppPrefs {
     fun setTakeHomeOnBreakStart(enabled: Boolean) {
         _takeHomeOnBreakStart.value = enabled
         if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_TAKE_HOME_ON_BREAK, enabled).apply()
+    }
+
+    data class PendingRewardEntry(val kind: Int, val value: Int, val tier: Int, val epochMs: Long)
+
+    fun enqueuePendingReward(kind: Int, value: Int, tier: Int = 3, epochMs: Long = System.currentTimeMillis()) {
+        if (!::prefs.isInitialized) return
+        val existing = peekPendingRewards()
+        val updated = (existing + PendingRewardEntry(kind, value, tier, epochMs)).takeLast(12)
+        val raw = updated.joinToString(";") { "${it.kind},${it.value},${it.tier},${it.epochMs}" }
+        prefs.edit().putString(KEY_PENDING_REWARDS, raw).apply()
+    }
+
+    fun peekPendingRewards(): List<PendingRewardEntry> {
+        if (!::prefs.isInitialized) return emptyList()
+        val raw = prefs.getString(KEY_PENDING_REWARDS, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(";").mapNotNull { token ->
+            val parts = token.split(",")
+            if (parts.size != 4) return@mapNotNull null
+            val k = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val v = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val t = parts[2].toIntOrNull() ?: return@mapNotNull null
+            val ts = parts[3].toLongOrNull() ?: return@mapNotNull null
+            PendingRewardEntry(k, v, t, ts)
+        }
+    }
+
+    fun consumePendingRewards(): List<PendingRewardEntry> {
+        val list = peekPendingRewards()
+        if (::prefs.isInitialized && list.isNotEmpty()) {
+            prefs.edit().remove(KEY_PENDING_REWARDS).apply()
+        }
+        return list
+    }
+
+    fun lastRecapWeekKey(): String =
+        if (::prefs.isInitialized) prefs.getString(KEY_LAST_RECAP_WEEK, "").orEmpty() else ""
+
+    fun setLastRecapWeekKey(weekKey: String) {
+        if (::prefs.isInitialized) prefs.edit().putString(KEY_LAST_RECAP_WEEK, weekKey).apply()
     }
 
     fun setAutoOcrEnabled(value: Boolean) {
