@@ -342,6 +342,41 @@ abstract class MindScrollDao {
     @Query("DELETE FROM daily_summary")
     abstract suspend fun clearDailySummaries(): Int
 
+    @Insert
+    abstract suspend fun insertSpark(entry: SparkLedgerEntity): Long
+
+    @Query("SELECT * FROM spark_ledger ORDER BY createdAt DESC")
+    abstract fun observeSparkLedger(): Flow<List<SparkLedgerEntity>>
+
+    @Query("SELECT COALESCE(SUM(value), 0) FROM spark_ledger")
+    abstract fun observeTotalSparks(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM spark_ledger WHERE date = :date AND kind = :kind")
+    abstract suspend fun countSparkForDateAndKind(date: String, kind: String): Int
+
+    @Query("SELECT COUNT(*) FROM spark_ledger WHERE kind = :kind")
+    abstract suspend fun countSparkByKind(kind: String): Int
+
+    @Query("DELETE FROM spark_ledger")
+    abstract suspend fun clearSparkLedger(): Int
+
+    @Transaction
+    open suspend fun insertSparkIfAbsent(
+        date: String,
+        kind: String,
+        value: Int,
+        uniqueGlobally: Boolean
+    ): Boolean {
+        val existing = if (uniqueGlobally) {
+            countSparkByKind(kind)
+        } else {
+            countSparkForDateAndKind(date, kind)
+        }
+        if (existing > 0) return false
+        insertSpark(SparkLedgerEntity(date = date, kind = kind, value = value))
+        return true
+    }
+
     @Query("DELETE FROM scroll_events WHERE timestamp < :cutoff")
     abstract suspend fun deleteOldScrollEvents(cutoff: Long): Int
 
@@ -419,5 +454,6 @@ abstract class MindScrollDao {
         clearSavedReels()
         clearModelStates()
         clearDailySummaries()
+        clearSparkLedger()
     }
 }

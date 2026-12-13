@@ -285,6 +285,22 @@ class Repository private constructor(context: Context) {
     fun observeDailySummariesSince(sinceDayStartMs: Long): Flow<List<DailySummary>> =
         dao.observeDailySummariesSince(sinceDayStartMs)
 
+    fun observeSparkLedger(): Flow<List<SparkLedgerEntity>> =
+        dao.observeSparkLedger()
+
+    fun observeTotalSparks(): Flow<Int> =
+        dao.observeTotalSparks()
+
+    suspend fun recordSpark(date: String, kind: String, value: Int): Long =
+        dao.insertSpark(SparkLedgerEntity(date = date, kind = kind, value = value))
+
+    suspend fun recordSparkIfAbsent(
+        date: String,
+        kind: String,
+        value: Int,
+        uniqueGlobally: Boolean = false
+    ): Boolean = dao.insertSparkIfAbsent(date, kind, value, uniqueGlobally)
+
     suspend fun clearAll() {
         dao.clearAll()
         DebugLog.i("MS_DB", "All local tables cleared")

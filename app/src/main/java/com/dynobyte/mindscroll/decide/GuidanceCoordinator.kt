@@ -399,6 +399,7 @@ class GuidanceCoordinator(
                         onNotNow = { onCardNotNow(handle) },
                         onTimeout = { onCardTimeout(handle) },
                         onBreakCompleted = { mins ->
+                            AppPrefs.addReclaimedMinutes(mins)
                             AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
                         }
                     )

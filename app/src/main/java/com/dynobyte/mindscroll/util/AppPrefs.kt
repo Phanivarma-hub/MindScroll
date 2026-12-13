@@ -38,6 +38,7 @@ object AppPrefs {
     private const val KEY_TAKE_HOME_ON_BREAK = "take_home_on_break_start"
     private const val KEY_PENDING_REWARDS = "pending_rewards_queue"
     private const val KEY_LAST_RECAP_WEEK = "last_recap_week_key"
+    private const val KEY_RECLAIMED_MINUTES = "total_reclaimed_minutes"
 
     private const val MAX_NAME_LENGTH = 32
     private const val MAX_ACTIVITY_LENGTH = 40
@@ -274,6 +275,15 @@ object AppPrefs {
 
     fun setLastRecapWeekKey(weekKey: String) {
         if (::prefs.isInitialized) prefs.edit().putString(KEY_LAST_RECAP_WEEK, weekKey).apply()
+    }
+
+    fun totalReclaimedMinutes(): Int =
+        if (::prefs.isInitialized) prefs.getInt(KEY_RECLAIMED_MINUTES, 0).coerceAtLeast(0) else 0
+
+    fun addReclaimedMinutes(minutes: Int) {
+        if (!::prefs.isInitialized || minutes <= 0) return
+        val next = totalReclaimedMinutes() + minutes
+        prefs.edit().putInt(KEY_RECLAIMED_MINUTES, next).apply()
     }
 
     fun setAutoOcrEnabled(value: Boolean) {

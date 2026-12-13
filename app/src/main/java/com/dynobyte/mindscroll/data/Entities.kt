@@ -114,6 +114,18 @@ data class DailySummary(
     val updatedAtMs: Long
 )
 
+@Entity(
+    tableName = "spark_ledger",
+    indices = [Index("date"), Index("kind")]
+)
+data class SparkLedgerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: String,
+    val kind: String,
+    val value: Int,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 data class TextItem(
     val text: String,
     val className: String?,

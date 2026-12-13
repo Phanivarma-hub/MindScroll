@@ -42,6 +42,8 @@ import com.dynobyte.mindscroll.decide.SessionReelSample
 import com.dynobyte.mindscroll.decide.daypartForHour
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
+import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
+import com.dynobyte.mindscroll.intelligence.SparkStreakSummary
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
@@ -55,8 +57,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,12 +164,123 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             TopicDistributionSummary()
         )
 
+    val totalSparks: StateFlow<Int> =
+        repository.observeTotalSparks().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            0
+        )
+
+    val sparkStreakSummary: StateFlow<SparkStreakSummary> =
+        combine(
+            multiDayTrends,
+            AppPrefs.dailyUsageTargetMinutes,
+            repository.observeSparkLedger()
+        ) { trends, targetMinutes, sparks ->
+            SparkStreakCalculator.evaluateStreak(
+                days30 = trends.last30Days,
+                targetMinutes = targetMinutes,
+                sparkEntries = sparks
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SparkStreakSummary()
+        )
+
+    private val _rewardQueue = MutableStateFlow<List<AppPrefs.PendingRewardEntry>>(emptyList())
+    val activeReward: StateFlow<AppPrefs.PendingRewardEntry?> =
+        _rewardQueue.map { it.firstOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch {
+            combine(
+                multiDayTrends,
+                lateNightSummary,
+                AppPrefs.dailyUsageTargetMinutes
+            ) { trends, lateNight, targetMinutes ->
+                Triple(trends, lateNight, targetMinutes)
+            }.collectLatest { (trends, lateNight, targetMinutes) ->
+                if (trends.last30Days.any { it.durationMs > 0L }) {
+                    evaluatePassiveRewards(trends, lateNight, targetMinutes)
+                }
+            }
+        }
+    }
+
+    fun dismissActiveReward() {
+        _rewardQueue.update { queue ->
+            if (queue.isEmpty()) queue else queue.drop(1)
+        }
+    }
+
+    fun enqueueRewardForTestOrEvent(entry: AppPrefs.PendingRewardEntry) {
+        _rewardQueue.update { current ->
+            val duplicate = current.any { it.kind == entry.kind && it.tier == entry.tier && it.value == entry.value }
+            if (duplicate) current else current + entry
+        }
+    }
+
+    private suspend fun evaluatePassiveRewards(
+        trends: MultiDayTrendsSnapshot,
+        lateNight: LateNightSummary,
+        targetMinutes: Int
+    ) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val todayIso = SparkStreakCalculator.todayIso(now)
+        val hasActivity = trends.last30Days.any { it.durationMs > 0L }
+        if (SparkStreakCalculator.isEveningKeptEligible(lateNight, hasActivity, now)) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_EVENING,
+                value = 1,
+                uniqueGlobally = false
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 1, value = 1, tier = 3, epochMs = now)
+                )
+            }
+        }
+        val goalDateIso = SparkStreakCalculator.eligibleCompletedGoalDateIso(
+            days30 = trends.last30Days,
+            targetMinutes = targetMinutes
+        )
+        if (goalDateIso != null) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = goalDateIso,
+                kind = SparkStreakCalculator.SPARK_KIND_GOAL,
+                value = 1,
+                uniqueGlobally = false
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 2, value = 1, tier = 3, epochMs = now + 1L)
+                )
+            }
+        }
+    }
+
     fun sessionDetail(sessionId: Long): Flow<SessionDetailData?> =
         readRepository.observeSessionDetail(sessionId)
 
     fun refreshConsumerSignals() {
         viewModelScope.launch {
             readRepository.refreshSnapshotSignals()
+            val pending = withContext(Dispatchers.IO) {
+                val list = AppPrefs.consumePendingRewards()
+                val todayIso = SparkStreakCalculator.todayIso()
+                list.forEach { entry ->
+                    if (entry.kind == 0) {
+                        repository.recordSpark(todayIso, SparkStreakCalculator.SPARK_KIND_BREAK, 1)
+                    }
+                }
+                list
+            }
+            if (pending.isNotEmpty()) {
+                _rewardQueue.update { it + pending }
+            }
         }
     }
 
@@ -623,6 +739,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private suspend fun wipeLocalStoreAndLogs() {
+        _rewardQueue.value = emptyList()
         repository.clearAll()
         Exporter.clearExports(app)
         Counters.reset()

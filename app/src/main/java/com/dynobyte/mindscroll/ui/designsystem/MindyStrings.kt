@@ -213,4 +213,59 @@ object MindyStrings {
             Tone.MINIMAL -> "10 \u0930\u0940\u0932\u094d\u0938 \u00b7 5 \u092e\u093f\u0928\u091f \u092c\u094d\u0930\u0947\u0915"
         }
     }
+
+    fun rewardContinue(lang: String): String = when (langOf(lang)) {
+        Lang.EN -> "Continue"
+        Lang.HINGLISH -> "Aage badho"
+        Lang.HI -> "\u0906\u0917\u0947 \u092c\u0922\u093c\u0947\u0902"
+    }
+
+    fun rewardTapToSkip(lang: String): String = when (langOf(lang)) {
+        Lang.EN -> "Tap anywhere to continue"
+        Lang.HINGLISH -> "Skip karne ke liye tap karein"
+        Lang.HI -> "\u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u091f\u0948\u092a \u0915\u0930\u0947\u0902"
+    }
+
+    fun rewardSparkChip(lang: String): String = when (langOf(lang)) {
+        Lang.EN -> "+1 Spark"
+        Lang.HINGLISH -> "+1 Spark"
+        Lang.HI -> "+1 \u0938\u094d\u092a\u093e\u0930\u094d\u0915"
+    }
+
+    fun rewardReclaimedChip(minutes: Int, lang: String): String = when (langOf(lang)) {
+        Lang.EN -> "+$minutes min reclaimed"
+        Lang.HINGLISH -> "+$minutes min bacha liye"
+        Lang.HI -> "+$minutes \u092e\u093f\u0928\u091f \u092c\u091a\u093e\u090f"
+    }
+
+    fun rewardSecondaryStatChip(kind: Int, tier: Int, lang: String): String {
+        val l = langOf(lang)
+        return when (kind) {
+            1 -> when (l) {
+                Lang.EN -> "0 late-night reels"
+                Lang.HINGLISH -> "0 late-night reels"
+                Lang.HI -> "0 \u0926\u0947\u0930 \u0930\u093e\u0924 \u0930\u0940\u0932\u094d\u0938"
+            }
+            2 -> when (l) {
+                Lang.EN -> "Within daily target"
+                Lang.HINGLISH -> "Daily target ke andar"
+                Lang.HI -> "\u0926\u0948\u0928\u093f\u0915 \u0932\u0915\u094d\u0937\u094d\u092f \u092a\u0942\u0930\u093e"
+            }
+            3 -> when (l) {
+                Lang.EN -> "$tier consecutive days"
+                Lang.HINGLISH -> "$tier din lagatar"
+                Lang.HI -> "$tier \u0926\u093f\u0928 \u0932\u0917\u093e\u0924\u093e\u0930"
+            }
+            4 -> when (l) {
+                Lang.EN -> "3 baseline days tuned"
+                Lang.HINGLISH -> "3 din baseline tuned"
+                Lang.HI -> "3 \u0926\u093f\u0928 \u092c\u0947\u0938\u0932\u093e\u0907\u0928 \u0924\u0948\u092f\u093e\u0930"
+            }
+            else -> when (l) {
+                Lang.EN -> "4/4 checks ready"
+                Lang.HINGLISH -> "4/4 setup checks active"
+                Lang.HI -> "4/4 \u0938\u0947\u091f\u0905\u092a \u091a\u0948\u0915 \u0924\u0948\u092f\u093e\u0930"
+            }
+        }
+    }
 }

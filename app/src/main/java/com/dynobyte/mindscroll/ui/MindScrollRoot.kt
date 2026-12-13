@@ -93,6 +93,7 @@ import com.dynobyte.mindscroll.ui.screens.OnboardingScreen
 import com.dynobyte.mindscroll.ui.screens.PrivacyCenterScreen
 import com.dynobyte.mindscroll.ui.screens.ProfileScreen
 import com.dynobyte.mindscroll.ui.screens.ReelsScreen
+import com.dynobyte.mindscroll.ui.screens.RewardScreen
 import com.dynobyte.mindscroll.ui.screens.SessionDetailScreen
 import com.dynobyte.mindscroll.ui.screens.SessionsScreen
 import com.dynobyte.mindscroll.ui.screens.StatusScreen
@@ -216,7 +217,12 @@ fun MindScrollRoot(
         }
     }
 
-    Scaffold(
+    val activeReward by viewModel.activeReward.collectAsStateWithLifecycle()
+    val preferredLanguage by viewModel.preferredLanguage.collectAsStateWithLifecycle()
+    val reminderPersonality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         containerColor = MindScrollBackground,
         bottomBar = {
             when {
@@ -369,6 +375,16 @@ fun MindScrollRoot(
             composable("dev/sessions") { SessionsScreen(viewModel) }
             composable("dev/matrix") { TestMatrixScreen(viewModel) }
             composable("dev/logs") { LogsExportScreen(viewModel) }
+        }
+    }
+
+        activeReward?.let { rewardEntry ->
+            RewardScreen(
+                reward = rewardEntry,
+                language = preferredLanguage,
+                tone = reminderPersonality,
+                onDismiss = viewModel::dismissActiveReward
+            )
         }
     }
 }
