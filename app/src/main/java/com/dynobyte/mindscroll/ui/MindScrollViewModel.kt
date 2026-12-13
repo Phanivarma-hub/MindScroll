@@ -46,6 +46,7 @@ import com.dynobyte.mindscroll.intelligence.PersonalBaseline
 import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
 import com.dynobyte.mindscroll.intelligence.SparkStreakSummary
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
+import com.dynobyte.mindscroll.intelligence.WeeklyRecapData
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
@@ -194,24 +195,56 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         _rewardQueue.map { it.firstOrNull() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val _dismissedRecapWeek = MutableStateFlow(AppPrefs.lastRecapWeekKey())
+    val weeklyRecap: StateFlow<WeeklyRecapData?> = combine(
+        multiDayTrends,
+        repository.observeSparkLedger(),
+        _dismissedRecapWeek
+    ) { trends, sparks, dismissedKey ->
+        val (windowOpen, weekKey) = SparkStreakCalculator.isSundayRecapWindowOpen()
+        if (!windowOpen || dismissedKey == weekKey) {
+            null
+        } else {
+            val breakCount = sparks.count { it.kind == SparkStreakCalculator.SPARK_KIND_BREAK }
+            SparkStreakCalculator.buildWeeklyRecap(
+                days30 = trends.last30Days,
+                reclaimedMinutesTotal = AppPrefs.totalReclaimedMinutes(),
+                breakSparkCount = breakCount,
+                weekKey = weekKey
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissWeeklyRecap() {
+        val current = weeklyRecap.value ?: return
+        AppPrefs.setLastRecapWeekKey(current.weekKey)
+        _dismissedRecapWeek.value = current.weekKey
+    }
+
     init {
         viewModelScope.launch {
             combine(
                 multiDayTrends,
                 lateNightSummary,
                 AppPrefs.dailyUsageTargetMinutes,
-                personalBaseline
-            ) { trends, lateNight, targetMinutes, baseline ->
-                Tuple4(trends, lateNight, targetMinutes, baseline)
-            }.collectLatest { (trends, lateNight, targetMinutes, baseline) ->
-                if (trends.last30Days.any { it.durationMs > 0L } || baseline.status == BaselineStatus.READY) {
-                    evaluatePassiveRewards(trends, lateNight, targetMinutes, baseline)
+                personalBaseline,
+                captureReadiness
+            ) { trends, lateNight, targetMinutes, baseline, readiness ->
+                Tuple5(trends, lateNight, targetMinutes, baseline, readiness)
+            }.collectLatest { (trends, lateNight, targetMinutes, baseline, readiness) ->
+                val hasActivity = trends.last30Days.any { it.durationMs > 0L }
+                val setupAllReady = readiness.usageAccessEnabled &&
+                    readiness.accessibilityEnabled &&
+                    readiness.overlayEnabled &&
+                    readiness.batteryUnrestricted
+                if (hasActivity || baseline.status == BaselineStatus.READY || setupAllReady) {
+                    evaluatePassiveRewards(trends, lateNight, targetMinutes, baseline, setupAllReady)
                 }
             }
         }
     }
 
-    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 
     fun dismissActiveReward() {
         _rewardQueue.update { queue ->
@@ -230,7 +263,8 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         trends: MultiDayTrendsSnapshot,
         lateNight: LateNightSummary,
         targetMinutes: Int,
-        baseline: PersonalBaseline
+        baseline: PersonalBaseline,
+        setupAllReady: Boolean
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val todayIso = SparkStreakCalculator.todayIso(now)
@@ -265,6 +299,21 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
+        val streakEval = SparkStreakCalculator.evaluateStreak(trends.last30Days, targetMinutes)
+        val milestone = streakEval.milestoneReachedNow
+        if (milestone != null) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = "${SparkStreakCalculator.SPARK_KIND_STREAK_PREFIX}$milestone",
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 3, value = milestone, tier = milestone, epochMs = now + 2L)
+                )
+            }
+        }
         if (baseline.status == BaselineStatus.READY) {
             val inserted = repository.recordSparkIfAbsent(
                 date = todayIso,
@@ -274,7 +323,20 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             )
             if (inserted) {
                 enqueueRewardForTestOrEvent(
-                    AppPrefs.PendingRewardEntry(kind = 4, value = 3, tier = 3, epochMs = now + 2L)
+                    AppPrefs.PendingRewardEntry(kind = 4, value = 3, tier = 3, epochMs = now + 3L)
+                )
+            }
+        }
+        if (setupAllReady) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_SETUP,
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 5, value = 4, tier = 3, epochMs = now + 4L)
                 )
             }
         }

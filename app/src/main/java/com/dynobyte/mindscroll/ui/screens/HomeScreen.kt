@@ -166,6 +166,7 @@ fun HomeScreen(
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
+    val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
 
     val reducedMotion = rememberReducedMotion()
     var showDisclaimerDialog by remember { mutableStateOf(false) }
@@ -261,7 +262,7 @@ fun HomeScreen(
     val pullNestedConnection = remember(maxPullPx, triggerPullPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.Drag && pullOffsetPx > 0f && available.y < 0f) {
+                if (source == NestedScrollSource.UserInput && pullOffsetPx > 0f && available.y < 0f) {
                     val consumed = available.y.coerceAtLeast(-pullOffsetPx)
                     pullOffsetPx = (pullOffsetPx + consumed).coerceAtLeast(0f)
                     return Offset(0f, consumed)
@@ -271,7 +272,7 @@ fun HomeScreen(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-                if (source == NestedScrollSource.Drag && atTop && available.y > 0f && !isRefreshing) {
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f && !isRefreshing) {
                     pullOffsetPx = (pullOffsetPx + available.y * 0.55f).coerceIn(0f, maxPullPx)
                     return Offset(0f, available.y)
                 }
@@ -342,6 +343,7 @@ fun HomeScreen(
                 mindyDefaultLine = mindyHeadline,
                 personality = personality,
                 humorEnabled = humorEnabled,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 deltaVsYesterdayPct = deltaVsYesterdayPct,
                 onOpenDisclaimer = { showDisclaimerDialog = true },
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
@@ -564,6 +566,7 @@ private fun HomeVisualHeroCard(
     mindyDefaultLine: String,
     personality: String,
     humorEnabled: Boolean,
+    nightcapUnlocked: Boolean,
     deltaVsYesterdayPct: Int?,
     onOpenDisclaimer: () -> Unit,
     modifier: Modifier = Modifier
@@ -779,6 +782,7 @@ private fun HomeVisualHeroCard(
                         persona = personaCodeFor(personality),
                         waiting = !setupComplete,
                         pose = if (atFullTarget) 4 else 0,
+                        nightcap = nightcapUnlocked,
                         giggleTick = pokeCount,
                         useAvatarFrame = true,
                         onTap = {

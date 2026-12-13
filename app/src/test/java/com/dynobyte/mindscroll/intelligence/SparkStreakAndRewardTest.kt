@@ -152,4 +152,40 @@ class SparkStreakAndRewardTest {
         )
         assertEquals(1, streakSummary.clearEveningsCount)
     }
+
+    @Test
+    fun sunday_recap_and_nightcap_unlock_and_tone_samples() {
+        val anchor = LocalDate.of(2026, 12, 13) // Sunday
+        val sundayNight = anchor.atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
+        val thursdayNoon = anchor.plusDays(4).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        assertTrue(SparkStreakCalculator.isSundayRecapWindowOpen(sundayNight, zone).first)
+        assertFalse(SparkStreakCalculator.isSundayRecapWindowOpen(thursdayNoon, zone).first)
+
+        val days14 = (13L downTo 7L).map { dayPoint(it, 80, anchorToday = anchor) } +
+            (6L downTo 0L).map { dayPoint(it, 50, lateNightMin = 0L, anchorToday = anchor) }
+        val recap = SparkStreakCalculator.buildWeeklyRecap(
+            days30 = days14,
+            reclaimedMinutesTotal = 25,
+            breakSparkCount = 3,
+            weekKey = "2026-W50",
+            zoneId = zone
+        )!!
+        assertEquals(350, recap.thisWeekMinutes)
+        assertEquals(560, recap.lastWeekMinutes)
+        assertEquals(25, recap.minutesReclaimed)
+
+        val streakWithNightcap = SparkStreakCalculator.evaluateStreak(
+            days30 = days14,
+            targetMinutes = 90,
+            todayStartMs = anchor.atStartOfDay(zone).toInstant().toEpochMilli(),
+            zoneId = zone
+        )
+        assertTrue(streakWithNightcap.clearEveningsCount >= 7)
+
+        for (lang in listOf("English", "English + Hinglish", "Hindi")) {
+            for (tone in listOf("Supportive", "Sarcastic", "Minimal")) {
+                assertTrue(MindyStrings.tonePreviewSample(lang, tone).isNotBlank())
+            }
+        }
+    }
 }

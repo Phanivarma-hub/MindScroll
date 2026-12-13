@@ -49,6 +49,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,13 +78,18 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSegmentedPill
+import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
+import com.dynobyte.mindscroll.ui.designsystem.MindyStrings
+import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
+import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.pickMascotExpressionForState
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
+import kotlinx.coroutines.delay
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
@@ -202,6 +208,7 @@ fun ProfileScreen(
     val multiDayTrends by viewModel.multiDayTrends.collectAsStateWithLifecycle()
     val mindlessScore by viewModel.mindlessScore.collectAsStateWithLifecycle()
     val dailyTargetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
+    val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
 
     var editingNickname by remember { mutableStateOf(false) }
     var nameDraft by remember(displayName) { mutableStateOf(displayName) }
@@ -501,6 +508,7 @@ fun ProfileScreen(
                         language = language,
                         humorEnabled = humorEnabled,
                         targetMinutes = dailyTargetMinutes,
+                        nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                         onSelectPersonality = viewModel::setReminderPersonality,
                         onSelectFrequency = viewModel::setReminderFrequency,
                         onSelectLanguage = viewModel::setPreferredLanguage,
@@ -1061,6 +1069,7 @@ private fun ProfileMindyStyleCard(
     language: String,
     humorEnabled: Boolean,
     targetMinutes: Int,
+    nightcapUnlocked: Boolean,
     onSelectPersonality: (String) -> Unit,
     onSelectFrequency: (String) -> Unit,
     onSelectLanguage: (String) -> Unit,
@@ -1077,13 +1086,29 @@ private fun ProfileMindyStyleCard(
             else -> MindyExpression.HAPPY
         }
     }
-    val previewLine = remember(personality, humorEnabled, targetMinutes) {
-        MindyReactions.goalSliderLine(
-            personality = personality,
-            humorEnabled = humorEnabled,
-            targetMinutes = targetMinutes
-        )
+    val sampleLine = remember(personality, language, humorEnabled) {
+        if (!humorEnabled) {
+            MindyStrings.tonePreviewSample(language, "Minimal")
+        } else {
+            MindyStrings.tonePreviewSample(language, personality)
+        }
     }
+    val calmPreview = reducedMotion || isMinimalTone(personality)
+    var typedLength by remember(sampleLine, calmPreview) {
+        mutableIntStateOf(if (calmPreview) sampleLine.length else 0)
+    }
+    LaunchedEffect(sampleLine, calmPreview) {
+        if (calmPreview) {
+            typedLength = sampleLine.length
+        } else {
+            typedLength = 0
+            for (len in 1..sampleLine.length) {
+                delay(25L)
+                typedLength = len
+            }
+        }
+    }
+    val displayedSample = sampleLine.take(typedLength.coerceIn(0, sampleLine.length))
 
     MindScrollCard(
         elevated = true,
@@ -1095,12 +1120,13 @@ private fun ProfileMindyStyleCard(
             horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MindyMascot(
-                expression = previewExpression,
-                size = 56.dp,
-                showAccentRing = true,
-                interactive = true,
-                reactionTick = previewTick,
+            MindyCoreView(
+                mood = if (isMinimalTone(personality)) 12f else 18f,
+                size = 64.dp,
+                persona = personaCodeFor(personality),
+                nightcap = nightcapUnlocked,
+                giggleTick = previewTick,
+                useAvatarFrame = true,
                 onTap = { previewTick++ }
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -1109,23 +1135,22 @@ private fun ProfileMindyStyleCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = MindScrollTextPrimary
                 )
-                AnimatedContent(
-                    targetState = previewLine,
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                        } else {
-                            fadeIn(tween(150)) togetherWith fadeOut(tween(100))
-                        }
-                    },
-                    label = "profileMindyStylePreview"
-                ) { line ->
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.md),
+                    color = MindScrollBackground,
+                    border = BorderStroke(1.dp, previewExpression.accentColor().copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                ) {
                     Text(
-                        text = "\"$line\"",
+                        text = "\"$displayedSample\"",
                         style = MaterialTheme.typography.bodySmall,
                         color = previewExpression.accentColor(),
+                        minLines = 2,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }

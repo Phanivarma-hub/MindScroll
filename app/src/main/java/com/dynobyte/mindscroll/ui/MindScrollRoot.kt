@@ -103,6 +103,7 @@ import com.dynobyte.mindscroll.ui.screens.StatusScreen
 import com.dynobyte.mindscroll.ui.screens.TestMatrixScreen
 import com.dynobyte.mindscroll.ui.screens.TextInspectorScreen
 import com.dynobyte.mindscroll.ui.screens.TrendsScreen
+import com.dynobyte.mindscroll.ui.screens.WeeklyRecapSheet
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
@@ -221,6 +222,7 @@ fun MindScrollRoot(
     }
 
     val activeReward by viewModel.activeReward.collectAsStateWithLifecycle()
+    val weeklyRecap by viewModel.weeklyRecap.collectAsStateWithLifecycle()
     val preferredLanguage by viewModel.preferredLanguage.collectAsStateWithLifecycle()
     val reminderPersonality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
@@ -389,6 +391,14 @@ fun MindScrollRoot(
                 language = preferredLanguage,
                 tone = reminderPersonality,
                 onDismiss = viewModel::dismissActiveReward
+            )
+        } ?: weeklyRecap?.let { recapData ->
+            WeeklyRecapSheet(
+                recap = recapData,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
+                personality = reminderPersonality,
+                language = preferredLanguage,
+                onDismiss = viewModel::dismissWeeklyRecap
             )
         }
     }

@@ -147,7 +147,9 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
 
     val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
+    val totalSparks by viewModel.totalSparks.collectAsStateWithLifecycle()
     val preferredLanguage by viewModel.preferredLanguage.collectAsStateWithLifecycle()
+    var showStreakSheet by remember { mutableStateOf(false) }
 
     val reducedMotion = rememberReducedMotion()
     val targetMs = targetMinutes.coerceAtLeast(15) * 60_000L
@@ -190,7 +192,10 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 )
                 Surface(
                     shape = RoundedCornerShape(MindScrollRadii.pill),
-                    color = if (sparkStreak.currentStreak > 0) MindScrollAmberContainer else MindScrollLimeContainer
+                    color = if (sparkStreak.currentStreak > 0) MindScrollAmberContainer else MindScrollLimeContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(MindScrollRadii.pill))
+                        .clickable(role = Role.Button) { showStreakSheet = true }
                 ) {
                     Row(
                         modifier = Modifier.padding(
@@ -228,6 +233,7 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 bedtimeHour = bedtimeHour,
                 personality = personality,
                 humorEnabled = humorEnabled,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 onChangeMinutes = viewModel::setDailyUsageTargetMinutes,
                 onSelectBedtime = viewModel::setBedtimeHour,
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
@@ -263,9 +269,20 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 hasLateNight = lateNight.hasData,
                 bedtimeHour = bedtimeHour,
                 hasTodayData = dashboard.effectiveTotalDurationMs > 0L,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
             )
         }
+    }
+
+    if (showStreakSheet) {
+        StreakWeekSheet(
+            streakSummary = sparkStreak,
+            totalSparks = totalSparks,
+            language = preferredLanguage,
+            personality = personality,
+            onDismiss = { showStreakSheet = false }
+        )
     }
 }
 
@@ -278,6 +295,7 @@ private fun GoalLimitsHeroCard(
     bedtimeHour: Int,
     personality: String,
     humorEnabled: Boolean,
+    nightcapUnlocked: Boolean,
     onChangeMinutes: (Int) -> Unit,
     onSelectBedtime: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -376,6 +394,7 @@ private fun GoalLimitsHeroCard(
                 size = 90.dp,
                 persona = personaCodeFor(personality),
                 pose = heroPose,
+                nightcap = nightcapUnlocked,
                 giggleTick = reactionTick,
                 useAvatarFrame = true,
                 onTap = { reactionTick++ }
@@ -901,6 +920,7 @@ private fun GoalMilestoneCard(
     hasLateNight: Boolean,
     bedtimeHour: Int,
     hasTodayData: Boolean,
+    nightcapUnlocked: Boolean,
     modifier: Modifier = Modifier
 ) {
     val boundaryIntact = !hasLateNight && hasTodayData
@@ -947,6 +967,7 @@ private fun GoalMilestoneCard(
                         mood = if (boundaryIntact) 10f else 25f,
                         size = 56.dp,
                         pose = 5,
+                        nightcap = nightcapUnlocked,
                         giggleTick = confettiTick,
                         useAvatarFrame = true
                     )
