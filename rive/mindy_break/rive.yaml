@@ -1,0 +1,11 @@
+name: mindy_break
+main: BreakMindy
+artboard:
+  width: 512
+  height: 320
+excludeFromRev:
+  scripts:
+    - "*_test"
+logs:
+  file: build/rive.log
+  problems: build/problems.log

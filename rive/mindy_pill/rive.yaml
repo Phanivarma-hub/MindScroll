@@ -1,0 +1,11 @@
+name: mindy_pill
+main: Pill
+artboard:
+  width: 160
+  height: 160
+excludeFromRev:
+  scripts:
+    - "*_test"
+logs:
+  file: build/rive.log
+  problems: build/problems.log

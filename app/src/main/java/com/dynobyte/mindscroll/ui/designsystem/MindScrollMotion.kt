@@ -1,6 +1,8 @@
 package com.dynobyte.mindscroll.ui.designsystem
 
+import android.content.Context
 import android.provider.Settings
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -38,18 +40,31 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object MindScrollDurations {
+    const val CHUNKY_PRESS_MS = 80
     const val TAP_FEEDBACK_MS = 120
+    const val MICRO_MS = 120
     const val FAST_MS = 120
+    const val ODOMETER_ROLL_MS = 140
+    const val STANDARD_MS = 250
     const val SURFACE_ENTER_MS = 280
-    const val STANDARD_MS = 280
     const val MASCOT_POP_MS = 320
-    const val CHART_DRAW_MS = 560
+    const val EMPHASIS_MS = 400
     const val EMPHASIZED_MS = 500
+    const val CHART_DRAW_MS = 560
+    const val REWARD_SKIPPABLE_AFTER_MS = 600
+    const val SCORE_RING_SWEEP_MS = 800
+    const val TREND_CURVE_DRAW_MS = 900
     const val CONFETTI_MS = 900
+    const val CELEBRATION_MIN_MS = 1600
+    const val CELEBRATION_MAX_MS = 2500
+    const val CELEBRATION_MS = 2500
+    const val BAR_STAGGER_MS = 50
+    const val TOPIC_STAGGER_MS = 40
 }
 
 object MindScrollEasings {
-    val TapFeedback = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val TapFeedback = Standard
     val MascotPop = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     val SurfaceEnter = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     val ChartDraw = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -61,13 +76,23 @@ object MindScrollSprings {
         stiffness = Spring.StiffnessMediumLow
     )
     val Pop = spring<Float>(
-        dampingRatio = 0.52f,
-        stiffness = Spring.StiffnessMedium
+        dampingRatio = 0.6f,
+        stiffness = 300f
     )
     val PillSlide = spring<Float>(
         dampingRatio = 0.78f,
         stiffness = Spring.StiffnessMediumLow
     )
+}
+
+fun isSystemReducedMotion(context: Context): Boolean = try {
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    ) == 0f
+} catch (_: Throwable) {
+    false
 }
 
 /**
@@ -78,16 +103,30 @@ object MindScrollSprings {
 fun rememberReducedMotion(): Boolean {
     if (LocalInspectionMode.current) return false
     val context = LocalContext.current
-    return remember(context) {
-        try {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
-        } catch (_: Throwable) {
-            false
-        }
+    return remember(context) { isSystemReducedMotion(context) }
+}
+
+/**
+ * Translates a tactile button downward into its 3D bottom edge over [MindScrollDurations.CHUNKY_PRESS_MS].
+ */
+fun Modifier.mindScrollChunkyPress(
+    interactionSource: InteractionSource,
+    enabled: Boolean = true,
+    pressDepth: Dp = 3.5.dp,
+    reducedMotion: Boolean = false
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val targetDp = if (enabled && pressed) pressDepth.value else 0f
+    val offsetY by animateFloatAsState(
+        targetValue = targetDp,
+        animationSpec = tween(
+            durationMillis = if (reducedMotion) 0 else MindScrollDurations.CHUNKY_PRESS_MS,
+            easing = MindScrollEasings.Standard
+        ),
+        label = "mindScrollChunkyPress"
+    )
+    graphicsLayer {
+        translationY = offsetY * density
     }
 }
 
