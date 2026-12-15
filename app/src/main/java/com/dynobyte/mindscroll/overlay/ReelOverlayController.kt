@@ -10,7 +10,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -26,7 +25,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -55,17 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -94,7 +83,6 @@ import com.dynobyte.mindscroll.ui.designsystem.formatPillDuration
 import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
 import com.dynobyte.mindscroll.ui.designsystem.moodBandFor
-import com.dynobyte.mindscroll.ui.designsystem.pillProgressToNextTen
 import com.dynobyte.mindscroll.util.AppPrefs
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -113,10 +101,7 @@ private const val TAG = "MS_R"
 private val PillCream = Color(0xFFFFE9C7)
 private val PillInk = Color(0xFF5A3A1E)
 private val PillMuted = Color(0xFF8A6A4A)
-private val PillTrack = Color(0x408A6A4A)
-private val PillContrastRim = Color(0x555A3A1E)
 private val PillAmber = Color(0xFFE8B26A)
-private val PillCoral = Color(0xFFF28F9B)
 
 private const val IDLE_DIM_DELAY_MS = 3_000L
 private const val EXPANDED_DURATION_MS = 3_000L
@@ -124,10 +109,10 @@ private const val SNOOZE_15_MIN_MS = 15L * 60_000L
 
 /**
  * Floating reel counter pill hosted inside `ScrollWatcherService` via a `ComposeView` with an
- * explicit [OverlayLifecycleOwner]. Displays Mindy's continuous mood, a progress border toward the
- * next 10-reel break card, 140ms odometer count rolls, every-5 sparkles, fast-skip dizzy bursts,
- * 3s idle dim, 3s tap expansion, long-press snooze options, and left/center/right-snapping drag
- * persistence (centered horizontally by default).
+ * explicit [OverlayLifecycleOwner]. Displays Mindy's continuous mood, a persistent daily reel
+ * counter (resetting at midnight), 140ms odometer count rolls, every-5 sparkles, fast-skip dizzy
+ * bursts, 3s idle dim, 3s tap expansion, long-press snooze options, and left/center/right-snapping
+ * drag persistence (centered horizontally by default).
  */
 class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
@@ -146,10 +131,9 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private var unsnoozeJob: Job? = null
 
     data class PillOverlayUiState(
-        val sessionCount: Int = 0,
+        val dailyCount: Int = 0,
         val effectiveMoodCount: Int = 0,
         val mood: Float = 0f,
-        val progress: Float = 0f,
         val elapsedMs: Long = 0L,
         val skipCount: Int = 0,
         val burstTick: Int = 0,
@@ -171,9 +155,10 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         val busFlow = combine(
             MindyOverlayBus.fastSkipBurstCount,
             MindyOverlayBus.breakMoodResetCount,
-            AppPrefs.reminderPersonality
-        ) { burstCount, breakBaseline, personality ->
-            BusInputs(burstCount, breakBaseline, personality)
+            AppPrefs.reminderPersonality,
+            AppPrefs.dailyReelCount
+        ) { burstCount, breakBaseline, personality, dailyCount ->
+            BusInputs(burstCount, breakBaseline, personality, dailyCount)
         }
         syncJob = scope.launch {
             combine(
@@ -208,7 +193,8 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private data class BusInputs(
         val burstCount: Int,
         val breakBaseline: Int,
-        val personality: String
+        val personality: String,
+        val dailyCount: Int
     )
 
     private fun reconcile(
@@ -249,19 +235,19 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             return
         }
 
-        val rawCount = stats.sessionCount.coerceAtLeast(0)
-        val effectiveCount = (rawCount - bus.breakBaseline).coerceAtLeast(0)
-        val skipRate = if (rawCount > 0) {
-            (stats.sessionSkipCount.toFloat() / rawCount).coerceIn(0f, 1f)
+        val dailyCount = AppPrefs.syncDailyReelDate(today).coerceAtLeast(0)
+        val sessionRawCount = stats.sessionCount.coerceAtLeast(0)
+        val effectiveCount = (sessionRawCount - bus.breakBaseline).coerceAtLeast(0)
+        val skipRate = if (sessionRawCount > 0) {
+            (stats.sessionSkipCount.toFloat() / sessionRawCount).coerceIn(0f, 1f)
         } else {
             0f
         }
         val mood = computeContinuousMood(effectiveCount, skipRate)
         overlayUiState.value = PillOverlayUiState(
-            sessionCount = rawCount,
+            dailyCount = dailyCount,
             effectiveMoodCount = effectiveCount,
             mood = mood,
-            progress = pillProgressToNextTen(effectiveCount),
             elapsedMs = stats.sessionElapsedMs,
             skipCount = stats.sessionSkipCount,
             burstTick = bus.burstCount,
@@ -440,7 +426,7 @@ private fun ReelPillOverlayContent(
     var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var idleDimmed by remember { mutableStateOf(false) }
 
-    var prevCount by remember { mutableIntStateOf(state.sessionCount) }
+    var prevCount by remember { mutableIntStateOf(state.dailyCount) }
     var tickPulse by remember { mutableIntStateOf(0) }
     var milestonePulse by remember { mutableIntStateOf(0) }
     var lastBurstSeen by remember { mutableIntStateOf(state.burstTick) }
@@ -448,15 +434,15 @@ private fun ReelPillOverlayContent(
 
     val shakeX = remember { Animatable(0f) }
 
-    LaunchedEffect(state.sessionCount, state.effectiveMoodCount) {
-        if (state.sessionCount != prevCount) {
-            val increased = state.sessionCount > prevCount
-            prevCount = state.sessionCount
+    LaunchedEffect(state.dailyCount) {
+        if (state.dailyCount != prevCount) {
+            val increased = state.dailyCount > prevCount
+            prevCount = state.dailyCount
             lastActivityMs = System.currentTimeMillis()
             idleDimmed = false
             if (increased) {
                 tickPulse++
-                if (state.effectiveMoodCount > 0 && state.effectiveMoodCount % 5 == 0) {
+                if (state.dailyCount > 0 && state.dailyCount % 5 == 0) {
                     milestonePulse++
                 }
             }
@@ -505,19 +491,6 @@ private fun ReelPillOverlayContent(
         animationSpec = tween(if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS),
         label = "pillDim"
     )
-    val animatedProgress by animateFloatAsState(
-        targetValue = state.progress.coerceIn(0f, 1f),
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS,
-            easing = MindScrollEasings.Standard
-        ),
-        label = "pillProgress"
-    )
-    val ringColor by animateColorAsState(
-        targetValue = lerp(PillAmber, PillCoral, (state.mood / 100f).coerceIn(0f, 1f)),
-        animationSpec = tween(if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS),
-        label = "pillRingColor"
-    )
 
     val atTenMilestone = state.effectiveMoodCount >= 10 && state.effectiveMoodCount % 10 == 0
     val pulseScale = if (atTenMilestone && !reducedMotion) {
@@ -537,7 +510,7 @@ private fun ReelPillOverlayContent(
     }
 
     // TalkBack updates only every 5 reels to keep announcement noise calm.
-    val accessibleBucket = (state.sessionCount / 5) * 5
+    val accessibleBucket = (state.dailyCount / 5) * 5
     val moodWord = moodBandFor(state.mood).name.lowercase()
     val summaryA11y = "$accessibleBucket reels brushed, Mindy feels $moodWord"
 
@@ -585,10 +558,6 @@ private fun ReelPillOverlayContent(
                         showSnoozeMenu = true
                     }
                 )
-                .drawProgressBorder(
-                    progress = animatedProgress,
-                    progressColor = ringColor
-                )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -603,10 +572,10 @@ private fun ReelPillOverlayContent(
                         playing = !idleDimmed && (!reducedMotion || burstActive),
                         modifier = Modifier.size(44.dp),
                         bindContent = { vmi ->
-                            LaunchedEffect(vmi, state.sessionCount, state.mood, state.progress, idleDimmed, reducedMotion) {
-                                vmi.setNumber("count", state.sessionCount.toFloat())
+                            LaunchedEffect(vmi, state.dailyCount, state.mood, idleDimmed, reducedMotion) {
+                                vmi.setNumber("count", state.dailyCount.toFloat())
                                 vmi.setNumber("mood", state.mood)
-                                vmi.setNumber("progress", state.progress)
+                                vmi.setNumber("progress", 0f)
                                 vmi.setBoolean("dim", idleDimmed)
                                 vmi.setBoolean("reducedMotion", reducedMotion)
                             }
@@ -629,7 +598,7 @@ private fun ReelPillOverlayContent(
 
                 // Odometer roll per reel (~140ms)
                 AnimatedContent(
-                    targetState = state.sessionCount,
+                    targetState = state.dailyCount,
                     transitionSpec = {
                         if (reducedMotion) {
                             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
@@ -656,7 +625,7 @@ private fun ReelPillOverlayContent(
 
                 AnimatedVisibility(visible = expanded) {
                     Text(
-                        text = "${state.effectiveMoodCount} reels · ${formatPillDuration(state.elapsedMs)} · ${state.skipCount} skips",
+                        text = "${state.dailyCount} today · ${formatPillDuration(state.elapsedMs)} · ${state.skipCount} skips",
                         color = PillMuted,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -711,54 +680,5 @@ private fun ReelPillOverlayContent(
                 }
             }
         }
-    }
-}
-
-private fun Modifier.drawProgressBorder(
-    progress: Float,
-    progressColor: Color
-): Modifier = drawWithContent {
-    drawContent()
-    val strokePx = 3.dp.toPx()
-    val half = strokePx / 2f
-    val r = size.height / 2f
-    // Outer contrast hairline so the cream pill stays crisp on white Reels
-    drawRoundRect(
-        color = PillContrastRim,
-        topLeft = Offset(0.5f, 0.5f),
-        size = Size(size.width - 1f, size.height - 1f),
-        cornerRadius = CornerRadius(r, r),
-        style = Stroke(width = 1.dp.toPx())
-    )
-    // Inner track
-    drawRoundRect(
-        color = PillTrack,
-        topLeft = Offset(half, half),
-        size = Size(size.width - strokePx, size.height - strokePx),
-        cornerRadius = CornerRadius(r, r),
-        style = Stroke(width = strokePx)
-    )
-    // Progress sweep around perimeter clockwise starting top center
-    val clamped = progress.coerceIn(0f, 1f)
-    if (clamped > 0f) {
-        val outline = Path().apply {
-            addRoundRect(
-                androidx.compose.ui.geometry.RoundRect(
-                    left = half,
-                    top = half,
-                    right = size.width - half,
-                    bottom = size.height - half,
-                    cornerRadius = CornerRadius(r, r)
-                )
-            )
-        }
-        val pm = PathMeasure().apply { setPath(outline, false) }
-        val seg = Path()
-        pm.getSegment(0f, pm.length * clamped, seg, true)
-        drawPath(
-            path = seg,
-            color = progressColor,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round)
-        )
     }
 }

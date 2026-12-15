@@ -2802,6 +2802,38 @@ Dedicated security reasoning pass completed:
 
 ---
 
+## Execution — 2026-12-15 11:38
+
+### Type
+BUG FIX & UPDATE / MODIFICATION
+
+### Change
+Fixed the floating reel counter pill resetting on app reopen/restart by backing it with a daily persistent counter that resets at midnight, and removed the progress ring around the pill:
+
+- **Daily Persistent Reel Counter (`AppPrefs.kt`, `ReelTracker.kt`, `ReelOverlayController.kt`)**: Added `daily_reel_date` and `daily_reel_count` persistence in `AppPrefs` (`dailyReelCount` `StateFlow`, `syncDailyReelDate()`, `incrementDailyReelCount()`, and `resetAll()` reset) keyed by `LocalDate.now().toString()` so counts persist across closing/reopening watched apps and process restarts while resetting cleanly at midnight. Wired `ReelTracker.countConfirmed` (for non-revisit reels), `enterModeIfNeeded`, and `tick` to sync/increment the daily counter while preserving per-session `sessionCount` for `ActivityRecommender`, `GuidanceCoordinator`, and `ReelsScreen`. Updated `ReelOverlayController` (`PillOverlayUiState.dailyCount`) to display and animate `dailyCount` (and `"${state.dailyCount} today · ..."` when expanded) while continuing to compute Mindy's mood from session/break-reset state (`effectiveMoodCount`).
+- **Progress Ring Removal (`ReelOverlayController.kt`)**: Removed `drawProgressBorder`, `PillTrack`, `PillContrastRim`, `PillCoral`, `animatedProgress`, `ringColor`, and `pillProgressToNextTen` usage from the floating pill (`Surface` now relies on `PillCream` fill and `shadowElevation = 6.dp`), and set the Rive `PillVM` `"progress"` input to `0f`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent; compilation and runtime behavior are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `AppPrefs` SharedPreferences persistence (`daily_reel_date`, `daily_reel_count`), thread-safe `@Synchronized` date rollover/increment helpers, `resetAll()` logout clearing, and `ReelOverlayController` window flags/visibility gating.
+- Identified risks: none introduced; only an integer daily count and `YYYY-MM-DD` date string are stored locally alongside existing preferences, and no new permissions, exports, or network calls were added.
+- Mitigations applied: `@Synchronized` rollover/increment methods guard against uninitialized `prefs` and clamp negative counts via `coerceAtLeast(0)`; `resetAll()` clears `_dailyReelCount` on local logout.
+- Remaining risks: Kotlin compilation, unit tests, and on-device midnight rollover / app-reopen persistence remain unverified until built and run by the user.
+
+---
+
 ## Execution — 2026-12-15 11:20
 
 ### Type
@@ -3240,3 +3272,143 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-15 11:45
+
+### Type
+UPDATE / MODIFICATION (Activity Recommendation Draggable Bottom Sheet & Mascot Animation)
+
+### Change
+Redesigned the Activity Recommendation overlay in [GuidanceCardController.kt](app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt), [MindyVectorFallback.kt](app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyVectorFallback.kt), and [MindyStrings.kt](app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt) from a small bottom card into a two-detent **Draggable Bottom Sheet** with richer mascot motion:
+
+- **Two-Detent Draggable Bottom Sheet (`GuidanceCardController.kt`):**
+  - Replaced the small fixed card (`BreakSuggestionSheetOverlay`) with a spacious initial detent (`halfFraction = 0.62f` of viewport height) that can be dragged or toggled smoothly up to full screen (`fullFraction = 1.0f`, morphing top corner radius from `28.dp` to `0.dp` and animating status bar clearance with `WindowInsets.statusBars`) or dragged down to collapse/dismiss (`dismissThreshold = 0.36f` / downward swipe velocity).
+  - Coordinated 1:1 vertical sheet drag (`sheetVerticalDrag` on top grip/header and un-overflowed body) with `NestedScrollConnection` + `verticalScroll` when expanded with long content so scrolling and collapsing never fight.
+  - Added `cancelActivityAutoDismiss()` so dragging, tapping the handle/expand toggle, tapping Mindy, or starting the break cancels the 15s auto-dismiss timer (`ACTIVITY_AUTO_DISMISS_MS`).
+  - Added `SheetOverlayRootView` (`OnBackInvokedCallback` on Android 13+ and `KEYCODE_BACK` dispatch) so Back collapses full screen back to the 62% sheet first and dismisses from the half sheet when no countdown is running.
+  - Expanded full-screen view smoothly reveals extra recommendation context (`recommendation.message` when distinct from `activity`) and real session stats (`sessionReels`, formatted `sessionElapsedMs`), plus localized expand/collapse/drag cues (`MindyStrings.breakExpandAction`, `breakSessionLabel`, `breakDragCue`).
+  - Unified countdown completion and `"I did it"` dismissal into `completeAndClose()` so both exit cleanly with a smooth slide-down animation.
+- **Enhanced Mascot Animations (`MindyVectorFallback.kt` & `GuidanceCardController.kt`):**
+  - Scaled Mindy heroically inside a circular halo stage (`122.dp -> 166.dp` during expansion), wired tap reactions (`tapPulse`), accept cheers (`acceptPulse`), and decline shrugs (`declinePulse`).
+  - Added periodic natural eye blinking (~3.6s cadence), soft vertical idle float paired with breathing, dynamic arm wave / cheer / shrug gestures (`shrugPulse`), and gently bobbing/tilted prop rendering (`showPropIndex`) in `MindyVectorFallback`, while keeping reduced motion (`reducedMotion` / `Minimal` tone) static and subtle.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyVectorFallback.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt`
+- `docs/DECISIONS.md` (updated D05 scope note)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically via source edits. Compilation, lint, unit tests, and on-device runtime behavior were not executed on this turn; testing is the user's responsibility.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: Accessibility overlay `WindowManager.LayoutParams` (`TYPE_ACCESSIBILITY_OVERLAY`, `FLAG_LAYOUT_IN_SCREEN or FLAG_LAYOUT_NO_LIMITS`), `SheetOverlayRootView` key/back dispatch (`OnBackInvokedCallback`, `KEYCODE_BACK`), optional `GLOBAL_ACTION_HOME` gating (`AppPrefs.takeHomeOnBreakStart`, default `false`), auto-dismiss timer lifecycle (`cancelActivityAutoDismiss` on teardown/interaction), `UrlSafety` pre-check on `showActivity`, and localized copy helpers (`MindyStrings`).
+- Identified risks: overlay view remains focusable (`isFocusable = true`) while the break sheet is active in order to intercept hardware/gesture Back events, which blocks underlying Reels input until dismissed; `MindyStrings` new EN/Hinglish/Hindi UI cues are UI-only and AI-authored.
+- Mitigations applied: Back key never force-closes an active break countdown (`!timerActive` guard) unless collapsed from full screen back to half; overlay cleanup (`removeView` + `owner.onDetach()` + `cancelActivityAutoDismiss()`) remains guaranteed on hide/detach; no sensitive data, URLs, or permissions changed.
+- Remaining risks: Kotlin compilation,Compose runtime drag/scroll edge cases across screen sizes/cutouts, and visual verification on device are not verified until built and tested by the user.
+
+---
+
+## Execution — 2026-12-15 12:25
+
+### Type
+BUG FIX
+
+### Change
+Resolved the `WindowInsets` import ambiguity and resulting `WindowInsets.Type` compilation errors in `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`:
+
+- Removed the conflicting `import android.view.WindowInsets` while keeping `import androidx.compose.foundation.layout.WindowInsets` for Compose `WindowInsets.statusBars` in `BreakSuggestionSheetOverlay`.
+- Qualified `android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()` inside `buildNudgeView` (`root.setOnApplyWindowInsetsListener`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. Gradle compilation (`:app:assembleDebug`) and runtime behavior were not executed by the agent; testing and building remain the user's responsibility.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `GuidanceCardController.kt` imports and `root.setOnApplyWindowInsetsListener` in `buildNudgeView`.
+- Identified risks: none introduced; change only disambiguates an Android View `WindowInsets.Type` reference from Compose `WindowInsets`.
+- Mitigations applied: preserved `Build.VERSION.SDK_INT >= Build.VERSION_CODES.R` API-level guard and existing window flags/insets padding logic.
+- Remaining risks: Kotlin compilation (`:app:assembleDebug`) and runtime inset handling across API 30+ / pre-30 devices remain unverified until built and tested by the user.
+
+---
+
+## Execution — 2026-12-15 13:58
+
+### Type
+BUG FIX (Activity recommendation bottom sheet failing to attach/show)
+
+### Change
+Fixed the root cause preventing the activity recommendation overlay sheet from appearing after watching 10+ reels (>= 5 s each), plus two related overlay-window and watchdog issues:
+
+1. **Missing `ViewTree*Owner` on `SheetOverlayRootView` (`GuidanceCardController.kt`):**
+   - `showActivityNow()` previously attached `setViewTreeLifecycleOwner`, `setViewTreeViewModelStoreOwner`, and `setViewTreeSavedStateRegistryOwner` only to the child `ComposeView`, not to the window root `SheetOverlayRootView` (`sheetHost`).
+   - Verified from `androidx.compose.ui.platform.WindowRecomposer_androidKt.getWindowRecomposer` (`ui-android:1.9.5` bytecode) that Compose walks up to the window content child (`sheetHost`) and resolves `ViewTreeLifecycleOwner.get(sheetHost)`, throwing `IllegalStateException: ViewTreeLifecycleOwner not found from SheetOverlayRootView` on window attach.
+   - Attached `setViewTreeLifecycleOwner(owner)`, `setViewTreeViewModelStoreOwner(owner)`, and `setViewTreeSavedStateRegistryOwner(owner)` directly to `sheetHost`.
+2. **Consistent Overlay Window Type (`GuidanceCardController.kt`):**
+   - Extracted `windowType()` and `createOverlayLayoutParams()` so `showNudgeNow()` and `showActivityNow()` honor `AppPrefs.overlayUseSystemWindow` + `Settings.canDrawOverlays(context)` (`TYPE_APPLICATION_OVERLAY` when enabled, otherwise `TYPE_ACCESSIBILITY_OVERLAY`) just like `ReelOverlayController`.
+3. **Activity Sheet Watchdog & Event Gating (`ScrollWatcherService.kt`):**
+   - Updated `isOverlayBlocking`, `TYPE_VIEW_SCROLLED`/`TYPE_WINDOW_*` background gating, and `watchdogRunnable`'s `isOwnOverlay` check from `isNudgeShowing` to `isShowing` so focusing the Activity break sheet does not trigger an accidental `foreground-change` Reels-mode exit, occluded scroll updates, or OCR capture of the overlay itself.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent; compilation and runtime behavior are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `WindowManager.LayoutParams` window type selection (`windowType()`), `Settings.canDrawOverlays(context)` permission check, `ScrollWatcherService` `isOwnOverlay` watchdog exemption, and `SheetOverlayRootView` focus/Back handling.
+- Identified risks: `isOwnOverlay` now exempts `this@ScrollWatcherService.packageName` whenever `guidanceCardController?.isShowing == true` (both Nudge and Activity overlays); real foreground switches to other apps or launchers still exit Reels mode immediately.
+- Mitigations applied: `TYPE_APPLICATION_OVERLAY` is used only when both `AppPrefs.overlayUseSystemWindow.value` and `Settings.canDrawOverlays(context)` are true; `OverlayLifecycleOwner` remains scoped per attached card and detached via `removeView()`.
+- Remaining risks: Kotlin compilation (`:app:assembleDebug`) and on-device rendering/triggering across 10+ watched reels remain unverified until built and tested by the user.
+
+---
+
+## Execution — 2026-12-15 14:40
+
+### Type
+UPDATE (PR #7 & PR #8 merge into `main`, local fix integration, debug build, and push)
+
+### Change
+Merged all open pull requests (`#7` `widgets` and `#8` `Cleaning`) into `main`, integrated pending local overlay/daily-counter changes, resolved merge conflicts and a post-merge import gap, verified `:app:assembleDebug`, and pushed `main` to `origin/main`:
+
+- **PR #7 (`origin/widgets`, `5b30201` -> merge `b98660f`):** Merged the 4 home screen widgets (`ScreenTimeWidgetProvider`, `MssScoreWidgetProvider`, `ReelCounterWidgetProvider`, `DailyOverviewWidgetProvider`), `WidgetUpdateDispatcher`, `WidgetGraphicsRenderer`, and reel counter/session history fixes. Resolved conflicts in `Repository.kt` (keeping both Spark ledger methods and `getDailySummariesSince`), `ReelOverlayController.kt` (preserving the Compose `PillOverlayUiState` pipeline from PR #6), `strings.xml` (preserving `MindScroll` / Break Sheet strings and adding `widget_*` strings), and `GRAPH_REPORT.MD` (preserving all chronological entries).
+- **PR #8 (`origin/Cleaning`, `f8c6e0d` -> merge `7a66681`):** Merged `SleepSchedulePicker.kt`, `HomeScreen.kt` / `TrendsScreen.kt` info dialogs and scale/goal-line polish, and the move of Tracked apps from `GoalsScreen.kt` to `ProfileScreen.kt`. Resolved conflicts in `GoalsScreen.kt` (preserving `nightcapUnlocked` and `size` import required by `MindyCoreView`/`MindScrollRiveAsset`), `HomeScreen.kt` (keeping both `rememberLazyListState` and `rememberScrollState`), and `TrendsScreen.kt` (combining `Peak scale`/`goalRatio` dashed goal line with `UiSparkBurstFallback` peak animation and staggered plain-English SLR labels).
+- **Local pending changes integrated:** Re-applied the stashed daily persistent reel counter + progress-ring removal (`AppPrefs.kt`, `ReelTracker.kt`, `ReelOverlayController.kt`) and draggable Activity bottom sheet + `SheetOverlayRootView` `ViewTree*Owner` + `isShowing` watchdog fixes (`GuidanceCardController.kt`, `ScrollWatcherService.kt`, `MindyStrings.kt`, `MindyVectorFallback.kt`, `docs/DECISIONS.md`).
+- **Build check:** Ran `.\gradlew.bat assembleDebug --console=plain "-Dorg.gradle.java.home=C:\Program Files\Android\Android Studio\jbr"` -> `BUILD SUCCESSFUL in 6m 24s` (38 actionable tasks: 9 executed, 29 up-to-date; 0 errors).
+
+### Scope
+- Merge commits `b98660f` (`origin/widgets`) and `7a66681` (`origin/Cleaning`) on `main`.
+- Integrated local commit on `main`: `ScrollWatcherService.kt`, `GuidanceCardController.kt`, `ReelOverlayController.kt`, `ReelTracker.kt`, `MindyStrings.kt`, `MindyVectorFallback.kt`, `GoalsScreen.kt`, `AppPrefs.kt`, `docs/DECISIONS.md`, `graphify-out/GRAPH_REPORT.MD`.
+
+### Status
+Completed. `:app:assembleDebug` succeeded with zero errors.
+
+### Testing
+Unit tests, lint checks, and on-device runtime testing were not performed by the agent; testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: staged/modified files (`AppPrefs.kt`, `ReelOverlayController.kt`, `GuidanceCardController.kt`, `ScrollWatcherService.kt`, `GoalsScreen.kt`, `HomeScreen.kt`, `TrendsScreen.kt`, `Repository.kt`, `strings.xml`) and `git diff --check`.
+- Identified risks: none introduced by conflict resolution; `local.properties`, keystores, and `app/build/` remain untracked/gitignored; unit tests and physical-device runtime checks remain unexecuted.
+- Mitigations applied: verified zero conflict markers, preserved all `TYPE_ACCESSIBILITY_OVERLAY` / `Settings.canDrawOverlays` gating, `Intent`/Room bind-parameter protections, and widget consent/Usage-Access masking.
+- Remaining risks: runtime behavior of merged PR #6 + PR #7 + PR #8 + daily-counter/draggable-sheet overlays remains unverified on device until tested by the user.

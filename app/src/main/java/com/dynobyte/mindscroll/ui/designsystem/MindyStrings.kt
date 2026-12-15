@@ -268,4 +268,22 @@ object MindyStrings {
             }
         }
     }
+
+    fun breakExpandAction(expanded: Boolean, lang: String): String = when (langOf(lang)) {
+        Lang.EN -> if (expanded) "Collapse" else "Full screen"
+        Lang.HINGLISH -> if (expanded) "Chhota karo" else "Poora kholo"
+        Lang.HI -> if (expanded) "\u091b\u094b\u091f\u093e \u0915\u0930\u0947\u0902" else "\u092a\u0942\u0930\u093e \u0916\u094b\u0932\u0947\u0902"
+    }
+
+    fun breakSessionLabel(lang: String): String = when (langOf(lang)) {
+        Lang.EN -> "THIS SESSION"
+        Lang.HINGLISH -> "IS SESSION MEIN"
+        Lang.HI -> "\u0907\u0938 \u0938\u0947\u0936\u0928 \u092e\u0947\u0902"
+    }
+
+    fun breakDragCue(expanded: Boolean, lang: String): String = when (langOf(lang)) {
+        Lang.EN -> if (expanded) "Drag down to collapse" else "Drag up for full view · Down to dismiss"
+        Lang.HINGLISH -> if (expanded) "Chhota karne ke liye neeche kheenchein" else "Poora dekhne ke liye upar drag karein"
+        Lang.HI -> if (expanded) "\u091b\u094b\u091f\u093e \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0928\u0940\u091a\u0947 \u0916\u0940\u0902\u091a\u0947\u0902" else "\u092a\u0942\u0930\u093e \u0926\u0947\u0916\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u090a\u092a\u0930 \u0921\u094d\u0930\u0948\u0917 \u0915\u0930\u0947\u0902"
+    }
 }

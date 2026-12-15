@@ -37,6 +37,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val MindyBodyPink = Color(0xFFF88983)
 private val MindyBodyHi = Color(0xFFFA9992)
@@ -67,53 +69,107 @@ fun MindyVectorFallback(
     sparklePulse: Int = 0,
     bobPulse: Int = 0,
     gigglePulse: Int = 0,
+    shrugPulse: Int = 0,
     reducedMotion: Boolean = false,
     showPropIndex: Int? = null
 ) {
     val bobOffset = remember { Animatable(0f) }
     val popScale = remember { Animatable(1f) }
     val giggleRot = remember { Animatable(0f) }
+    val shrugLift = remember { Animatable(0f) }
+    val waveArm = remember { Animatable(0f) }
+    val blinkClose = remember { Animatable(0f) }
 
     LaunchedEffect(bobPulse) {
         if (bobPulse > 0 && !reducedMotion) {
-            bobOffset.animateTo(-4f, tween(65, easing = MindScrollEasings.Standard))
-            bobOffset.animateTo(0f, MindScrollSprings.Pop)
+            launch {
+                bobOffset.animateTo(-5f, tween(70, easing = MindScrollEasings.Standard))
+                bobOffset.animateTo(0f, MindScrollSprings.Pop)
+            }
+            launch {
+                waveArm.animateTo(1f, tween(90, easing = MindScrollEasings.Standard))
+                waveArm.animateTo(0f, MindScrollSprings.Pop)
+            }
         }
     }
     LaunchedEffect(sparklePulse) {
         if (sparklePulse > 0 && !reducedMotion) {
-            popScale.snapTo(1.14f)
-            popScale.animateTo(1f, MindScrollSprings.Pop)
-            giggleRot.snapTo(-8f)
-            giggleRot.animateTo(8f, tween(90))
-            giggleRot.animateTo(0f, MindScrollSprings.Pop)
+            launch {
+                popScale.snapTo(1.16f)
+                popScale.animateTo(1f, MindScrollSprings.Pop)
+            }
+            launch {
+                giggleRot.snapTo(-8f)
+                giggleRot.animateTo(8f, tween(90))
+                giggleRot.animateTo(0f, MindScrollSprings.Pop)
+            }
         }
     }
     LaunchedEffect(gigglePulse) {
         if (gigglePulse > 0 && !reducedMotion) {
-            popScale.snapTo(1.16f)
-            popScale.animateTo(1f, MindScrollSprings.Pop)
-            giggleRot.snapTo(-10f)
-            giggleRot.animateTo(10f, tween(80))
-            giggleRot.animateTo(-6f, tween(70))
-            giggleRot.animateTo(0f, MindScrollSprings.Pop)
+            launch {
+                popScale.snapTo(1.16f)
+                popScale.animateTo(1f, MindScrollSprings.Pop)
+            }
+            launch {
+                giggleRot.snapTo(-10f)
+                giggleRot.animateTo(10f, tween(80))
+                giggleRot.animateTo(-6f, tween(70))
+                giggleRot.animateTo(0f, MindScrollSprings.Pop)
+            }
+        }
+    }
+    LaunchedEffect(shrugPulse) {
+        if (shrugPulse > 0 && !reducedMotion) {
+            launch {
+                shrugLift.animateTo(1f, tween(110, easing = MindScrollEasings.Standard))
+                shrugLift.animateTo(0f, MindScrollSprings.Pop)
+            }
+            launch {
+                giggleRot.snapTo(-7f)
+                giggleRot.animateTo(7f, tween(90))
+                giggleRot.animateTo(0f, MindScrollSprings.Pop)
+            }
         }
     }
 
-    val breathe = if (reducedMotion) {
-        1f
+    val canBlink = !reducedMotion && !dizzyOverride && !sleepyOverride && !relaxedOverride && mood < 85f
+    LaunchedEffect(canBlink) {
+        if (!canBlink) {
+            blinkClose.snapTo(0f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(3_600L)
+            blinkClose.animateTo(1f, tween(65, easing = MindScrollEasings.Standard))
+            blinkClose.animateTo(0f, tween(95, easing = MindScrollEasings.Standard))
+        }
+    }
+
+    val breathe: Float
+    val idleFloatY: Float
+    val propBob: Float
+    val propTilt: Float
+    if (reducedMotion) {
+        breathe = 1f
+        idleFloatY = 0f
+        propBob = 0f
+        propTilt = 0f
     } else {
         val inf = rememberInfiniteTransition(label = "mindyIdle")
         val t by inf.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(3200, easing = FastOutSlowInEasing),
+                animation = tween(2800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "breathe"
         )
-        1f + 0.025f * t
+        breathe = 1f + 0.028f * t
+        idleFloatY = -2.2f * t
+        propBob = -2.8f * t
+        propTilt = -5f + 10f * t
     }
 
     val spinDeg = if (dizzyOverride && !reducedMotion) {
@@ -144,7 +200,7 @@ fun MindyVectorFallback(
             modifier = Modifier
                 .size(size)
                 .graphicsLayer {
-                    translationY = bobOffset.value * density
+                    translationY = (bobOffset.value + idleFloatY) * density
                     scaleX = popScale.value
                     scaleY = popScale.value * breathe
                     rotationZ = tiltDeg + giggleRot.value
@@ -205,23 +261,26 @@ fun MindyVectorFallback(
                 style = Stroke(width = 3.2f * s, cap = StrokeCap.Round)
             )
 
-            // Arms
-            if (proudOverride || gigglePulse > 0) {
-                drawLine(MindyBodyPink, Offset(cx - 31f * s, cy + 6f * s), Offset(cx - 42f * s, cy - 10f * s), 7f * s, StrokeCap.Round)
-                drawLine(MindyBodyPink, Offset(cx + 31f * s, cy + 6f * s), Offset(cx + 42f * s, cy - 10f * s), 7f * s, StrokeCap.Round)
-            } else {
-                drawLine(MindyBodyPink, Offset(cx - 31f * s, cy + 6f * s), Offset(cx - 34f * s, cy + 20f * s), 6.5f * s, StrokeCap.Round)
-                drawLine(MindyBodyPink, Offset(cx + 31f * s, cy + 6f * s), Offset(cx + 34f * s, cy + 20f * s), 6.5f * s, StrokeCap.Round)
-            }
+            // Arms (idle wave, cheer, and shrug gestures)
+            val cheerLift = waveArm.value.coerceAtLeast(if (proudOverride || gigglePulse > 0) 1f else 0f)
+            val shrug = shrugLift.value
+            val leftEndY = cy + (20f - 28f * cheerLift - 22f * shrug) * s
+            val leftEndX = cx - (34f + 7f * cheerLift + 10f * shrug) * s
+            val rightEndY = cy + (20f - 28f * cheerLift - 22f * shrug) * s
+            val rightEndX = cx + (34f + 7f * cheerLift + 10f * shrug) * s
+            val shoulderY = cy + (6f - 5f * shrug) * s
+            drawLine(MindyBodyPink, Offset(cx - 31f * s, shoulderY), Offset(leftEndX, leftEndY), 6.8f * s, StrokeCap.Round)
+            drawLine(MindyBodyPink, Offset(cx + 31f * s, shoulderY), Offset(rightEndX, rightEndY), 6.8f * s, StrokeCap.Round)
 
             // Cheeks
             drawOval(MindyCheek, Offset(cx - 27f * s, cy + 7f * s), Size(9f * s, 5.5f * s))
             drawOval(MindyCheek, Offset(cx + 18f * s, cy + 7f * s), Size(9f * s, 5.5f * s))
 
-            // Eyes
+            // Eyes (including smooth periodic blink)
             val eyeY = cy - 4f * s
             val eyeLX = cx - 12f * s
             val eyeRX = cx + 12f * s
+            val blinkAmt = blinkClose.value.coerceIn(0f, 1f)
             when {
                 dizzyOverride -> {
                     for (ex in listOf(eyeLX, eyeRX)) {
@@ -240,6 +299,11 @@ fun MindyVectorFallback(
                         drawArc(MindyInk, 0f, sweep, false, Offset(ex - 8f * s, topY), Size(16f * s, 10f * s), style = Stroke(2.6f * s, cap = StrokeCap.Round))
                     }
                 }
+                blinkAmt > 0.6f -> {
+                    for (ex in listOf(eyeLX, eyeRX)) {
+                        drawArc(MindyInk, 15f, 150f, false, Offset(ex - 8f * s, eyeY - 2f * s), Size(16f * s, 7f * s), style = Stroke(2.6f * s, cap = StrokeCap.Round))
+                    }
+                }
                 mood >= 85f -> {
                     // Overwhelmed squeezed eyes + tears
                     for ((ex, sign) in listOf(eyeLX to 1f, eyeRX to -1f)) {
@@ -254,15 +318,22 @@ fun MindyVectorFallback(
                 }
                 persona == 2 -> {
                     // Minimal dot eyes
-                    drawOval(MindyInk, Offset(eyeLX - 3.2f * s, eyeY - 5f * s), Size(6.4f * s, 9.5f * s))
-                    drawOval(MindyInk, Offset(eyeRX - 3.2f * s, eyeY - 5f * s), Size(6.4f * s, 9.5f * s))
+                    val dotH = (9.5f * (1f - 0.7f * blinkAmt)).coerceAtLeast(2.5f) * s
+                    drawOval(MindyInk, Offset(eyeLX - 3.2f * s, eyeY - dotH / 2f), Size(6.4f * s, dotH))
+                    drawOval(MindyInk, Offset(eyeRX - 3.2f * s, eyeY - dotH / 2f), Size(6.4f * s, dotH))
                 }
                 else -> {
+                    val scaleY = (1f - 0.85f * blinkAmt).coerceIn(0.15f, 1f)
                     for (ex in listOf(eyeLX, eyeRX)) {
-                        drawOval(MindyInk, Offset(ex - 9.5f * s, eyeY - 12f * s), Size(19f * s, 24f * s))
-                        drawOval(MindySclera, Offset(ex - 8f * s, eyeY - 10.5f * s), Size(16f * s, 21f * s))
-                        drawOval(MindyInk, Offset(ex - 5f * s, eyeY - 6f * s), Size(10f * s, 13.5f * s))
-                        drawCircle(Color.White, 2.2f * s, Offset(ex - 2f * s, eyeY - 3f * s))
+                        val h = 24f * scaleY * s
+                        val ih = 21f * scaleY * s
+                        val ph = 13.5f * scaleY * s
+                        drawOval(MindyInk, Offset(ex - 9.5f * s, eyeY - h / 2f), Size(19f * s, h))
+                        drawOval(MindySclera, Offset(ex - 8f * s, eyeY - ih / 2f), Size(16f * s, ih))
+                        drawOval(MindyInk, Offset(ex - 5f * s, eyeY - ph / 2f), Size(10f * s, ph))
+                        if (scaleY > 0.45f) {
+                            drawCircle(Color.White, 2.2f * s, Offset(ex - 2f * s, eyeY - 3f * scaleY * s))
+                        }
                         if (mood >= 65f) {
                             drawArc(MindyBodyShade, 180f, 180f, true, Offset(ex - 8.5f * s, eyeY - 11f * s), Size(17f * s, 14f * s))
                             drawLine(MindyInk, Offset(ex - 8f * s, eyeY - 4f * s), Offset(ex + 8f * s, eyeY - 4f * s), 2.2f * s, StrokeCap.Round)
@@ -350,7 +421,10 @@ fun MindyVectorFallback(
                 drawLine(MindScrollAmber, Offset(cx + 22f * s, cy - 29f * s), Offset(cx + 32f * s, cy - 29f * s), 2.2f * s, StrokeCap.Round)
             }
             if (showPropIndex != null) {
-                drawBreakPropIcon(showPropIndex, Offset(cx + 32f * s, cy + 6f * s), 12f * s)
+                val propCenter = Offset(cx + 35f * s, cy + (4f + propBob) * s)
+                rotate(propTilt, pivot = propCenter) {
+                    drawBreakPropIcon(showPropIndex, propCenter, 13.5f * s)
+                }
             }
         }
     }

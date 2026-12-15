@@ -2,6 +2,7 @@ package com.dynobyte.mindscroll.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,8 @@ object AppPrefs {
     private const val KEY_LAST_USAGE_SYNC_MS = "last_usage_sync_ms"
     private const val KEY_PILL_SNOOZE_UNTIL = "pill_snooze_until_ms"
     private const val KEY_PILL_HIDDEN_DAY = "pill_hidden_day_key"
+    private const val KEY_DAILY_REEL_DATE = "daily_reel_date"
+    private const val KEY_DAILY_REEL_COUNT = "daily_reel_count"
     private const val KEY_TAKE_HOME_ON_BREAK = "take_home_on_break_start"
     private const val KEY_PENDING_REWARDS = "pending_rewards_queue"
     private const val KEY_LAST_RECAP_WEEK = "last_recap_week_key"
@@ -136,6 +139,9 @@ object AppPrefs {
     private val _takeHomeOnBreakStart = MutableStateFlow(false)
     val takeHomeOnBreakStart: StateFlow<Boolean> = _takeHomeOnBreakStart.asStateFlow()
 
+    private val _dailyReelCount = MutableStateFlow(0)
+    val dailyReelCount: StateFlow<Int> = _dailyReelCount.asStateFlow()
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -177,6 +183,7 @@ object AppPrefs {
         _pillSnoozeUntilMs.value = prefs.getLong(KEY_PILL_SNOOZE_UNTIL, 0L).coerceAtLeast(0L)
         _pillHiddenDayKey.value = prefs.getString(KEY_PILL_HIDDEN_DAY, "") ?: ""
         _takeHomeOnBreakStart.value = prefs.getBoolean(KEY_TAKE_HOME_ON_BREAK, false)
+        syncDailyReelDate()
     }
 
     fun setConsentGiven(value: Boolean) {
@@ -262,6 +269,39 @@ object AppPrefs {
     fun isPillSuppressed(nowMs: Long = System.currentTimeMillis(), todayKey: String): Boolean {
         if (_pillHiddenDayKey.value == todayKey && todayKey.isNotBlank()) return true
         return _pillSnoozeUntilMs.value > nowMs
+    }
+
+    @Synchronized
+    fun syncDailyReelDate(todayKey: String = LocalDate.now().toString()): Int {
+        if (!::prefs.isInitialized) return _dailyReelCount.value
+        val storedDate = prefs.getString(KEY_DAILY_REEL_DATE, "").orEmpty()
+        if (storedDate == todayKey) {
+            val saved = prefs.getInt(KEY_DAILY_REEL_COUNT, 0).coerceAtLeast(0)
+            if (_dailyReelCount.value != saved) {
+                _dailyReelCount.value = saved
+            }
+            return saved
+        }
+        _dailyReelCount.value = 0
+        prefs.edit()
+            .putString(KEY_DAILY_REEL_DATE, todayKey)
+            .putInt(KEY_DAILY_REEL_COUNT, 0)
+            .apply()
+        return 0
+    }
+
+    @Synchronized
+    fun incrementDailyReelCount(todayKey: String = LocalDate.now().toString()): Int {
+        val current = syncDailyReelDate(todayKey)
+        val next = current + 1
+        _dailyReelCount.value = next
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putString(KEY_DAILY_REEL_DATE, todayKey)
+                .putInt(KEY_DAILY_REEL_COUNT, next)
+                .apply()
+        }
+        return next
     }
 
     fun setTakeHomeOnBreakStart(enabled: Boolean) {
@@ -502,6 +542,7 @@ object AppPrefs {
         _baselineSnapshotJson.value = ""
         _pillSnoozeUntilMs.value = 0L
         _pillHiddenDayKey.value = ""
+        _dailyReelCount.value = 0
         _takeHomeOnBreakStart.value = false
         _consentGiven.value = false
     }

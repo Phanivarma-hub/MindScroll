@@ -17,13 +17,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -43,13 +43,19 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,8 +64,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
@@ -75,18 +85,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,6 +128,7 @@ import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollChunkyPress
 import com.dynobyte.mindscroll.util.AppPrefs
+import com.dynobyte.mindscroll.util.TimeFormat
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -267,20 +287,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             hideNow("dismiss")
             dismiss?.invoke()
         }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.FILL
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
+        val params = createOverlayLayoutParams()
 
         return try {
             windowManager.addView(ui.root, params)
@@ -389,6 +396,13 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         val owner = OverlayLifecycleOwner()
         val reducedMotion = isSystemReducedMotion(context) ||
             isMinimalTone(AppPrefs.reminderPersonality.value)
+        // WindowRecomposer resolves ViewTreeLifecycleOwner from the window's root content child
+        // (sheetHost), not its nested ComposeView child.
+        val sheetHost = SheetOverlayRootView(context).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+        }
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setViewTreeLifecycleOwner(owner)
@@ -404,10 +418,11 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                     language = activeLanguage,
                     tone = activeTone,
                     reducedMotion = reducedMotion || isMinimalTone(activeTone),
+                    registerBackHandler = { handlerFn -> sheetHost.onBackRequested = handlerFn },
+                    onUserInteracted = { cancelActivityAutoDismiss() },
                     onAcceptStarted = {
                         // Keep card mounted for countdown timer; cancel auto-dismiss
-                        autoDismiss?.let { handler.removeCallbacks(it) }
-                        autoDismiss = null
+                        cancelActivityAutoDismiss()
                         pendingTimeout = null
                         pendingNotNow = null
                         onAction()
@@ -431,26 +446,20 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 )
             }
         }
+        sheetHost.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.FILL
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
+        val params = createOverlayLayoutParams()
 
         return try {
             owner.onAttach()
-            windowManager.addView(composeView, params)
-            rootView = composeView
+            windowManager.addView(sheetHost, params)
+            rootView = sheetHost
             activityLifecycleOwner = owner
             val runnable = Runnable {
                 autoDismiss = null
@@ -462,7 +471,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             }
             autoDismiss = runnable
             handler.postDelayed(runnable, ACTIVITY_AUTO_DISMISS_MS)
-            DebugLog.i(TAG, "ACTIVITY_CARD_SHOWN compose-sheet")
+            DebugLog.i(TAG, "ACTIVITY_CARD_SHOWN draggable-compose-sheet")
             true
         } catch (t: Throwable) {
             owner.onDetach()
@@ -473,6 +482,38 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             DebugLog.e(TAG, "ACTIVITY_CARD_HIDDEN reason=add-failed", t)
             false
         }
+    }
+
+    private fun windowType(): Int {
+        val wantsSystem = AppPrefs.overlayUseSystemWindow.value &&
+            Settings.canDrawOverlays(context)
+        return if (wantsSystem) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+    }
+
+    private fun createOverlayLayoutParams(): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            windowType(),
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.FILL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+    private fun cancelActivityAutoDismiss() {
+        autoDismiss?.let { handler.removeCallbacks(it) }
+        autoDismiss = null
+        pendingTimeout = null
     }
 
     private fun hideNow(reason: String) {
@@ -568,7 +609,8 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         root.setOnApplyWindowInsetsListener { _, windowInsets ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val insets = windowInsets.getInsets(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                    android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout()
                 )
                 contentContainer.setPadding(
                     dp(28) + insets.left,
@@ -717,7 +759,10 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         )
     }
 
-    /** Activity card: title, message body, "<activity> · <durationMin> min", "Do it" and "Not now". */
+    /**
+     * Two-detent draggable break suggestion bottom sheet (Half ~62% <-> Full Screen 100%,
+     * plus downward swipe to dismiss) with live Mindy animation and countdown morph.
+     */
     @Composable
     private fun BreakSuggestionSheetOverlay(
         recommendation: Recommendation,
@@ -726,12 +771,15 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         language: String,
         tone: String,
         reducedMotion: Boolean,
+        registerBackHandler: ((() -> Boolean) -> Unit),
+        onUserInteracted: () -> Unit,
         onAcceptStarted: () -> Unit,
         onDeclineFinished: () -> Unit,
         onBreakFinished: (durationMin: Int) -> Unit
     ) {
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
+
         val sheetBg = androidx.compose.ui.graphics.Color(0xFFFFE9C7)
         val sheetBorder = androidx.compose.ui.graphics.Color(0xFFE8B26A)
         val sheetInk = androidx.compose.ui.graphics.Color(0xFF5A3A1E)
@@ -748,84 +796,439 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         val reasonText = remember(sessionReels, sessionElapsedMs, language) {
             BreakCardHelper.formatReason(sessionReels, sessionElapsedMs, language)
         }
+        val extraMessage = remember(recommendation.message, titleText) {
+            val trimmedMsg = recommendation.message.trim()
+            if (trimmedMsg.isNotEmpty() && !trimmedMsg.equals(titleText, ignoreCase = true)) {
+                trimmedMsg
+            } else {
+                null
+            }
+        }
         val durationMin = recommendation.durationMin.coerceIn(1, 30)
 
-        var entered by remember { mutableStateOf(false) }
+        val halfFraction = 0.62f
+        val fullFraction = 1.0f
+        val dismissThreshold = 0.36f
+
         var dismissed by remember { mutableStateOf(false) }
         var timerActive by remember { mutableStateOf(false) }
         var enterPulse by remember { mutableIntStateOf(0) }
+        var tapPulse by remember { mutableIntStateOf(0) }
         var acceptPulse by remember { mutableIntStateOf(0) }
         var declinePulse by remember { mutableIntStateOf(0) }
+        var dragStartExpanded by remember { mutableStateOf(false) }
 
-        LaunchedEffect(Unit) {
-            entered = true
-            if (!reducedMotion) delay(120L)
-            enterPulse++
-        }
+        val sheetFraction = remember { Animatable(0f) }
+        val mindyScale = remember { Animatable(if (reducedMotion) 1f else 0.65f) }
 
-        val scrimAlpha by animateFloatAsState(
-            targetValue = if (entered && !dismissed) 0.45f else 0f,
-            animationSpec = tween(
-                durationMillis = if (reducedMotion) 0 else if (dismissed) 200 else 200
-            ),
-            label = "breakScrimAlpha"
-        )
-        val sheetProgress by animateFloatAsState(
-            targetValue = if (entered && !dismissed) 1f else 0f,
-            animationSpec = if (reducedMotion) {
-                tween(0)
-            } else if (dismissed) {
-                tween(220, easing = MindScrollEasings.Standard)
-            } else {
-                MindScrollSprings.Pop
-            },
-            label = "breakSheetSlide"
-        )
-
-        val mindyScale = remember { Animatable(if (reducedMotion) 1f else 0.7f) }
-        LaunchedEffect(enterPulse) {
-            if (enterPulse > 0 && !reducedMotion) {
-                mindyScale.snapTo(1.12f)
-                mindyScale.animateTo(1f, MindScrollSprings.Pop)
-            } else if (enterPulse > 0) {
-                mindyScale.snapTo(1f)
+        fun animateSheetTo(target: Float, durationOverrideMs: Int? = null) {
+            scope.launch {
+                val spec = when {
+                    reducedMotion -> tween<Float>(120, easing = MindScrollEasings.Standard)
+                    durationOverrideMs != null -> tween<Float>(durationOverrideMs, easing = MindScrollEasings.Standard)
+                    else -> androidx.compose.animation.core.spring(
+                        dampingRatio = 0.80f,
+                        stiffness = 300f
+                    )
+                }
+                sheetFraction.animateTo(target, spec)
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha))
-                .clickable(enabled = !dismissed, indication = null, interactionSource = remember { MutableInteractionSource() }) {
-                    // Prevent accidental background clicks bleeding through to Reels
-                },
+        fun declineAndClose() {
+            if (dismissed) return
+            dismissed = true
+            onUserInteracted()
+            declinePulse++
+            scope.launch {
+                if (!reducedMotion) delay(110L)
+                sheetFraction.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(if (reducedMotion) 120 else 220, easing = MindScrollEasings.Standard)
+                )
+                onDeclineFinished()
+            }
+        }
+
+        fun completeAndClose() {
+            if (dismissed) return
+            dismissed = true
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            scope.launch {
+                sheetFraction.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(if (reducedMotion) 120 else 220, easing = MindScrollEasings.Standard)
+                )
+                onBreakFinished(durationMin)
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            if (reducedMotion) {
+                sheetFraction.snapTo(halfFraction)
+                mindyScale.snapTo(1f)
+            } else {
+                sheetFraction.animateTo(
+                    targetValue = halfFraction,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.78f,
+                        stiffness = 285f
+                    )
+                )
+            }
+            enterPulse++
+        }
+
+        LaunchedEffect(enterPulse) {
+            if (enterPulse > 0 && !reducedMotion) {
+                mindyScale.snapTo(1.14f)
+                mindyScale.animateTo(1f, MindScrollSprings.Pop)
+            }
+        }
+
+        LaunchedEffect(timerActive, dismissed) {
+            registerBackHandler {
+                when {
+                    dismissed -> true
+                    sheetFraction.value > halfFraction + 0.08f -> {
+                        onUserInteracted()
+                        animateSheetTo(halfFraction)
+                        true
+                    }
+                    !timerActive -> {
+                        declineAndClose()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.BottomCenter
         ) {
+            val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+            val fraction = sheetFraction.value.coerceIn(0f, fullFraction)
+            val appearProgress = (fraction / halfFraction).coerceIn(0f, 1f)
+            val expandProgress = ((fraction - halfFraction) / (fullFraction - halfFraction)).coerceIn(0f, 1f)
+            val isExpanded = expandProgress >= 0.5f
+
+            val scrimAlpha = (0.44f * appearProgress + 0.24f * expandProgress).coerceIn(0f, 0.68f)
+            val displayedHeight = maxHeight * fraction.coerceAtLeast(halfFraction)
+            val slideY = ((halfFraction - fraction).coerceAtLeast(0f) / halfFraction) * (screenHeightPx * halfFraction)
+            val topCornerRadius = (28f * (1f - ((expandProgress - 0.55f) / 0.45f).coerceIn(0f, 1f))).dp
+            val mascotSize = (122f + 44f * expandProgress).dp
+
+            suspend fun settleSheet(velocityY: Float) {
+                val cur = sheetFraction.value
+                if (timerActive) {
+                    val target = if (velocityY < -650f || cur >= 0.80f) fullFraction else halfFraction
+                    sheetFraction.animateTo(
+                        target,
+                        if (reducedMotion) tween(0)
+                        else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 320f)
+                    )
+                    return
+                }
+                when {
+                    velocityY < -650f -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        sheetFraction.animateTo(
+                            fullFraction,
+                            if (reducedMotion) tween(0)
+                            else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 310f)
+                        )
+                    }
+                    velocityY > 650f -> {
+                        if (dragStartExpanded && cur > 0.50f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sheetFraction.animateTo(
+                                halfFraction,
+                                if (reducedMotion) tween(0)
+                                else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 310f)
+                            )
+                        } else {
+                            declineAndClose()
+                        }
+                    }
+                    cur >= 0.80f -> {
+                        sheetFraction.animateTo(
+                            fullFraction,
+                            if (reducedMotion) tween(0)
+                            else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 310f)
+                        )
+                    }
+                    cur >= dismissThreshold -> {
+                        sheetFraction.animateTo(
+                            halfFraction,
+                            if (reducedMotion) tween(0)
+                            else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 310f)
+                        )
+                    }
+                    else -> declineAndClose()
+                }
+            }
+
+            val dragState = rememberDraggableState { deltaY ->
+                if (dismissed) return@rememberDraggableState
+                onUserInteracted()
+                val deltaFrac = -deltaY / screenHeightPx
+                val minFrac = if (timerActive) halfFraction else 0f
+                val target = (sheetFraction.value + deltaFrac).coerceIn(minFrac, fullFraction)
+                scope.launch { sheetFraction.snapTo(target) }
+            }
+
+            val bodyScroll = rememberScrollState()
+            val nestedDragConnection = remember(screenHeightPx, timerActive) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (source != NestedScrollSource.UserInput || dismissed) return Offset.Zero
+                        val dy = available.y
+                        val cur = sheetFraction.value
+                        val expandingSheet = dy < 0f && cur < fullFraction - 0.005f
+                        val collapsingAtTop = dy > 0f && bodyScroll.value == 0 && (!timerActive || cur > halfFraction + 0.005f)
+                        if (expandingSheet || collapsingAtTop) {
+                            if (cur >= fullFraction - 0.04f && dy > 0f) {
+                                dragStartExpanded = true
+                            }
+                            onUserInteracted()
+                            val deltaFrac = -dy / screenHeightPx
+                            val minFrac = if (timerActive) halfFraction else 0f
+                            val next = (cur + deltaFrac).coerceIn(minFrac, fullFraction)
+                            scope.launch { sheetFraction.snapTo(next) }
+                            return Offset(0f, dy)
+                        }
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        val cur = sheetFraction.value
+                        val betweenDetents = cur in (0.01f)..(fullFraction - 0.01f)
+                        val pullDownFromTop = available.y > 400f && bodyScroll.value == 0
+                        if (!dismissed && (betweenDetents || pullDownFromTop)) {
+                            settleSheet(available.y)
+                            return available
+                        }
+                        return Velocity.Zero
+                    }
+                }
+            }
+
+            // Dimmed backdrop scrim (tap collapses from Full -> Half, or dismisses Half)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val heightPx = 360f * density
-                        translationY = (1f - sheetProgress) * heightPx
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        enabled = !dismissed,
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) {
+                        if (isExpanded) {
+                            onUserInteracted()
+                            animateSheetTo(halfFraction)
+                        } else if (!timerActive) {
+                            declineAndClose()
+                        }
                     }
+            )
+
+            val expandedStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() * expandProgress
+
+            fun Modifier.sheetVerticalDrag(enabled: Boolean = true): Modifier = this.draggable(
+                state = dragState,
+                orientation = Orientation.Vertical,
+                enabled = enabled,
+                onDragStarted = {
+                    dragStartExpanded = sheetFraction.value >= 0.85f
+                    onUserInteracted()
+                },
+                onDragStopped = { velocityY ->
+                    scope.launch { settleSheet(velocityY) }
+                }
+            )
+
+            // Opaque cream Draggable Bottom Sheet surface
+            Surface(
+                shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
+                color = sheetBg,
+                border = if (topCornerRadius > 1.dp) BorderStroke(1.5.dp, sheetBorder) else null,
+                shadowElevation = 16.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(displayedHeight)
+                    .graphicsLayer { translationY = slideY }
+                    .nestedScroll(nestedDragConnection)
             ) {
-                // Opaque bottom-anchored sheet
-                Surface(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    color = sheetBg,
-                    border = BorderStroke(1.5.dp, sheetBorder),
-                    shadowElevation = 12.dp,
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp)
+                        .fillMaxSize()
+                        .navigationBarsPadding()
                 ) {
+                    // Always-draggable top grip handle + header row
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp)
+                            .padding(top = expandedStatusTop)
+                            .sheetVerticalDrag(enabled = true)
+                            .padding(top = 10.dp, bottom = 6.dp, start = 20.dp, end = 20.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(46.dp)
+                                .height(5.dp)
+                                .clip(CircleShape)
+                                .background(sheetMuted.copy(alpha = 0.36f))
+                                .clickable(role = Role.Button) {
+                                    onUserInteracted()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    animateSheetTo(if (isExpanded) halfFraction else fullFraction)
+                                }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = chipBg,
+                                border = BorderStroke(1.dp, sheetBorder)
+                            ) {
+                                Text(
+                                    text = MindyStrings.breakEyebrow(language, tone).uppercase(),
+                                    color = sheetMuted,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = chipBg.copy(alpha = 0.8f),
+                                border = BorderStroke(1.dp, sheetBorder.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        onUserInteracted()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        animateSheetTo(if (isExpanded) halfFraction else fullFraction)
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = MindyStrings.breakExpandAction(isExpanded, language),
+                                        color = sheetInk,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Canvas(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .graphicsLayer { rotationZ = expandProgress * 180f }
+                                    ) {
+                                        val p = Path().apply {
+                                            moveTo(size.width * 0.2f, size.height * 0.65f)
+                                            lineTo(size.width * 0.5f, size.height * 0.30f)
+                                            lineTo(size.width * 0.8f, size.height * 0.65f)
+                                        }
+                                        drawPath(
+                                            path = p,
+                                            color = sheetInk,
+                                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Scrollable main content stage (drags sheet directly unless expanded content overflows)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .sheetVerticalDrag(enabled = !isExpanded || bodyScroll.maxValue == 0)
+                            .verticalScroll(bodyScroll, enabled = isExpanded && bodyScroll.maxValue > 0)
+                            .padding(horizontal = 24.dp, vertical = 6.dp)
+                    ) {
+                        // Animated Mascot Halo Stage
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(mascotSize + 24.dp)
+                                .clip(CircleShape)
+                                .background(chipBg.copy(alpha = 0.72f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    onUserInteracted()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    tapPulse++
+                                }
+                                .padding(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(mascotSize)
+                                    .graphicsLayer {
+                                        scaleX = mindyScale.value
+                                        scaleY = mindyScale.value
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MindScrollRiveAsset(
+                                    rawResName = "mindy_break",
+                                    artboardName = MindScrollRiveArtboards.BREAK_MINDY,
+                                    viewModelName = "BreakMindyVM",
+                                    playing = !reducedMotion || acceptPulse > 0 || declinePulse > 0 || tapPulse > 0,
+                                    modifier = Modifier.fillMaxSize(),
+                                    bindContent = { vmi ->
+                                        LaunchedEffect(vmi, propIndex, reducedMotion) {
+                                            vmi.setNumber("prop", propIndex.toFloat())
+                                            vmi.setBoolean("reducedMotion", reducedMotion)
+                                        }
+                                        LaunchedEffect(vmi, enterPulse, tapPulse) {
+                                            if (enterPulse + tapPulse > 0) vmi.fireTrigger("enter")
+                                        }
+                                        LaunchedEffect(vmi, acceptPulse) {
+                                            if (acceptPulse > 0) vmi.fireTrigger("accept")
+                                        }
+                                        LaunchedEffect(vmi, declinePulse) {
+                                            if (declinePulse > 0) vmi.fireTrigger("decline")
+                                        }
+                                    },
+                                    fallbackContent = {
+                                        MindyVectorFallback(
+                                            mood = if (declinePulse > 0) 35f else 4f,
+                                            size = mascotSize * 0.94f,
+                                            proudOverride = acceptPulse > 0 || timerActive,
+                                            bobPulse = enterPulse + acceptPulse + tapPulse,
+                                            gigglePulse = tapPulse,
+                                            sparklePulse = acceptPulse + tapPulse,
+                                            shrugPulse = declinePulse,
+                                            reducedMotion = reducedMotion,
+                                            showPropIndex = propIndex
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
                         AnimatedContent(
                             targetState = timerActive,
                             transitionSpec = {
@@ -837,25 +1240,20 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                             if (!inCountdown) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = MindyStrings.breakEyebrow(language, tone).uppercase(),
-                                        color = sheetMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Text(
                                         text = titleText,
                                         color = sheetInk,
-                                        fontSize = 20.sp,
+                                        fontSize = (22f + 4f * expandProgress).sp,
+                                        lineHeight = (28f + 5f * expandProgress).sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center,
-                                        maxLines = 3,
+                                        maxLines = if (isExpanded) 6 else 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
+
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -863,7 +1261,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                         Text(
                                             text = reasonText,
                                             color = sheetMuted,
-                                            fontSize = 13.sp,
+                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Surface(
@@ -881,62 +1279,97 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    val doItInteraction = remember { MutableInteractionSource() }
-                                    Button(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            acceptPulse++
-                                            timerActive = true
-                                            onAcceptStarted()
-                                        },
-                                        interactionSource = doItInteraction,
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = actionFill,
-                                            contentColor = androidx.compose.ui.graphics.Color.White
-                                        ),
-                                        contentPadding = PaddingValues(vertical = 14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(56.dp)
-                                            .mindScrollChunkyPress(doItInteraction, reducedMotion = reducedMotion)
-                                    ) {
-                                        Text(
-                                            text = MindyStrings.breakDoIt(language),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    TextButton(
-                                        onClick = {
-                                            if (!dismissed) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                declinePulse++
-                                                scope.launch {
-                                                    if (!reducedMotion) delay(120L)
-                                                    dismissed = true
-                                                    if (!reducedMotion) delay(220L)
-                                                    onDeclineFinished()
+                                    // Expanded full-screen context section
+                                    if (expandProgress > 0.12f) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 10.dp)
+                                                .graphicsLayer { alpha = ((expandProgress - 0.12f) / 0.45f).coerceIn(0f, 1f) }
+                                        ) {
+                                            if (extraMessage != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    color = chipBg.copy(alpha = 0.72f),
+                                                    border = BorderStroke(1.dp, sheetBorder),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = extraMessage,
+                                                        color = sheetInk,
+                                                        fontSize = 15.sp,
+                                                        lineHeight = 22.sp,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.padding(16.dp)
+                                                    )
                                                 }
                                             }
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                    ) {
-                                        Text(
-                                            text = MindyStrings.breakNotNow(language),
-                                            color = sheetInk,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+
+                                            Surface(
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = chipBg.copy(alpha = 0.55f),
+                                                border = BorderStroke(1.dp, sheetBorder.copy(alpha = 0.8f)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                                ) {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Text(
+                                                            text = MindyStrings.breakSessionLabel(language),
+                                                            color = sheetMuted,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = 0.7.sp
+                                                        )
+                                                        Text(
+                                                            text = "${sessionReels.coerceAtLeast(1)} reels",
+                                                            color = sheetInk,
+                                                            fontSize = 18.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(1.dp)
+                                                            .height(34.dp)
+                                                            .background(sheetBorder)
+                                                    )
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Text(
+                                                            text = "ELAPSED",
+                                                            color = sheetMuted,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = 0.7.sp
+                                                        )
+                                                        Text(
+                                                            text = TimeFormat.formatDuration(sessionElapsedMs.coerceAtLeast(60_000L)),
+                                                            color = sheetInk,
+                                                            fontSize = 18.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = MindyStrings.breakDragCue(isExpanded, language),
+                                        color = sheetMuted.copy(alpha = 0.78f),
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             } else {
-                                // Countdown ring state after "Do it"
+                                // Countdown ring state inside draggable sheet after "Do it"
                                 val totalSeconds = durationMin * 60
                                 var remainingSeconds by remember { mutableIntStateOf(totalSeconds) }
                                 LaunchedEffect(Unit) {
@@ -944,10 +1377,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                         delay(1_000L)
                                         remainingSeconds--
                                     }
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    dismissed = true
-                                    if (!reducedMotion) delay(220L)
-                                    onBreakFinished(durationMin)
+                                    completeAndClose()
                                 }
                                 val ringFraction by animateFloatAsState(
                                     targetValue = remainingSeconds.toFloat() / totalSeconds.coerceAtLeast(1).toFloat(),
@@ -960,19 +1390,19 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = MindyStrings.breakTimerTitle(language, tone),
                                         color = sheetInk,
-                                        fontSize = 18.sp,
+                                        fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(116.dp)
+                                            .size((124f + 24f * expandProgress).dp)
                                             .semantics { contentDescription = "Break countdown $formattedClock" }
                                     ) {
                                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -981,45 +1411,20 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                                 startAngle = 0f,
                                                 sweepAngle = 360f,
                                                 useCenter = false,
-                                                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                                                style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
                                             )
                                             drawArc(
                                                 color = actionFill,
                                                 startAngle = -90f,
                                                 sweepAngle = 360f * ringFraction.coerceIn(0f, 1f),
                                                 useCenter = false,
-                                                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                                                style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
                                             )
                                         }
                                         Text(
                                             text = formattedClock,
                                             color = sheetInk,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            scope.launch {
-                                                dismissed = true
-                                                if (!reducedMotion) delay(220L)
-                                                onBreakFinished(durationMin)
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = actionFill,
-                                            contentColor = androidx.compose.ui.graphics.Color.White
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(56.dp)
-                                    ) {
-                                        Text(
-                                            text = MindyStrings.breakIDidIt(language),
-                                            fontSize = 16.sp,
+                                            fontSize = 26.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1027,48 +1432,128 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                             }
                         }
                     }
-                }
 
-                // BreakMindy (~96dp) peeking over top sheet edge
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .size(width = 164.dp, height = 96.dp)
-                        .graphicsLayer {
-                            scaleX = mindyScale.value
-                            scaleY = mindyScale.value
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    MindScrollRiveAsset(
-                        rawResName = "mindy_break",
-                        artboardName = MindScrollRiveArtboards.BREAK_MINDY,
-                        viewModelName = "BreakMindyVM",
-                        playing = !reducedMotion || acceptPulse > 0 || declinePulse > 0,
-                        modifier = Modifier.fillMaxSize(),
-                        bindContent = { vmi ->
-                            LaunchedEffect(vmi, propIndex, reducedMotion) {
-                                vmi.setNumber("prop", propIndex.toFloat())
-                                vmi.setBoolean("reducedMotion", reducedMotion)
+                    // Sticky bottom actions bar
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 18.dp)
+                    ) {
+                        if (!timerActive) {
+                            val doItInteraction = remember { MutableInteractionSource() }
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    acceptPulse++
+                                    timerActive = true
+                                    onAcceptStarted()
+                                },
+                                interactionSource = doItInteraction,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = actionFill,
+                                    contentColor = androidx.compose.ui.graphics.Color.White
+                                ),
+                                contentPadding = PaddingValues(vertical = 14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .mindScrollChunkyPress(doItInteraction, reducedMotion = reducedMotion)
+                            ) {
+                                Text(
+                                    text = MindyStrings.breakDoIt(language),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            LaunchedEffect(vmi, enterPulse) { if (enterPulse > 0) vmi.fireTrigger("enter") }
-                            LaunchedEffect(vmi, acceptPulse) { if (acceptPulse > 0) vmi.fireTrigger("accept") }
-                            LaunchedEffect(vmi, declinePulse) { if (declinePulse > 0) vmi.fireTrigger("decline") }
-                        },
-                        fallbackContent = {
-                            MindyVectorFallback(
-                                mood = 0f,
-                                size = 92.dp,
-                                proudOverride = acceptPulse > 0,
-                                bobPulse = enterPulse + acceptPulse,
-                                sparklePulse = acceptPulse,
-                                reducedMotion = reducedMotion,
-                                showPropIndex = propIndex
-                            )
+
+                            TextButton(
+                                onClick = { declineAndClose() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(
+                                    text = MindyStrings.breakNotNow(language),
+                                    color = sheetInk,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = { completeAndClose() },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = actionFill,
+                                    contentColor = androidx.compose.ui.graphics.Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                            ) {
+                                Text(
+                                    text = MindyStrings.breakIDidIt(language),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    private class SheetOverlayRootView(context: Context) : FrameLayout(context) {
+        var onBackRequested: (() -> Boolean)? = null
+
+        private val backCallback: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback {
+                onBackRequested?.invoke()
+            }
+        } else {
+            null
+        }
+
+        init {
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            requestFocus()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val cb = backCallback as? OnBackInvokedCallback ?: return
+                runCatching {
+                    findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        cb
                     )
                 }
             }
+        }
+
+        override fun onDetachedFromWindow() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val cb = backCallback as? OnBackInvokedCallback
+                if (cb != null) {
+                    runCatching {
+                        findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(cb)
+                    }
+                }
+            }
+            super.onDetachedFromWindow()
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                if (onBackRequested?.invoke() == true) return true
+            }
+            return super.dispatchKeyEvent(event)
         }
     }
 

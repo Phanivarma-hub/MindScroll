@@ -203,7 +203,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         if (ocrScheduler == null) {
             val capturer = AccessibilityScreenshotOcr(
                 service = this,
-                isOverlayBlocking = { guidanceCardController?.isNudgeShowing == true }
+                isOverlayBlocking = { guidanceCardController?.isShowing == true }
             )
             val scheduler = OcrCheckpointScheduler(repository, capturer)
             screenshotOcr = capturer
@@ -369,14 +369,14 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                if (watched && guidanceCardController?.isNudgeShowing != true) {
+                if (watched && guidanceCardController?.isShowing != true) {
                     recordScroll(event, packageName, timestamp)
                 }
             }
 
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (watched && guidanceCardController?.isNudgeShowing != true) {
+                if (watched && guidanceCardController?.isShowing != true) {
                     dumpTreeIfAllowed(packageName, timestamp)
                     ReelTracker.onWindowChanged(packageName)
                 }
@@ -765,11 +765,11 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                             }
                         }
                         val reelsPkg = ReelTracker.reelsPackage.value
-                        // Clicking or focusing our own full-screen nudge overlay shifts
-                        // rootInActiveWindow to MindScroll; do not treat that as leaving Reels.
+                        // Clicking or focusing our own overlay card/sheet shifts rootInActiveWindow
+                        // to MindScroll; do not treat that as leaving Reels.
                         val isOwnOverlay = rootPkg == this@ScrollWatcherService.packageName &&
                             (activeWindowType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
-                                guidanceCardController?.isNudgeShowing == true)
+                                guidanceCardController?.isShowing == true)
                         if (!rootPkg.isNullOrBlank() &&
                             rootPkg != reelsPkg &&
                             !isOwnOverlay &&

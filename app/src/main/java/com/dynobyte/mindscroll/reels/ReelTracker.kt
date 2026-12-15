@@ -311,6 +311,9 @@ object ReelTracker {
             onCollectionDisabled()
             return
         }
+        if (_inReelsMode.value) {
+            AppPrefs.syncDailyReelDate()
+        }
         if (sessionActive || _inReelsMode.value) {
             publishStats()
         }
@@ -542,6 +545,7 @@ object ReelTracker {
         lastStatsPackage = packageName
         cancelSessionEndCheck()
         lastModeOffElapsed = null
+        AppPrefs.syncDailyReelDate()
 
         if (!sessionActive) {
             startSession(nowElapsed, nowEpoch)
@@ -898,6 +902,7 @@ object ReelTracker {
             return
         }
         sessionCount++
+        AppPrefs.incrementDailyReelCount()
         when (direction) {
             ReelDirection.FORWARD -> sessionForward++
             ReelDirection.BACK -> sessionBack++
