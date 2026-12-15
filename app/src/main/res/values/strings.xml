@@ -1,5 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MindScroll Base</string>
-    <string name="accessibility_service_label">MindScroll Base collector</string>
-    <string name="accessibility_service_description">Captures scroll and visible text events from the apps you explicitly watch. Data stays on this device and is kept for 24 hours. Password fields, keyboard windows, and MindScroll itself are skipped.</string>
+    <string name="app_name">MindScroll</string>
+    <string name="accessibility_service_label">MindScroll Scroll Watcher</string>
+    <string name="accessibility_service_description">Detects infinite scrolling in selected short-form video apps and shows gentle breaks on-device.</string>
+
+    <!-- Break Suggestion Sheet (P2) -->
+    <string name="break_eyebrow_supportive">Mindy\u2019s idea</string>
+    <string name="break_eyebrow_sarcastic">Mindy\u2019s nudge</string>
+    <string name="break_eyebrow_minimal">Suggested break</string>
+    <string name="break_cta_do_it">Do it</string>
+    <string name="break_cta_not_now">Not now</string>
+    <string name="break_cta_i_did_it">I did it</string>
+    <string name="break_cta_close">Close</string>
+    <string name="break_reason_format">%1$d reels in %2$d min</string>
+    <string name="break_duration_format">%1$d min</string>
+    <string name="break_timer_title">Taking a breather</string>
+    <string name="break_timer_subtitle">Step away whenever you\u2019re ready</string>
+    <string name="profile_take_home_title">Take me home on break</string>
+    <string name="profile_take_home_subtitle">Go to your phone home screen when you tap Do it</string>
 </resources>

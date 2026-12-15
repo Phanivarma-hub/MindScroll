@@ -2,13 +2,17 @@ package com.dynobyte.mindscroll.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,16 +68,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.data.AppUsageSummary
 import com.dynobyte.mindscroll.data.WatchedApps
+import com.dynobyte.mindscroll.overlay.BreakCardHelper
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.ConfettiBurstOverlay
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
+import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
+import com.dynobyte.mindscroll.ui.designsystem.MindyStrings
+import com.dynobyte.mindscroll.ui.designsystem.MindyVectorFallback
+import com.dynobyte.mindscroll.ui.designsystem.UiCheckPopFallback
+import com.dynobyte.mindscroll.ui.designsystem.drawSparkFourPoint
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
+import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
@@ -93,6 +113,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.PackageLabels
 import com.dynobyte.mindscroll.util.TimeFormat
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val GoalBedtimeOptions = listOf(
     21 to "9 PM",
@@ -125,18 +146,23 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
 
+    val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
+    val totalSparks by viewModel.totalSparks.collectAsStateWithLifecycle()
+    val preferredLanguage by viewModel.preferredLanguage.collectAsStateWithLifecycle()
+    var showStreakSheet by remember { mutableStateOf(false) }
+
     val reducedMotion = rememberReducedMotion()
     val targetMs = targetMinutes.coerceAtLeast(15) * 60_000L
     val progress = (dashboard.effectiveTotalDurationMs.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
     val overTarget = dashboard.effectiveTotalDurationMs > targetMs
 
-    val headerBadge = remember(multiDayTrends.last7Days, targetMs) {
+    val headerBadge = remember(sparkStreak, multiDayTrends.last7Days, targetMs, preferredLanguage) {
         val activeDays = multiDayTrends.last7Days.filter { it.durationMs > 0L }
-        if (activeDays.isEmpty()) {
-            "Day 1 ready"
-        } else {
-            val metDays = activeDays.count { it.durationMs <= targetMs }
-            "$metDays/${activeDays.size} days met"
+        when {
+            sparkStreak.brokenFromPriorStreak -> MindyStrings.brokenStreakMessage(preferredLanguage)
+            sparkStreak.currentStreak > 0 -> "${sparkStreak.currentStreak}d streak · ${sparkStreak.metDaysInWindow}/${sparkStreak.activeDaysInWindow} met"
+            activeDays.isEmpty() -> "Day 1 ready"
+            else -> "${sparkStreak.metDaysInWindow}/${sparkStreak.activeDaysInWindow} days met"
         }
     }
 
@@ -166,18 +192,33 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 )
                 Surface(
                     shape = RoundedCornerShape(MindScrollRadii.pill),
-                    color = MindScrollLimeContainer
+                    color = if (sparkStreak.currentStreak > 0) MindScrollAmberContainer else MindScrollLimeContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(MindScrollRadii.pill))
+                        .clickable(role = Role.Button) { showStreakSheet = true }
                 ) {
-                    Text(
-                        text = headerBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MindScrollOnLimeContainer,
+                    Row(
                         modifier = Modifier.padding(
                             horizontal = MindScrollSpacing.md,
                             vertical = MindScrollSpacing.xs
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Canvas(modifier = Modifier.size(12.dp)) {
+                            drawSparkFourPoint(
+                                center = center,
+                                radius = size.minDimension * 0.48f,
+                                color = if (sparkStreak.currentStreak > 0) MindScrollAmber else MindScrollLime
+                            )
+                        }
+                        Text(
+                            text = headerBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (sparkStreak.currentStreak > 0) MindScrollOnAmberContainer else MindScrollOnLimeContainer
                         )
-                    )
+                    }
                 }
             }
         }
@@ -192,6 +233,7 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 bedtimeHour = bedtimeHour,
                 personality = personality,
                 humorEnabled = humorEnabled,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 onChangeMinutes = viewModel::setDailyUsageTargetMinutes,
                 onSelectBedtime = viewModel::setBedtimeHour,
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
@@ -227,9 +269,20 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 hasLateNight = lateNight.hasData,
                 bedtimeHour = bedtimeHour,
                 hasTodayData = dashboard.effectiveTotalDurationMs > 0L,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
             )
         }
+    }
+
+    if (showStreakSheet) {
+        StreakWeekSheet(
+            streakSummary = sparkStreak,
+            totalSparks = totalSparks,
+            language = preferredLanguage,
+            personality = personality,
+            onDismiss = { showStreakSheet = false }
+        )
     }
 }
 
@@ -242,11 +295,13 @@ private fun GoalLimitsHeroCard(
     bedtimeHour: Int,
     personality: String,
     humorEnabled: Boolean,
+    nightcapUnlocked: Boolean,
     onChangeMinutes: (Int) -> Unit,
     onSelectBedtime: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = rememberReducedMotion()
+    val haptics = LocalHapticFeedback.current
     var reactionTick by remember { mutableIntStateOf(0) }
 
     val mindyMood = remember(targetMinutes) {
@@ -255,6 +310,20 @@ private fun GoalLimitsHeroCard(
             targetMinutes <= 150 -> MindyExpression.HAPPY
             targetMinutes <= 240 -> MindyExpression.CURIOUS
             else -> MindyExpression.SAD
+        }
+    }
+    val heroPose = remember(targetMinutes) {
+        when {
+            targetMinutes <= 75 -> 2 // tight -> determined
+            targetMinutes <= 150 -> 1 // balanced -> proud
+            else -> 3 // loose -> relaxed
+        }
+    }
+    val heroMoodScore = remember(targetMinutes) {
+        when {
+            targetMinutes <= 75 -> 38f
+            targetMinutes <= 150 -> 16f
+            else -> 6f
         }
     }
     val mindyQuip = remember(targetMinutes, personality, humorEnabled) {
@@ -290,11 +359,25 @@ private fun GoalLimitsHeroCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MindScrollAmber
                 )
-                Text(
-                    text = formatTargetHoursMinutes(targetMinutes),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = MindScrollTextPrimary
-                )
+                AnimatedContent(
+                    targetState = targetMinutes,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val dir = if (targetState >= initialState) 1 else -1
+                            (slideInVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS, easing = MindScrollEasings.Standard)) { dir * it / 2 } + fadeIn(tween(110))) togetherWith
+                                (slideOutVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS, easing = MindScrollEasings.Standard)) { -dir * it / 2 } + fadeOut(tween(90)))
+                        }
+                    },
+                    label = "goalTargetOdometer"
+                ) { mins ->
+                    Text(
+                        text = formatTargetHoursMinutes(mins),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MindScrollTextPrimary
+                    )
+                }
                 Text(
                     text = if (todayDurationMs > 0L) {
                         "${TimeFormat.formatDuration(todayDurationMs)} today"
@@ -306,13 +389,14 @@ private fun GoalLimitsHeroCard(
                 )
             }
 
-            MindyMascot(
-                expression = mindyMood,
-                size = 86.dp,
-                showAccentRing = true,
-                ambientFloat = true,
-                interactive = true,
-                reactionTick = reactionTick,
+            MindyCoreView(
+                mood = heroMoodScore,
+                size = 90.dp,
+                persona = personaCodeFor(personality),
+                pose = heroPose,
+                nightcap = nightcapUnlocked,
+                giggleTick = reactionTick,
+                useAvatarFrame = true,
                 onTap = { reactionTick++ }
             )
         }
@@ -370,6 +454,7 @@ private fun GoalLimitsHeroCard(
             onValueChange = { raw ->
                 val snapped = ((raw / 15f).roundToInt() * 15).coerceIn(30, 300)
                 if (snapped != targetMinutes) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onChangeMinutes(snapped)
                     if (snapped % 60 == 0) reactionTick++
                 }
@@ -392,6 +477,7 @@ private fun GoalLimitsHeroCard(
             MindScrollSecondaryButton(
                 text = "-15m",
                 onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onChangeMinutes(targetMinutes - 15)
                     reactionTick++
                 },
@@ -401,6 +487,7 @@ private fun GoalLimitsHeroCard(
             MindScrollSecondaryButton(
                 text = "+15m",
                 onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onChangeMinutes(targetMinutes + 15)
                     reactionTick++
                 },
@@ -469,6 +556,8 @@ private fun OfflineSwapsCard(
     var showAddDrawer by remember { mutableStateOf(false) }
     var customInput by remember { mutableStateOf("") }
     var customError by remember { mutableStateOf<String?>(null) }
+    var previewPropIndex by remember { mutableIntStateOf(0) }
+    var propReplayKey by remember { mutableIntStateOf(0) }
     val reducedMotion = rememberReducedMotion()
 
     MindScrollCard(
@@ -481,11 +570,40 @@ private fun OfflineSwapsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Offline swap ideas",
-                style = MaterialTheme.typography.titleMedium,
-                color = MindScrollTextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MindScrollRiveAsset(
+                    rawResName = "mindy_break",
+                    artboardName = MindScrollRiveArtboards.BREAK_MINDY,
+                    viewModelName = "BreakMindyVM",
+                    playing = !reducedMotion,
+                    replayKey = propReplayKey,
+                    modifier = Modifier.size(38.dp),
+                    bindContent = { vmi ->
+                        LaunchedEffect(vmi, previewPropIndex, propReplayKey, reducedMotion) {
+                            vmi.setNumber("prop", previewPropIndex.toFloat())
+                            vmi.setBoolean("reducedMotion", reducedMotion)
+                            vmi.fireTrigger("enter")
+                        }
+                    },
+                    fallbackContent = {
+                        MindyVectorFallback(
+                            mood = 10f,
+                            size = 36.dp,
+                            showPropIndex = previewPropIndex,
+                            bobPulse = propReplayKey,
+                            reducedMotion = reducedMotion
+                        )
+                    }
+                )
+                Text(
+                    text = "Offline swap ideas",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MindScrollTextPrimary
+                )
+            }
             Surface(
                 shape = RoundedCornerShape(MindScrollRadii.pill),
                 color = MindScrollAmberContainer,
@@ -514,7 +632,11 @@ private fun OfflineSwapsCard(
                     label = item,
                     selected = selectedAlternatives.contains(item),
                     accentColor = MindScrollAmber,
-                    onClick = { onToggleAlternative(item) }
+                    onClick = {
+                        previewPropIndex = BreakCardHelper.mapActivityToBreakProp(item)
+                        propReplayKey++
+                        onToggleAlternative(item)
+                    }
                 )
             }
         }
@@ -712,9 +834,27 @@ private fun TrackedAppsCard(
                             )
                         }
                     }
+                    val squashX = remember { Animatable(1f) }
+                    val squashY = remember { Animatable(1f) }
+                    LaunchedEffect(isSelected, reducedMotion) {
+                        if (!reducedMotion) {
+                            launch {
+                                squashX.snapTo(1.14f)
+                                squashX.animateTo(1f, MindScrollSprings.Pop)
+                            }
+                            launch {
+                                squashY.snapTo(0.86f)
+                                squashY.animateTo(1f, MindScrollSprings.Pop)
+                            }
+                        }
+                    }
                     Switch(
                         checked = isSelected,
                         onCheckedChange = { onToggleWatched(pkg) },
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = squashX.value
+                            scaleY = squashY.value
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = MindScrollOnAmber,
                             checkedTrackColor = MindScrollAmber,
@@ -780,6 +920,7 @@ private fun GoalMilestoneCard(
     hasLateNight: Boolean,
     bedtimeHour: Int,
     hasTodayData: Boolean,
+    nightcapUnlocked: Boolean,
     modifier: Modifier = Modifier
 ) {
     val boundaryIntact = !hasLateNight && hasTodayData
@@ -822,11 +963,13 @@ private fun GoalMilestoneCard(
                     horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MindyMascot(
-                        expression = mood,
-                        size = 52.dp,
-                        showAccentRing = true,
-                        reactionTick = confettiTick
+                    MindyCoreView(
+                        mood = if (boundaryIntact) 10f else 25f,
+                        size = 56.dp,
+                        pose = 5,
+                        nightcap = nightcapUnlocked,
+                        giggleTick = confettiTick,
+                        useAvatarFrame = true
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -841,10 +984,24 @@ private fun GoalMilestoneCard(
                         )
                     }
                 }
-                Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = title,
-                    tint = badgeColor
+                val reduced = rememberReducedMotion()
+                MindScrollRiveAsset(
+                    rawResName = "mindy_ui",
+                    artboardName = MindScrollRiveArtboards.UI_CHECK_POP,
+                    viewModelName = "UiIconsVM",
+                    playing = !reduced,
+                    replayKey = if (boundaryIntact) 1 else 0,
+                    modifier = Modifier.size(26.dp),
+                    bindContent = { vmi ->
+                        LaunchedEffect(vmi, boundaryIntact, reduced) {
+                            vmi.setBoolean("checked", boundaryIntact)
+                            vmi.setBoolean("reducedMotion", reduced)
+                            if (boundaryIntact) vmi.fireTrigger("check")
+                        }
+                    },
+                    fallbackContent = {
+                        UiCheckPopFallback(checked = boundaryIntact, size = 24.dp)
+                    }
                 )
             }
         }

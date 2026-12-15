@@ -3,6 +3,7 @@ package com.dynobyte.mindscroll.ui
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,8 +81,10 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveStage
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
+import com.dynobyte.mindscroll.ui.designsystem.UiCheckPopFallback
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.screens.DevDiagnosticEntries
@@ -93,12 +96,14 @@ import com.dynobyte.mindscroll.ui.screens.OnboardingScreen
 import com.dynobyte.mindscroll.ui.screens.PrivacyCenterScreen
 import com.dynobyte.mindscroll.ui.screens.ProfileScreen
 import com.dynobyte.mindscroll.ui.screens.ReelsScreen
+import com.dynobyte.mindscroll.ui.screens.RewardScreen
 import com.dynobyte.mindscroll.ui.screens.SessionDetailScreen
 import com.dynobyte.mindscroll.ui.screens.SessionsScreen
 import com.dynobyte.mindscroll.ui.screens.StatusScreen
 import com.dynobyte.mindscroll.ui.screens.TestMatrixScreen
 import com.dynobyte.mindscroll.ui.screens.TextInspectorScreen
 import com.dynobyte.mindscroll.ui.screens.TrendsScreen
+import com.dynobyte.mindscroll.ui.screens.WeeklyRecapSheet
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
@@ -216,27 +221,35 @@ fun MindScrollRoot(
         }
     }
 
-    Scaffold(
-        containerColor = MindScrollBackground,
-        bottomBar = {
-            when {
-                isDevRoute -> {
-                    DevDiagnosticsBar(
-                        currentRoute = currentRoute,
-                        onBackToProfile = ::returnToProfile,
-                        onSelectDevRoute = ::openDevRoute
-                    )
-                }
-                isFullFocusRoute -> Unit
-                else -> {
-                    MainNavigationBar(
-                        currentRoute = currentRoute,
-                        onSelectRoute = ::navigateMainTab
-                    )
+    val activeReward by viewModel.activeReward.collectAsStateWithLifecycle()
+    val weeklyRecap by viewModel.weeklyRecap.collectAsStateWithLifecycle()
+    val preferredLanguage by viewModel.preferredLanguage.collectAsStateWithLifecycle()
+    val reminderPersonality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
+    val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MindScrollBackground,
+            bottomBar = {
+                when {
+                    isDevRoute -> {
+                        DevDiagnosticsBar(
+                            currentRoute = currentRoute,
+                            onBackToProfile = ::returnToProfile,
+                            onSelectDevRoute = ::openDevRoute
+                        )
+                    }
+                    isFullFocusRoute -> Unit
+                    else -> {
+                        MainNavigationBar(
+                            currentRoute = currentRoute,
+                            todayGoalMet = sparkStreak.todayMet,
+                            onSelectRoute = ::navigateMainTab
+                        )
+                    }
                 }
             }
-        }
-    ) { padding ->
+        ) { padding ->
         NavHost(
             navController = navController,
             startDestination = "home",
@@ -371,11 +384,30 @@ fun MindScrollRoot(
             composable("dev/logs") { LogsExportScreen(viewModel) }
         }
     }
+
+        activeReward?.let { rewardEntry ->
+            RewardScreen(
+                reward = rewardEntry,
+                language = preferredLanguage,
+                tone = reminderPersonality,
+                onDismiss = viewModel::dismissActiveReward
+            )
+        } ?: weeklyRecap?.let { recapData ->
+            WeeklyRecapSheet(
+                recap = recapData,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
+                personality = reminderPersonality,
+                language = preferredLanguage,
+                onDismiss = viewModel::dismissWeeklyRecap
+            )
+        }
+    }
 }
 
 @Composable
 private fun MainNavigationBar(
     currentRoute: String,
+    todayGoalMet: Boolean,
     onSelectRoute: (String) -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -384,6 +416,18 @@ private fun MainNavigationBar(
         currentRoute == destination.route ||
             (destination.route == "profile" && currentRoute == "privacy_center")
     }.coerceAtLeast(0)
+
+    val stretchProgress = remember { Animatable(0f) }
+    var previousIndex by remember { mutableStateOf(selectedIndex) }
+    LaunchedEffect(selectedIndex, reducedMotion) {
+        if (selectedIndex != previousIndex && !reducedMotion) {
+            previousIndex = selectedIndex
+            stretchProgress.snapTo(1f)
+            stretchProgress.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 360f))
+        } else {
+            previousIndex = selectedIndex
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -426,11 +470,15 @@ private fun MainNavigationBar(
                             label = "dockPillSlide"
                         )
 
-                        // Sliding Amber 3D active pill indicator
+                        // Sliding Amber 3D active pill indicator with horizontal stretch during motion
+                        val extraStretch = (12f * stretchProgress.value).dp
+                        val indicatorWidth = slotWidth + extraStretch
+                        val centeredOffset = (indicatorOffset - extraStretch / 2)
+                            .coerceIn(0.dp, (maxWidth - indicatorWidth).coerceAtLeast(0.dp))
                         Box(
                             modifier = Modifier
-                                .offset(x = indicatorOffset)
-                                .width(slotWidth)
+                                .offset(x = centeredOffset)
+                                .width(indicatorWidth)
                                 .fillMaxHeight()
                                 .clip(pillShape)
                                 .background(MindScrollAmberLip)
@@ -484,17 +532,43 @@ private fun MainNavigationBar(
                                     ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = destination.label,
-                                        tint = contentColor,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
+                                    if (destination.route == "goals" && todayGoalMet) {
+                                        MindScrollRiveAsset(
+                                            rawResName = "mindy_ui",
+                                            artboardName = MindScrollRiveArtboards.UI_CHECK_POP,
+                                            viewModelName = "UiIconsVM",
+                                            playing = !reducedMotion,
+                                            replayKey = 1,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .graphicsLayer {
+                                                    scaleX = iconScale
+                                                    scaleY = iconScale
+                                                },
+                                            bindContent = { vmi ->
+                                                LaunchedEffect(vmi, todayGoalMet, reducedMotion) {
+                                                    vmi.setBoolean("checked", true)
+                                                    vmi.setBoolean("reducedMotion", reducedMotion)
+                                                    vmi.fireTrigger("check")
+                                                }
+                                            },
+                                            fallbackContent = {
+                                                UiCheckPopFallback(checked = true, size = 18.dp)
                                             }
-                                    )
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = destination.icon,
+                                            contentDescription = destination.label,
+                                            tint = contentColor,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .graphicsLayer {
+                                                    scaleX = iconScale
+                                                    scaleY = iconScale
+                                                }
+                                        )
+                                    }
                                     Text(
                                         text = destination.label,
                                         style = MaterialTheme.typography.labelSmall,

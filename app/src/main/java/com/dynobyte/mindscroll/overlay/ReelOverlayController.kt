@@ -1,129 +1,198 @@
 package com.dynobyte.mindscroll.overlay
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import com.dynobyte.mindscroll.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
+import com.dynobyte.mindscroll.ui.designsystem.MindyVectorFallback
+import com.dynobyte.mindscroll.ui.designsystem.computeContinuousMood
+import com.dynobyte.mindscroll.ui.designsystem.formatPillDuration
+import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
+import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
+import com.dynobyte.mindscroll.ui.designsystem.moodBandFor
+import com.dynobyte.mindscroll.ui.designsystem.pillProgressToNextTen
 import com.dynobyte.mindscroll.util.AppPrefs
-import kotlin.math.abs
+import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 private const val TAG = "MS_R"
 
-// Warm cream pill palette with progressive border tints as reel count climbs.
-private const val COLOR_CREAM = 0xFFFFE9C7.toInt()
-private const val COLOR_BORDER = 0xFFF5CFA0.toInt()
-private const val COLOR_BORDER_AMBER = 0xFFE8B26A.toInt()
-private const val COLOR_BORDER_CORAL = 0xFFE0917A.toInt()
-private const val COLOR_BORDER_RED = 0xFFD97C7C.toInt()
-private const val COLOR_TEXT = 0xFF5A3A1E.toInt()
+private val PillCream = Color(0xFFFFE9C7)
+private val PillInk = Color(0xFF5A3A1E)
+private val PillMuted = Color(0xFF8A6A4A)
+private val PillTrack = Color(0x408A6A4A)
+private val PillContrastRim = Color(0x555A3A1E)
+private val PillAmber = Color(0xFFE8B26A)
+private val PillCoral = Color(0xFFF28F9B)
 
-private const val LONG_PRESS_MS = 650L
-private const val DRAG_SLOP_PX = 12f
-private const val TOP_MARGIN_DP = 8
-private const val PILL_STROKE_DP = 1.5f
-private const val PILL_MIN_WIDTH_DP = 104
-private const val MASCOT_SIZE_DP = 42
-private const val COUNT_TEXT_SP = 25f
+private const val IDLE_DIM_DELAY_MS = 3_000L
+private const val EXPANDED_DURATION_MS = 3_000L
+private const val SNOOZE_15_MIN_MS = 15L * 60_000L
 
 /**
- * Floating top-center reel count pill hosted by the accessibility service.
- * Displays only the Mindy mascot (stepping through progressively worse expressions as
- * sessionCount increases) and the numeric session reel count. Uses TYPE_ACCESSIBILITY_OVERLAY
- * by default and falls back to TYPE_APPLICATION_OVERLAY only when enabled and permitted.
- * All window mutations happen on the main thread.
+ * Floating reel counter pill hosted inside `ScrollWatcherService` via a `ComposeView` with an
+ * explicit [OverlayLifecycleOwner]. Displays Mindy's continuous mood, a progress border toward the
+ * next 10-reel break card, 140ms odometer count rolls, every-5 sparkles, fast-skip dizzy bursts,
+ * 3s idle dim, 3s tap expansion, long-press snooze options, and left/center/right-snapping drag
+ * persistence (centered horizontally by default).
  */
 class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
     private val context: Context = serviceContext
-    private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-    private var rootView: View? = null
-    private var panel: LinearLayout? = null
-    private var brainView: ImageView? = null
-    private var countView: TextView? = null
+    private val overlayUiState = MutableStateFlow(PillOverlayUiState())
+    private var rootView: ComposeView? = null
+    private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var windowParams: WindowManager.LayoutParams? = null
 
     private var attached = false
-    private var lastCount = -1
-    private var lastDrawableRes = 0
-    private var lastBorderColor = 0
-
     private var syncJob: Job? = null
-    private var longPress: Runnable? = null
+    private var unsnoozeJob: Job? = null
 
-    private var downRawX = 0f
-    private var downRawY = 0f
-    private var startX = 0
-    private var startY = 0
-    private var dragging = false
+    data class PillOverlayUiState(
+        val sessionCount: Int = 0,
+        val effectiveMoodCount: Int = 0,
+        val mood: Float = 0f,
+        val progress: Float = 0f,
+        val elapsedMs: Long = 0L,
+        val skipCount: Int = 0,
+        val burstTick: Int = 0,
+        val minimalTone: Boolean = false,
+        val systemReducedMotion: Boolean = false
+    )
 
     fun attach() {
         if (syncJob != null) return
         val prefsFlow = combine(
             AppPrefs.collectionEnabled,
             AppPrefs.overlayEnabled,
-            AppPrefs.overlayShowAlways
-        ) { collectionEnabled, overlayEnabled, showAlways ->
-            PrefsInputs(collectionEnabled, overlayEnabled, showAlways)
+            AppPrefs.overlayShowAlways,
+            AppPrefs.pillSnoozeUntilMs,
+            AppPrefs.pillHiddenDayKey
+        ) { col, ov, always, snoozeUntil, hiddenDay ->
+            PrefsInputs(col, ov, always, snoozeUntil, hiddenDay)
+        }
+        val busFlow = combine(
+            MindyOverlayBus.fastSkipBurstCount,
+            MindyOverlayBus.breakMoodResetCount,
+            AppPrefs.reminderPersonality
+        ) { burstCount, breakBaseline, personality ->
+            BusInputs(burstCount, breakBaseline, personality)
         }
         syncJob = scope.launch {
             combine(
                 prefsFlow,
                 ReelTracker.stats,
                 ReelTracker.foregroundPackage,
-                ReelTracker.screenOn
-            ) { prefs, stats, foreground, screenOn ->
-                OverlayInputs(
-                    collectionEnabled = prefs.collectionEnabled,
-                    overlayEnabled = prefs.overlayEnabled,
-                    showAlways = prefs.showAlways,
-                    stats = stats,
-                    foreground = foreground,
-                    screenOn = screenOn
-                )
-            }.collect { inputs ->
-                reconcile(inputs)
-            }
+                ReelTracker.screenOn,
+                busFlow
+            ) { prefs, stats, foreground, screenOn, bus ->
+                reconcile(prefs, stats, foreground, screenOn, bus)
+            }.collect {}
         }
     }
 
     fun detach() {
         syncJob?.cancel()
         syncJob = null
-        handler.removeCallbacksAndMessages(null)
-        longPress = null
+        unsnoozeJob?.cancel()
+        unsnoozeJob = null
         removeOverlay("detach")
         scope.cancel()
     }
@@ -131,90 +200,153 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
     private data class PrefsInputs(
         val collectionEnabled: Boolean,
         val overlayEnabled: Boolean,
-        val showAlways: Boolean
-    )
-
-    private data class OverlayInputs(
-        val collectionEnabled: Boolean,
-        val overlayEnabled: Boolean,
         val showAlways: Boolean,
-        val stats: ReelStats,
-        val foreground: String?,
-        val screenOn: Boolean
+        val snoozeUntilMs: Long,
+        val hiddenDayKey: String
     )
 
-    private data class PillVisualState(
-        val drawableRes: Int,
-        val borderColor: Int,
-        val tierLabel: String
+    private data class BusInputs(
+        val burstCount: Int,
+        val breakBaseline: Int,
+        val personality: String
     )
 
-    private fun reconcile(inputs: OverlayInputs) {
-        val watchedForeground = inputs.foreground
+    private fun reconcile(
+        prefs: PrefsInputs,
+        stats: ReelStats,
+        foreground: String?,
+        screenOn: Boolean,
+        bus: BusInputs
+    ) {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now().toString()
+        val suppressed = !prefs.showAlways &&
+            ((prefs.hiddenDayKey == today && today.isNotBlank()) || prefs.snoozeUntilMs > now)
+
+        if (suppressed && prefs.snoozeUntilMs > now) {
+            scheduleUnsnoozeWake(prefs.snoozeUntilMs - now)
+        }
+
+        val watchedForeground = foreground
             ?.takeIf { WatchedApps.isWatched(it) && it != context.packageName }
-        val shouldShow = inputs.collectionEnabled &&
-            inputs.overlayEnabled &&
-            inputs.screenOn &&
+        val shouldShow = prefs.collectionEnabled &&
+            prefs.overlayEnabled &&
+            screenOn &&
             watchedForeground != null &&
-            (inputs.stats.inReelsMode || inputs.showAlways)
+            (stats.inReelsMode || prefs.showAlways) &&
+            !suppressed
 
         if (!shouldShow) {
-            removeOverlay(checkIntent(inputs))
+            val reason = when {
+                suppressed -> "snoozed-or-hidden"
+                !prefs.overlayEnabled -> "disabled"
+                !prefs.collectionEnabled -> "collection-off"
+                !screenOn -> "screen-off"
+                watchedForeground == null -> "not-watched-foreground"
+                else -> "not-in-reels"
+            }
+            removeOverlay(reason)
             return
         }
+
+        val rawCount = stats.sessionCount.coerceAtLeast(0)
+        val effectiveCount = (rawCount - bus.breakBaseline).coerceAtLeast(0)
+        val skipRate = if (rawCount > 0) {
+            (stats.sessionSkipCount.toFloat() / rawCount).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val mood = computeContinuousMood(effectiveCount, skipRate)
+        overlayUiState.value = PillOverlayUiState(
+            sessionCount = rawCount,
+            effectiveMoodCount = effectiveCount,
+            mood = mood,
+            progress = pillProgressToNextTen(effectiveCount),
+            elapsedMs = stats.sessionElapsedMs,
+            skipCount = stats.sessionSkipCount,
+            burstTick = bus.burstCount,
+            minimalTone = isMinimalTone(bus.personality),
+            systemReducedMotion = isSystemReducedMotion(context)
+        )
+
         if (!attached) {
             addOverlay()
         }
-        updateContent(inputs.stats, force = true)
     }
 
-    private fun checkIntent(inputs: OverlayInputs): String = when {
-        !inputs.overlayEnabled -> "disabled"
-        !inputs.collectionEnabled -> "collection-off"
-        !inputs.screenOn -> "screen-off"
-        inputs.foreground == null -> "no-foreground"
-        !WatchedApps.isWatched(inputs.foreground) -> "not-watched-foreground"
-        !inputs.stats.inReelsMode && !inputs.showAlways -> "not-in-reels"
-        else -> "hidden"
+    private fun scheduleUnsnoozeWake(delayMs: Long) {
+        unsnoozeJob?.cancel()
+        unsnoozeJob = scope.launch {
+            delay(delayMs.coerceIn(500L, SNOOZE_15_MIN_MS + 1000L))
+            // Re-trigger visibility check smoothly once 15 min snooze finishes
+            ReelTracker.tick()
+        }
     }
 
     private fun addOverlay() {
         if (attached) return
         val density = context.resources.displayMetrics.density
+        val metrics = context.resources.displayMetrics
+        val maxSafeOffsetX = (metrics.widthPixels / 2 - (72 * density).roundToInt()).coerceAtLeast(0)
+        val initialX = AppPrefs.overlayCenterOffsetX().coerceIn(-maxSafeOffsetX, maxSafeOffsetX)
+        val savedY = AppPrefs.overlayY().coerceAtLeast((8 * density).roundToInt())
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             windowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            android.graphics.PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = 0
-            y = (TOP_MARGIN_DP * density).roundToInt()
+            x = initialX
+            y = savedY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 fitInsetsTypes = WindowInsets.Type.statusBars() or
                     WindowInsets.Type.navigationBars() or
                     WindowInsets.Type.displayCutout()
             }
         }
-        val view = buildView()
-        attachTouch(view, params)
+
+        val owner = OverlayLifecycleOwner()
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                val state by overlayUiState.collectAsState()
+                ReelPillOverlayContent(
+                    state = state,
+                    onDragDelta = { dx, dy -> updateWindowPosition(dx, dy) },
+                    onDragEnd = { snapToNearestAnchor() },
+                    onSnooze15Min = {
+                        AppPrefs.snoozePillFor(SNOOZE_15_MIN_MS)
+                        removeOverlay("snooze-15m")
+                    },
+                    onHideToday = {
+                        AppPrefs.hidePillForToday(LocalDate.now().toString())
+                        removeOverlay("hide-today")
+                    }
+                )
+            }
+        }
+
         try {
-            windowManager.addView(view, params)
-            rootView = view
+            owner.onAttach()
+            windowManager.addView(composeView, params)
+            rootView = composeView
+            lifecycleOwner = owner
+            windowParams = params
             attached = true
             HealthState.setOverlayAttached(true)
-            // Fresh view hierarchy: clear cached paint state so the first render always draws.
-            lastCount = -1
-            lastDrawableRes = 0
-            lastBorderColor = 0
-            DebugLog.i(TAG, "OVERLAY_SHOWN type=${windowType()}")
+            DebugLog.i(TAG, "OVERLAY_SHOWN compose-pill type=${windowType()}")
         } catch (t: Throwable) {
+            owner.onDetach()
             rootView = null
-            panel = null
-            brainView = null
-            countView = null
+            lifecycleOwner = null
+            windowParams = null
             attached = false
             HealthState.setOverlayAttached(false)
             DebugLog.e(TAG, "OVERLAY_HIDDEN reason=add-failed", t)
@@ -223,18 +355,60 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
     private fun removeOverlay(reason: String) {
         val view = rootView ?: return
-        countView?.animate()?.cancel()
+        val owner = lifecycleOwner
         rootView = null
-        panel = null
-        brainView = null
-        countView = null
+        lifecycleOwner = null
+        windowParams = null
         attached = false
         HealthState.setOverlayAttached(false)
         try {
             windowManager.removeView(view)
             DebugLog.i(TAG, "OVERLAY_HIDDEN reason=$reason")
         } catch (_: Throwable) {
-            // Already detached by the system.
+            // Detached by system.
+        } finally {
+            owner?.onDetach()
+        }
+    }
+
+    private fun updateWindowPosition(dx: Float, dy: Float) {
+        val view = rootView ?: return
+        val params = windowParams ?: return
+        val metrics = context.resources.displayMetrics
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+        params.x = (params.x + dx.roundToInt()).coerceIn(-maxOffsetX, maxOffsetX)
+        params.y = (params.y + dy.roundToInt()).coerceIn(0, maxY)
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Throwable) {
+            // Window detached mid-drag.
+        }
+    }
+
+    private fun snapToNearestAnchor() {
+        val view = rootView ?: return
+        val params = windowParams ?: return
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density
+        val margin = (12 * density).roundToInt()
+        val topSafe = (8 * density).roundToInt()
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2 - margin).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - view.height - (28 * density).roundToInt()).coerceAtLeast(topSafe)
+        val centerSnapThreshold = (metrics.widthPixels / 6).coerceAtLeast((48 * density).roundToInt())
+        val targetX = when {
+            params.x < -centerSnapThreshold -> -maxOffsetX
+            params.x > centerSnapThreshold -> maxOffsetX
+            else -> 0
+        }
+        val targetY = params.y.coerceIn(topSafe, maxY)
+        params.x = targetX
+        params.y = targetY
+        AppPrefs.setOverlayCenterPosition(targetX, targetY)
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Throwable) {
+            // Ignored
         }
     }
 
@@ -247,249 +421,344 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         }
     }
+}
 
-    private fun buildView(): View {
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int): Int = (value * density).roundToInt()
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ReelPillOverlayContent(
+    state: ReelOverlayController.PillOverlayUiState,
+    onDragDelta: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onSnooze15Min: () -> Unit,
+    onHideToday: () -> Unit
+) {
+    val reducedMotion = state.systemReducedMotion || state.minimalTone
+    val haptic = LocalHapticFeedback.current
 
-        val pill = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            minimumWidth = dp(PILL_MIN_WIDTH_DP)
-            setPadding(dp(14), dp(7), dp(18), dp(7))
-            contentDescription = "MindScroll reel counter: 0"
-            elevation = dp(6).toFloat()
+    var expanded by remember { mutableStateOf(false) }
+    var showSnoozeMenu by remember { mutableStateOf(false) }
+    var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var idleDimmed by remember { mutableStateOf(false) }
+
+    var prevCount by remember { mutableIntStateOf(state.sessionCount) }
+    var tickPulse by remember { mutableIntStateOf(0) }
+    var milestonePulse by remember { mutableIntStateOf(0) }
+    var lastBurstSeen by remember { mutableIntStateOf(state.burstTick) }
+    var burstActive by remember { mutableStateOf(false) }
+
+    val shakeX = remember { Animatable(0f) }
+
+    LaunchedEffect(state.sessionCount, state.effectiveMoodCount) {
+        if (state.sessionCount != prevCount) {
+            val increased = state.sessionCount > prevCount
+            prevCount = state.sessionCount
+            lastActivityMs = System.currentTimeMillis()
+            idleDimmed = false
+            if (increased) {
+                tickPulse++
+                if (state.effectiveMoodCount > 0 && state.effectiveMoodCount % 5 == 0) {
+                    milestonePulse++
+                }
+            }
         }
-
-        val mascot = ImageView(context).apply {
-            setImageResource(R.drawable.mascot_overexcited)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(MASCOT_SIZE_DP), dp(MASCOT_SIZE_DP))
-            contentDescription = null
-        }
-
-        val count = TextView(context).apply {
-            text = "0"
-            setTextColor(COLOR_TEXT)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, COUNT_TEXT_SP)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-            includeFontPadding = false
-            setPadding(dp(8), 0, 0, 0)
-            fontFeatureSettings = "tnum"
-        }
-
-        pill.addView(mascot)
-        pill.addView(count)
-
-        brainView = mascot
-        countView = count
-        panel = pill
-        applyPillBackground(COLOR_BORDER)
-        return pill
     }
 
-    private fun attachTouch(view: View, params: WindowManager.LayoutParams) {
-        view.setOnTouchListener { touched, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    dragging = false
-                    longPress = Runnable {
-                        onLongPress()
-                    }.also { handler.postDelayed(it, LONG_PRESS_MS) }
-                    true
-                }
+    LaunchedEffect(state.burstTick) {
+        if (state.burstTick > lastBurstSeen) {
+            lastBurstSeen = state.burstTick
+            lastActivityMs = System.currentTimeMillis()
+            idleDimmed = false
+            burstActive = true
+            if (!reducedMotion) {
+                shakeX.snapTo(-6f)
+                shakeX.animateTo(6f, tween(55))
+                shakeX.animateTo(-4f, tween(55))
+                shakeX.animateTo(3f, tween(55))
+                shakeX.animateTo(0f, tween(70, easing = MindScrollEasings.Standard))
+            }
+            delay(1100L)
+            burstActive = false
+        }
+    }
 
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downRawX
-                    val dy = event.rawY - downRawY
-                    if (!dragging && (abs(dx) > DRAG_SLOP_PX || abs(dy) > DRAG_SLOP_PX)) {
-                        dragging = true
-                        cancelLongPress()
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            lastActivityMs = System.currentTimeMillis()
+            idleDimmed = false
+            delay(EXPANDED_DURATION_MS)
+            expanded = false
+        }
+    }
+
+    LaunchedEffect(lastActivityMs, expanded, showSnoozeMenu) {
+        if (expanded || showSnoozeMenu) {
+            idleDimmed = false
+            return@LaunchedEffect
+        }
+        delay(IDLE_DIM_DELAY_MS)
+        idleDimmed = true
+    }
+
+    val targetAlpha = if (idleDimmed) 0.70f else 1f
+    val pillAlpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = tween(if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS),
+        label = "pillDim"
+    )
+    val animatedProgress by animateFloatAsState(
+        targetValue = state.progress.coerceIn(0f, 1f),
+        animationSpec = tween(
+            durationMillis = if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS,
+            easing = MindScrollEasings.Standard
+        ),
+        label = "pillProgress"
+    )
+    val ringColor by animateColorAsState(
+        targetValue = lerp(PillAmber, PillCoral, (state.mood / 100f).coerceIn(0f, 1f)),
+        animationSpec = tween(if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS),
+        label = "pillRingColor"
+    )
+
+    val atTenMilestone = state.effectiveMoodCount >= 10 && state.effectiveMoodCount % 10 == 0
+    val pulseScale = if (atTenMilestone && !reducedMotion) {
+        val inf = rememberInfiniteTransition(label = "tenPulse")
+        val v by inf.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.045f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(420, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "tenScale"
+        )
+        v
+    } else {
+        1f
+    }
+
+    // TalkBack updates only every 5 reels to keep announcement noise calm.
+    val accessibleBucket = (state.sessionCount / 5) * 5
+    val moodWord = moodBandFor(state.mood).name.lowercase()
+    val summaryA11y = "$accessibleBucket reels brushed, Mindy feels $moodWord"
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .graphicsLayer {
+                alpha = pillAlpha
+                translationX = shakeX.value * density
+                scaleX = pulseScale
+                scaleY = pulseScale
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragDelta(dragAmount.x, dragAmount.y)
                     }
-                    if (dragging) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
-                        try {
-                            windowManager.updateViewLayout(touched, params)
-                        } catch (_: Throwable) {
-                            // Window detached mid-drag.
+                )
+            }
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = PillCream.copy(alpha = 0.96f),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 120.dp, minHeight = 56.dp)
+                .clip(CircleShape)
+                .semantics { contentDescription = summaryA11y }
+                .combinedClickable(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (showSnoozeMenu) {
+                            showSnoozeMenu = false
+                        } else {
+                            expanded = !expanded
                         }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        expanded = false
+                        showSnoozeMenu = true
                     }
-                    true
+                )
+                .drawProgressBorder(
+                    progress = animatedProgress,
+                    progressColor = ringColor
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp)
+            ) {
+                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    MindScrollRiveAsset(
+                        rawResName = "mindy_pill",
+                        artboardName = MindScrollRiveArtboards.PILL,
+                        viewModelName = "PillVM",
+                        playing = !idleDimmed && (!reducedMotion || burstActive),
+                        modifier = Modifier.size(44.dp),
+                        bindContent = { vmi ->
+                            LaunchedEffect(vmi, state.sessionCount, state.mood, state.progress, idleDimmed, reducedMotion) {
+                                vmi.setNumber("count", state.sessionCount.toFloat())
+                                vmi.setNumber("mood", state.mood)
+                                vmi.setNumber("progress", state.progress)
+                                vmi.setBoolean("dim", idleDimmed)
+                                vmi.setBoolean("reducedMotion", reducedMotion)
+                            }
+                            LaunchedEffect(vmi, tickPulse) { if (tickPulse > 0) vmi.fireTrigger("tick") }
+                            LaunchedEffect(vmi, milestonePulse) { if (milestonePulse > 0) vmi.fireTrigger("milestone") }
+                            LaunchedEffect(vmi, lastBurstSeen) { if (lastBurstSeen > 0) vmi.fireTrigger("burst") }
+                        },
+                        fallbackContent = {
+                            MindyVectorFallback(
+                                mood = state.mood,
+                                size = 42.dp,
+                                dizzyOverride = burstActive,
+                                bobPulse = tickPulse,
+                                sparklePulse = milestonePulse,
+                                reducedMotion = reducedMotion
+                            )
+                        }
+                    )
                 }
 
-                MotionEvent.ACTION_UP -> {
-                    cancelLongPress()
-                    if (dragging) {
-                        clampToScreen(touched, params)
-                    }
-                    true
+                // Odometer roll per reel (~140ms)
+                AnimatedContent(
+                    targetState = state.sessionCount,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            (slideInVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { it / 2 } +
+                                fadeIn(tween(MindScrollDurations.ODOMETER_ROLL_MS)))
+                                .togetherWith(
+                                    slideOutVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { -it / 2 } +
+                                        fadeOut(tween(MindScrollDurations.ODOMETER_ROLL_MS))
+                                )
+                        }
+                    },
+                    label = "pillCountOdometer"
+                ) { count ->
+                    Text(
+                        text = count.toString(),
+                        color = PillInk,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1
+                    )
                 }
 
-                MotionEvent.ACTION_CANCEL -> {
-                    cancelLongPress()
-                    true
+                AnimatedVisibility(visible = expanded) {
+                    Text(
+                        text = "${state.effectiveMoodCount} reels · ${formatPillDuration(state.elapsedMs)} · ${state.skipCount} skips",
+                        color = PillMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
-
-                else -> false
             }
         }
-    }
 
-    private fun cancelLongPress() {
-        longPress?.let { handler.removeCallbacks(it) }
-        longPress = null
-    }
-
-    private fun clampToScreen(view: View, params: WindowManager.LayoutParams) {
-        val metrics = context.resources.displayMetrics
-        // Horizontal gravity is CENTER_HORIZONTAL, so x=0 is centered on the display.
-        val maxOffsetX = ((metrics.widthPixels - view.width) / 2).coerceAtLeast(0)
-        val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
-        params.x = params.x.coerceIn(-maxOffsetX, maxOffsetX)
-        params.y = params.y.coerceIn(0, maxY)
-        try {
-            windowManager.updateViewLayout(view, params)
-        } catch (_: Throwable) {
-            // Window detached mid-drag.
-        }
-    }
-
-    private fun onLongPress() {
-        ReelTracker.resetSession()
-        Toast.makeText(context, "Reel counter reset", Toast.LENGTH_SHORT).show()
-        updateContent(ReelTracker.stats.value, force = true)
-    }
-
-    private fun updateContent(stats: ReelStats, force: Boolean) {
-        if (!attached) return
-
-        val count = stats.sessionCount.coerceAtLeast(0)
-        if (!force && count == lastCount) return
-
-        val changed = count != lastCount
-        val increased = lastCount >= 0 && count > lastCount
-        lastCount = count
-
-        countView?.text = count.toString()
-        panel?.contentDescription = "MindScroll reel counter: $count"
-        if (increased) {
-            popCount()
-        }
-
-        val visual = visualStateForCount(count)
-        if (visual.drawableRes != lastDrawableRes) {
-            val shouldAnimate = lastDrawableRes != 0 && ValueAnimator.areAnimatorsEnabled()
-            lastDrawableRes = visual.drawableRes
-            if (shouldAnimate) {
-                popMascotSwap(visual.drawableRes)
-            } else {
-                brainView?.setImageResource(visual.drawableRes)
-            }
-        }
-        if (visual.borderColor != lastBorderColor) {
-            lastBorderColor = visual.borderColor
-            applyPillBackground(visual.borderColor)
-        }
-
-        if (changed) {
-            DebugLog.d(TAG, "OVERLAY_UPDATE count=$count mascot=${visual.tierLabel}")
-        }
-    }
-
-    private fun applyPillBackground(borderColor: Int) {
-        val target = panel ?: return
-        val density = context.resources.displayMetrics.density
-        val strokePx = (PILL_STROKE_DP * density).roundToInt().coerceAtLeast(1)
-        val drawable = (target.background as? GradientDrawable) ?: GradientDrawable().also {
-            it.shape = GradientDrawable.RECTANGLE
-            target.background = it
-        }
-        drawable.cornerRadius = 999f * density
-        drawable.setColor(withAlpha(COLOR_CREAM, 0.94f))
-        drawable.setStroke(strokePx, borderColor)
-    }
-
-    private fun visualStateForCount(count: Int): PillVisualState = when {
-        count >= 30 -> PillVisualState(
-            drawableRes = R.drawable.mascot_depressed,
-            borderColor = COLOR_BORDER_RED,
-            tierLabel = "depressed"
-        )
-        count >= 20 -> PillVisualState(
-            drawableRes = R.drawable.mascot_sad,
-            borderColor = COLOR_BORDER_CORAL,
-            tierLabel = "sad"
-        )
-        count >= 10 -> PillVisualState(
-            drawableRes = R.drawable.mascot_normal,
-            borderColor = COLOR_BORDER_AMBER,
-            tierLabel = "normal"
-        )
-        count >= 5 -> PillVisualState(
-            drawableRes = R.drawable.mascot_excited,
-            borderColor = COLOR_BORDER,
-            tierLabel = "excited"
-        )
-        else -> PillVisualState(
-            drawableRes = R.drawable.mascot_overexcited,
-            borderColor = COLOR_BORDER,
-            tierLabel = "overexcited"
-        )
-    }
-
-    private fun popMascotSwap(drawableRes: Int) {
-        val target = brainView ?: return
-        target.animate().cancel()
-        target.animate()
-            .scaleX(0.75f)
-            .scaleY(0.75f)
-            .setDuration(90L)
-            .withEndAction {
-                target.setImageResource(drawableRes)
-                target.animate()
-                    .scaleX(1.12f)
-                    .scaleY(1.12f)
-                    .setDuration(110L)
-                    .withEndAction {
-                        target.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(90L)
-                            .start()
+        AnimatedVisibility(visible = showSnoozeMenu) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = PillCream,
+                border = BorderStroke(1.dp, PillAmber),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSnoozeMenu = false
+                            onSnooze15Min()
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            text = "Snooze 15m",
+                            color = PillInk,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    .start()
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSnoozeMenu = false
+                            onHideToday()
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            text = "Hide today",
+                            color = PillMuted,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
-            .start()
+        }
     }
+}
 
-    private fun popCount() {
-        if (!ValueAnimator.areAnimatorsEnabled()) return
-        val target = countView ?: return
-        target.animate().cancel()
-        target.scaleX = 1f
-        target.scaleY = 1f
-        target.animate()
-            .scaleX(1.15f)
-            .scaleY(1.15f)
-            .setDuration(75)
-            .withEndAction {
-                target.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(75)
-                    .start()
-            }
-            .start()
-    }
-
-    private fun withAlpha(color: Int, alpha: Float): Int {
-        val a = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
-        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+private fun Modifier.drawProgressBorder(
+    progress: Float,
+    progressColor: Color
+): Modifier = drawWithContent {
+    drawContent()
+    val strokePx = 3.dp.toPx()
+    val half = strokePx / 2f
+    val r = size.height / 2f
+    // Outer contrast hairline so the cream pill stays crisp on white Reels
+    drawRoundRect(
+        color = PillContrastRim,
+        topLeft = Offset(0.5f, 0.5f),
+        size = Size(size.width - 1f, size.height - 1f),
+        cornerRadius = CornerRadius(r, r),
+        style = Stroke(width = 1.dp.toPx())
+    )
+    // Inner track
+    drawRoundRect(
+        color = PillTrack,
+        topLeft = Offset(half, half),
+        size = Size(size.width - strokePx, size.height - strokePx),
+        cornerRadius = CornerRadius(r, r),
+        style = Stroke(width = strokePx)
+    )
+    // Progress sweep around perimeter clockwise starting top center
+    val clamped = progress.coerceIn(0f, 1f)
+    if (clamped > 0f) {
+        val outline = Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = half,
+                    top = half,
+                    right = size.width - half,
+                    bottom = size.height - half,
+                    cornerRadius = CornerRadius(r, r)
+                )
+            )
+        }
+        val pm = PathMeasure().apply { setPath(outline, false) }
+        val seg = Path()
+        pm.getSegment(0f, pm.length * clamped, seg, true)
+        drawPath(
+            path = seg,
+            color = progressColor,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+        )
     }
 }

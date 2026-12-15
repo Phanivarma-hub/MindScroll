@@ -2744,3 +2744,60 @@ Unit tests and on-device runtime testing were not performed by the agent; testin
 - Mitigations applied: `local.properties`, keystores, and build outputs remain gitignored.
 - Remaining risks: on-device runtime behavior and unit tests remain unverified.
 - Not verified because execution/testing is user-owned.
+
+
+---
+
+## Execution — 2026-12-13 12:30
+
+### Type
+FEATURE ADDITION & MOTION REDESIGN (`feat/mindy-motion` — Mindy Motion Redesign Phases 0–4, P1–P6)
+
+### Change
+Implemented the Mindy Motion Redesign across SVGs, Rive (`1.14.1`) RML projects, overlay controllers, Room `spark_ledger` (`v8 -> v9`), reward choreography, core screens, localization, and Phase 4 verification without altering detection, MSS scoring, prior Room tables, or Groq prompts:
+
+- **Phase 0 & Phase 1 (Assets & Style Gate):** Authored [docs/RECON.md](docs/RECON.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Reused `mindscroll-splash/assets/svg/` untouched and added flat-style Mindy expressions, persona overlays, poses, break props, UI icons, and confetti (`93` total SVGs in `assets/svg/`, `assets/MANIFEST.md`, `assets/PIVOTS.md`), reviewed via `out/style_check/` contact grids.
+- **Phase 2 (Rive RML Projects & Motion Tokens):** Created five self-contained RML projects with Luau `--test` suites in `rive/` (`mindy_pill` `39,687 B`, `mindy_core` `53,901 B`, `mindy_break` `39,326 B`, `mindy_reward` `38,270 B`, `mindy_ui` `46,651 B`), zero baked copy, `BlendState1DViewModel` mood blending, `TrimPath` ring progress, and `<Event name="settled">` + ViewModel triggers. Added Phase 2 timing/easing/spring/chunky-press tokens to `ui/designsystem/MindScrollMotion.kt` and documented contracts in `docs/MOTION_SPEC.md`. Per Hard Rule 6 (`--publish` forbidden), `.riv` binaries remain un-published via `--publish=local`; `MindScrollRiveAsset` loads `res/raw/*.riv` dynamically when published and renders matching Compose Canvas vector fallbacks (`MindyVectorFallback.kt`) seamlessly.
+- **P1–P2 (Overlay Pill & Break Sheet):** Converted `ReelOverlayController.kt` and `GuidanceCardController.kt` to `ComposeView` via `OverlayLifecycleOwner.kt` and `MindyOverlayBus.kt`: cream `#FFE9C7` pill with amber-to-coral progress ring, 140ms odometer count, every-5 sparkle/wiggle, fast-skip dizzy `burst`, 3s idle dim (`0.70` alpha), tap details, long-press snooze (`15m` / `Hide today`), corner drag snap, and TalkBack throttling every 5 reels; opaque `#FFE9C7` break sheet with ~45% scrim, peeking `BreakMindy` (`96dp`) + prop, EN/Hinglish/Hindi tone strings (`MindyStrings.kt`, machine-written non-English strings flagged in `docs/DECISIONS.md`), Compose break countdown ring + `"I did it"`, 10-reel decline backoff, and optional Profile-toggled `GLOBAL_ACTION_HOME`.
+- **P3–P6 (Sparks, Rewards, Screens, Personality & Nightcap):** Added `SparkLedgerEntity` (`spark_ledger`), `MIGRATION_8_9`, DAO/Repository helpers, and `SparkStreakCalculator.kt` (`daysMet` parity, broken streak `"New day, new Spark"`, quiet-evening & daily goal eligibility, 7-day Spark dots, Sunday evening Weekly Recap, 7-evening Nightcap unlock). Added choreographed ~2.5s `RewardScreen.kt` (skippable after 600ms), `StreakWeekSheet.kt`, and `WeeklyRecapSheet.kt`, plus P4 Upgrades across `MindScrollRoot.kt`, `HomeScreen.kt` (pull-to-refresh `RefreshMindy`, 800ms score ring, spring time bar + spark + coral warning >=80% + dizzy at 100%, staggered 7d chart + target line + `SleepingMini`, `MoonStars` + drowsy Mindy late night, 4-node `LockUnlock` setup path), `TrendsScreen.kt` (sliding range, morphing curve + 900ms draw + `SparkBurst` peak + scrubber mini Mindy + 3-segment baseline pop + sequential SLR + 40ms staggered topics), `GoalsScreen.kt` (odometer + haptic slider + pose tracking + Spark streak chip + prop chip preview + switch squash + sleeping evening card), `ProfileScreen.kt` (outlined `"Log out"` + ~25ms/char typewriter Tone preview), and `PrivacyCenterScreen.kt` (4 popping segments + `LockUnlock` rows).
+
+### Scope & Verification (Phase 4)
+- Rive CLI `1.14.1`: all 5 projects passed `--verify --format=json` (`0 errors, 0 warnings`), `--test` (`6/6` suites passed across 5 projects), `--bench=60` on `mindy_pill` (`advance mean 0.149ms`, `render mean 2.808ms`, `+0` wasm pages), and beat screenshots verified in `out/verify/`.
+- Android Gradle (`--console=plain`): `.\gradlew.bat assembleDebug lintDebug testDebugUnitTest` exited `0` (`BUILD SUCCESSFUL in 11m 23s`; `lintDebug` `0` errors; `29/29` unit tests passed across 5 suites with `0` failures, `0` errors, `0` skipped).
+- Manual QA checklist authored in `docs/QA.md`.
+- Device/emulator testing and PlayStore/`--publish=local` binary publishing were not performed; `adb devices` reported zero connected devices. Testing on real Instagram Reels & Accessibility runtime remains the user's responsibility.
+
+### Security
+- Reviewed: overlay `WindowManager` flags (`FLAG_NOT_FOCUSABLE` passive pill vs touchable break sheet, `SYSTEM_ALERT_WINDOW` fallback strictly preference-gated), optional `GLOBAL_ACTION_HOME` (default OFF), `spark_ledger` Room parameterized queries & `clearAll()` / logout wiping, and localization/UI layers free of secrets or Groq prompt mutations.
+- Remaining risks: on-device overlay visibility/battery/TalkBack behavior and human review of machine-authored Hinglish/Hindi strings (`docs/DECISIONS.md` D05) are pending user verification.
+
+---
+
+## Execution — 2026-12-15 11:06
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Centered the floating reel count pill horizontally and increased its size in `ReelOverlayController.kt` and `AppPrefs.kt`:
+
+- **Window & Inner Horizontal Centering (`ReelOverlayController.kt`, `AppPrefs.kt`)**: Switched `WindowManager.LayoutParams.gravity` from `Gravity.TOP or Gravity.START` (with hardcoded `56.dp` offset / legacy `KEY_OVERLAY_X`) to `Gravity.TOP or Gravity.CENTER_HORIZONTAL` backed by a new `AppPrefs.overlayCenterOffsetX()` / `setOverlayCenterPosition(offsetX, y)` preference (`overlay_center_offset_x`, defaulting to `0`), updated `updateWindowPosition` and `snapToNearestAnchor` to clamp symmetrically around `0` and snap to left, center (`0`), or right across screen thirds, and centered the pill `Row` contents (`Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)`).
+- **Larger Pill Proportions (`ReelOverlayController.kt`)**: Increased minimum pill size from `104.dp × 48.dp` to `120.dp × 56.dp`, `Row` padding from `start=10.dp, end=16.dp, vertical=5.dp` to `start=14.dp, end=18.dp, vertical=6.dp`, Mindy mascot container from `38.dp` to `44.dp` (`MindyVectorFallback` `36.dp` -> `42.dp`), count text from `22.sp` to `26.sp` with `tnum` tabular figures, expanded summary text from `12.sp` to `13.sp`, and progress border stroke from `2.6.dp` to `3.dp`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent; compilation and visual rendering are inferred, not verified.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `WindowManager.LayoutParams` flags and window types (`TYPE_ACCESSIBILITY_OVERLAY` / permission-gated `TYPE_APPLICATION_OVERLAY`), `AppPrefs` SharedPreferences reads/writes, and Compose overlay semantics.
+- Identified risks: none introduced; `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL`, watched-app/consent/screen-on visibility gating, and TalkBack 5-reel announcement throttling remain unchanged.
+- Mitigations applied: center-offset clamping (`maxSafeOffsetX`, `maxOffsetX`) prevents negative/out-of-bounds window placement; `setOverlayCenterPosition` guards against uninitialized `prefs`.
+- Remaining risks: Kotlin compilation and on-device visual sizing/positioning across display densities remain unverified until built and run by the user.

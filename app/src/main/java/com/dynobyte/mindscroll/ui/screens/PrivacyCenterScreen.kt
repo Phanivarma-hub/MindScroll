@@ -1,6 +1,7 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -52,9 +55,13 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollConfirmDialog
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
+import com.dynobyte.mindscroll.ui.designsystem.UiLockUnlockFallback
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
@@ -300,11 +307,33 @@ fun PrivacyCenterScreen(
                     )
                 }
 
-                MindScrollProgressBar(
-                    progress = readyCount / 4f,
-                    accentColor = if (readyCount == 4) MindScrollLime else MindScrollAmber,
-                    height = 8.dp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+                ) {
+                    repeat(4) { step ->
+                        val active = step < readyCount
+                        val segScale = remember { Animatable(1f) }
+                        LaunchedEffect(active, reducedMotion) {
+                            if (active && !reducedMotion) {
+                                kotlinx.coroutines.delay(step * 65L)
+                                segScale.snapTo(1.16f)
+                                segScale.animateTo(1f, MindScrollSprings.Pop)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .graphicsLayer {
+                                    scaleX = segScale.value
+                                    scaleY = segScale.value
+                                }
+                                .clip(RoundedCornerShape(MindScrollRadii.pill))
+                                .background(if (active) MindScrollLime else MindScrollBorder)
+                        )
+                    }
+                }
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -488,6 +517,7 @@ private fun PrivacyPermissionRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
+    val reducedMotion = rememberReducedMotion()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -496,24 +526,43 @@ private fun PrivacyPermissionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .padding(end = MindScrollSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MindScrollTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            MindScrollRiveAsset(
+                rawResName = "mindy_ui",
+                artboardName = MindScrollRiveArtboards.UI_LOCK_UNLOCK,
+                viewModelName = "UiIconsVM",
+                playing = !reducedMotion,
+                modifier = Modifier.size(24.dp),
+                bindContent = { vmi ->
+                    LaunchedEffect(vmi, granted, reducedMotion) {
+                        vmi.setBoolean("unlocked", granted)
+                        vmi.setBoolean("reducedMotion", reducedMotion)
+                    }
+                },
+                fallbackContent = {
+                    UiLockUnlockFallback(unlocked = granted, size = 22.dp)
+                }
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MindScrollTextSecondary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MindScrollTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollTextSecondary
+                )
+            }
         }
 
         Surface(

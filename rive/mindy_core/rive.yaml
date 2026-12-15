@@ -1,0 +1,11 @@
+name: mindy_core
+main: Mindy
+artboard:
+  width: 512
+  height: 512
+excludeFromRev:
+  scripts:
+    - "*_test"
+logs:
+  file: build/rive.log
+  problems: build/problems.log

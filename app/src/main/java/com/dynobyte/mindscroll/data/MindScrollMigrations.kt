@@ -342,3 +342,27 @@ private fun createUiHistoryAndSummaryTables(db: SupportSQLiteDatabase) {
         "CREATE INDEX IF NOT EXISTS `index_daily_summary_packageName` ON `daily_summary` (`packageName`)"
     )
 }
+
+internal val CREATE_SPARK_LEDGER_TABLE_SQL: String = """
+    CREATE TABLE IF NOT EXISTS `spark_ledger` (
+        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `date` TEXT NOT NULL,
+        `kind` TEXT NOT NULL,
+        `value` INTEGER NOT NULL,
+        `createdAt` INTEGER NOT NULL
+    )
+""".trimIndent()
+
+internal const val CREATE_SPARK_LEDGER_DATE_INDEX_SQL: String =
+    "CREATE INDEX IF NOT EXISTS `index_spark_ledger_date` ON `spark_ledger` (`date`)"
+
+internal const val CREATE_SPARK_LEDGER_KIND_INDEX_SQL: String =
+    "CREATE INDEX IF NOT EXISTS `index_spark_ledger_kind` ON `spark_ledger` (`kind`)"
+
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(CREATE_SPARK_LEDGER_TABLE_SQL)
+        db.execSQL(CREATE_SPARK_LEDGER_DATE_INDEX_SQL)
+        db.execSQL(CREATE_SPARK_LEDGER_KIND_INDEX_SQL)
+    }
+}

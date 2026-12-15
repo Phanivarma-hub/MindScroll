@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.overlay.MindyOverlayBus
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
 import com.dynobyte.mindscroll.util.AppPrefs
 import kotlin.math.abs
@@ -120,6 +121,7 @@ object ReelTracker {
     private var lastDwellMs: Long? = null
     private var lastDwellClass: String? = null
     private var quickSkipStreak = 0
+    private var sessionSkipCount = 0
 
     fun attach(accessibilityService: AccessibilityService, repo: Repository) {
         if (service != null && service !== accessibilityService) {
@@ -262,6 +264,8 @@ object ReelTracker {
         lastDwellMs = null
         lastDwellClass = null
         quickSkipStreak = 0
+        sessionSkipCount = 0
+        MindyOverlayBus.resetSessionBaseline()
         clearSessionTrackingMaps(clearLatestScrollSignals = true)
         DebugLog.i(TAG, "SESSION_START id=$sessionId reason=manual-reset")
         if (!_inReelsMode.value) {
@@ -529,6 +533,8 @@ object ReelTracker {
         lastDwellMs = null
         lastDwellClass = null
         quickSkipStreak = 0
+        sessionSkipCount = 0
+        MindyOverlayBus.resetSessionBaseline()
         clearSessionTrackingMaps(clearLatestScrollSignals = false)
         DebugLog.i(TAG, "SESSION_START id=$sessionId")
     }
@@ -837,6 +843,9 @@ object ReelTracker {
         while (dwellHistory.size > DWELL_HISTORY_SIZE) {
             dwellHistory.removeFirst()
         }
+        if (dwellClass == DwellClasses.SKIP) {
+            sessionSkipCount++
+        }
         if (dwell < QUICK_SKIP_MAX_MS) {
             quickSkipStreak++
         } else {
@@ -1008,7 +1017,8 @@ object ReelTracker {
             ocrSavedCount = ocrSavedCount,
             ocrDedupedCount = ocrDedupedCount,
             ocrEmptyCount = ocrEmptyCount,
-            ocrSkippedCount = ocrSkippedCount
+            ocrSkippedCount = ocrSkippedCount,
+            sessionSkipCount = sessionSkipCount
         )
         // Notify observers of updated stats
         lifecycleObservers.forEach { it.updateStats(_stats.value) }

@@ -1,12 +1,20 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,10 +32,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,20 +51,33 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.data.AppUsageSummary
+import com.dynobyte.mindscroll.data.CaptureReadiness
 import com.dynobyte.mindscroll.data.DailyTrendPoint
 import com.dynobyte.mindscroll.data.LateNightSummary
 import com.dynobyte.mindscroll.data.TodayDashboardSnapshot
@@ -70,18 +93,31 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollExpandableSection
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
+import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollScoreRing
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateKind
+import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
+import com.dynobyte.mindscroll.ui.designsystem.UiLockUnlockFallback
+import com.dynobyte.mindscroll.ui.designsystem.UiMoonStarsFallback
+import com.dynobyte.mindscroll.ui.designsystem.UiRefreshMindyFallback
+import com.dynobyte.mindscroll.ui.designsystem.UiSleepingMiniFallback
+import com.dynobyte.mindscroll.ui.designsystem.computeContinuousMood
+import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
+import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.pickMascotExpressionForState
 import com.dynobyte.mindscroll.ui.designsystem.rememberCountUpInt
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
@@ -130,6 +166,7 @@ fun HomeScreen(
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
+    val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
 
     val reducedMotion = rememberReducedMotion()
     var showDisclaimerDialog by remember { mutableStateOf(false) }
@@ -214,18 +251,73 @@ fun HomeScreen(
         )
     }
 
-    LazyColumn(
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val maxPullPx = remember(density) { with(density) { 78.dp.toPx() } }
+    val triggerPullPx = remember(density) { with(density) { 54.dp.toPx() } }
+    var pullOffsetPx by remember { mutableFloatStateOf(0f) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val pullNestedConnection = remember(maxPullPx, triggerPullPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && pullOffsetPx > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-pullOffsetPx)
+                    pullOffsetPx = (pullOffsetPx + consumed).coerceAtLeast(0f)
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f && !isRefreshing) {
+                    pullOffsetPx = (pullOffsetPx + available.y * 0.55f).coerceIn(0f, maxPullPx)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (pullOffsetPx >= triggerPullPx && !isRefreshing) {
+                    isRefreshing = true
+                    pullOffsetPx = triggerPullPx * 0.85f
+                    scope.launch {
+                        viewModel.refreshConsumerSignals()
+                        delay(520L)
+                        isRefreshing = false
+                        pullOffsetPx = 0f
+                    }
+                } else if (!isRefreshing) {
+                    pullOffsetPx = 0f
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+
+    val pullProgress = (pullOffsetPx / triggerPullPx).coerceIn(0f, 1f)
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MindScrollBackground),
-        contentPadding = PaddingValues(
-            start = MindScrollSpacing.lg,
-            end = MindScrollSpacing.lg,
-            top = MindScrollSpacing.md,
-            bottom = MindScrollSpacing.xl
-        ),
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
+            .background(MindScrollBackground)
+            .nestedScroll(pullNestedConnection)
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(0, pullOffsetPx.roundToInt()) },
+            contentPadding = PaddingValues(
+                start = MindScrollSpacing.lg,
+                end = MindScrollSpacing.lg,
+                top = MindScrollSpacing.md,
+                bottom = MindScrollSpacing.xl
+            ),
+            verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.md)
+        ) {
         // 1. Visual greeting header + live collector status pill
         item {
             HomeHeroHeader(
@@ -245,11 +337,13 @@ fun HomeScreen(
                 dashboard = dashboard,
                 dailyTargetMinutes = dailyTargetMinutes,
                 collectionEnabled = readiness.collectionEnabled,
+                setupComplete = setupComplete,
                 hasAnyTodayData = hasAnyTodayData,
                 mindyMood = mindyMood,
                 mindyDefaultLine = mindyHeadline,
                 personality = personality,
                 humorEnabled = humorEnabled,
+                nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 deltaVsYesterdayPct = deltaVsYesterdayPct,
                 onOpenDisclaimer = { showDisclaimerDialog = true },
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
@@ -279,17 +373,25 @@ fun HomeScreen(
             )
         }
 
-        // 5. Compact visual action & break-idea strip (preserves Goals/Setup/Trends CTAs)
+        // 5. Demoted 4-node setup path card when incomplete, or swap & action strip when setup
         item {
-            HomeActionStripCard(
-                setupComplete = setupComplete,
-                topAlternative = alternatives.firstOrNull(),
-                primaryLabel = if (setupComplete) "Tune goal" else "Finish setup",
-                onPrimaryClick = if (setupComplete) onOpenGoals else onOpenStatusDiagnostics,
-                secondaryLabel = "Trends",
-                onSecondaryClick = onOpenTrends,
-                modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
-            )
+            if (!setupComplete) {
+                HomeSetupPathCard(
+                    readiness = readiness,
+                    onOpenSetup = onOpenStatusDiagnostics,
+                    modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
+                )
+            } else {
+                HomeActionStripCard(
+                    setupComplete = true,
+                    topAlternative = alternatives.firstOrNull(),
+                    primaryLabel = "Tune goal",
+                    onPrimaryClick = onOpenGoals,
+                    secondaryLabel = "Trends",
+                    onSecondaryClick = onOpenTrends,
+                    modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
+                )
+            }
         }
 
         // 6. Expandable today app breakdown (monograms + proportional bars)
@@ -310,6 +412,46 @@ fun HomeScreen(
                 topics = topicDistribution,
                 modifier = Modifier.mindScrollStaggerEnter(6, reducedMotion)
             )
+        }
+        }
+
+        if (pullOffsetPx > 2f || isRefreshing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = MindScrollSpacing.xs),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.pill),
+                    color = MindScrollSurfaceElevated,
+                    border = BorderStroke(1.dp, MindScrollAmber.copy(alpha = 0.45f))
+                ) {
+                    MindScrollRiveAsset(
+                        rawResName = "mindy_ui",
+                        artboardName = MindScrollRiveArtboards.UI_REFRESH_MINDY,
+                        viewModelName = "UiIconsVM",
+                        playing = !reducedMotion && (isRefreshing || pullProgress > 0.05f),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .size(32.dp),
+                        bindContent = { vmi ->
+                            LaunchedEffect(vmi, pullProgress, isRefreshing, reducedMotion) {
+                                vmi.setNumber("pullProgress", pullProgress)
+                                vmi.setBoolean("refreshing", isRefreshing)
+                                vmi.setBoolean("reducedMotion", reducedMotion)
+                            }
+                        },
+                        fallbackContent = {
+                            UiRefreshMindyFallback(
+                                pullProgress = pullProgress,
+                                refreshing = isRefreshing,
+                                size = 28.dp
+                            )
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -418,20 +560,22 @@ private fun HomeVisualHeroCard(
     dashboard: TodayDashboardSnapshot,
     dailyTargetMinutes: Int,
     collectionEnabled: Boolean,
+    setupComplete: Boolean,
     hasAnyTodayData: Boolean,
     mindyMood: MindyExpression,
     mindyDefaultLine: String,
     personality: String,
     humorEnabled: Boolean,
+    nightcapUnlocked: Boolean,
     deltaVsYesterdayPct: Int?,
     onOpenDisclaimer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bandColor = when (mss.band) {
-        MssBand.CALM -> MindScrollLime
-        MssBand.MODERATE -> MindScrollAmber
-        MssBand.HIGH -> MindScrollCoral
-        MssBand.UNAVAILABLE -> MindScrollTextSecondary
+    val bandColor = when {
+        mss.score == null -> MindScrollTextSecondary
+        mss.score <= 30 -> MindScrollLime
+        mss.score <= 60 -> MindScrollAmber
+        else -> MindScrollCoral
     }
     val bandChipBg = when (mss.band) {
         MssBand.CALM -> MindScrollLimeContainer
@@ -451,12 +595,15 @@ private fun HomeVisualHeroCard(
     val goalProgress = (usedMs.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
     val goalAccent = when {
         usedMs > targetMs -> MindScrollCoral
-        goalProgress >= 0.85f -> MindScrollAmber
+        goalProgress >= 0.80f -> MindScrollAmber
         else -> MindScrollLime
     }
-    val nearTarget = goalProgress >= 0.85f && usedMs <= targetMs
+    val nearTarget = goalProgress >= 0.80f && usedMs <= targetMs
 
-    val animatedScore = rememberCountUpInt(target = mss.score ?: 0)
+    val animatedScore = rememberCountUpInt(
+        target = mss.score ?: 0,
+        durationMillis = MindScrollDurations.SCORE_RING_SWEEP_MS
+    )
     var pokeCount by remember { mutableIntStateOf(0) }
     var confettiTick by remember { mutableIntStateOf(0) }
     val reducedMotion = rememberReducedMotion()
@@ -619,12 +766,25 @@ private fun HomeVisualHeroCard(
                     trackColor = MindScrollSurfaceElevated,
                     pulseNearTarget = nearTarget
                 ) {
-                    MindyMascot(
-                        expression = mindyMood,
-                        size = 96.dp,
-                        ambientFloat = true,
-                        interactive = true,
-                        reactionTick = pokeCount,
+                    val skipRate = if (dashboard.reelCount > 0) {
+                        dashboard.quickSkipCount.toFloat() / dashboard.reelCount.toFloat()
+                    } else {
+                        0f
+                    }
+                    val continuousMood = maxOf(
+                        computeContinuousMood(dashboard.reelCount, skipRate),
+                        (mss.score ?: 0).toFloat()
+                    )
+                    val atFullTarget = usedMs >= targetMs && targetMs > 0L
+                    MindyCoreView(
+                        mood = if (!setupComplete) 0f else continuousMood,
+                        size = 104.dp,
+                        persona = personaCodeFor(personality),
+                        waiting = !setupComplete,
+                        pose = if (atFullTarget) 4 else 0,
+                        nightcap = nightcapUnlocked,
+                        giggleTick = pokeCount,
+                        useAvatarFrame = true,
                         onTap = {
                             pokeCount++
                             if (mss.band == MssBand.CALM && usedMs <= targetMs && hasAnyTodayData) {
@@ -717,7 +877,10 @@ private fun HomeVisualHeroCard(
                 progress = goalProgress,
                 accentColor = goalAccent,
                 trackColor = MindScrollSurfaceElevated,
-                height = 12.dp
+                height = 12.dp,
+                useSpring = true,
+                sparkAtHead = hasAnyTodayData,
+                warnEdgeAbove80 = true
             )
         }
     }
@@ -803,14 +966,36 @@ private fun HomeTelemetryPair(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Late night",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MindScrollOnCoralContainer
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val reduced = rememberReducedMotion()
+                                MindScrollRiveAsset(
+                                    rawResName = "mindy_ui",
+                                    artboardName = MindScrollRiveArtboards.UI_MOON_STARS,
+                                    viewModelName = "UiIconsVM",
+                                    playing = !reduced,
+                                    modifier = Modifier.size(22.dp),
+                                    bindContent = { vmi ->
+                                        LaunchedEffect(vmi, lateNight.hasData, reduced) {
+                                            vmi.setBoolean("breached", lateNight.hasData)
+                                            vmi.setBoolean("reducedMotion", reduced)
+                                        }
+                                    },
+                                    fallbackContent = {
+                                        UiMoonStarsFallback(breached = lateNight.hasData, size = 20.dp)
+                                    }
+                                )
+                                Text(
+                                    text = "Late night",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MindScrollOnCoralContainer
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(MindScrollRadii.pill),
-                                color = MindScrollCoral.copy(alpha = 0.22f)
+                                color = MindScrollCoral.copy(alpha = if (lateNight.hasData) 0.36f else 0.22f)
                             ) {
                                 Text(
                                     text = ">$bedtimeShort",
@@ -821,21 +1006,35 @@ private fun HomeTelemetryPair(
                             }
                         }
                         Spacer(Modifier.height(MindScrollSpacing.sm))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = TimeFormat.formatDuration(lateNight.durationMs),
-                                style = MaterialTheme.typography.displaySmall,
-                                color = MindScrollOnCoralContainer
-                            )
-                            Text(
-                                text = if (lateNight.hasData) {
-                                    "${lateNight.sessionCount} late session(s)"
-                                } else {
-                                    "Evening intact"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MindScrollOnCoralContainer.copy(alpha = 0.85f)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = TimeFormat.formatDuration(lateNight.durationMs),
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MindScrollOnCoralContainer
+                                )
+                                Text(
+                                    text = if (lateNight.hasData) {
+                                        "${lateNight.sessionCount} late session(s)"
+                                    } else {
+                                        "Evening intact"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MindScrollOnCoralContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            if (lateNight.hasData) {
+                                MindyCoreView(
+                                    mood = 68f,
+                                    size = 34.dp,
+                                    pose = 5,
+                                    useAvatarFrame = false
+                                )
+                            }
                         }
                     }
                 }
@@ -967,15 +1166,21 @@ private fun HomeSevenDayChartCard(
     val reducedMotion = rememberReducedMotion()
     var chartVisible by remember { mutableStateOf(reducedMotion) }
     LaunchedEffect(Unit) { chartVisible = true }
-    val growthFactor by animateFloatAsState(
-        targetValue = if (chartVisible) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else MindScrollDurations.CHART_DRAW_MS,
-            delayMillis = if (reducedMotion) 0 else 80,
-            easing = MindScrollEasings.ChartDraw
-        ),
-        label = "home7DayBars"
-    )
+    val todayBreathe = if (!reducedMotion) {
+        val t = rememberInfiniteTransition(label = "todayBarBreathe")
+        val a by t.animateFloat(
+            initialValue = 0.86f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "todayBarAlpha"
+        )
+        a
+    } else {
+        1f
+    }
 
     val inspected = displayDays.getOrNull(selectedDayIndex)
 
@@ -993,67 +1198,132 @@ private fun HomeSevenDayChartCard(
         onToggle = { expanded = !expanded },
         modifier = modifier,
         summaryContent = {
-            Row(
+            val targetRatio = (targetMs.toFloat() / maxMs.toFloat()).coerceIn(0.05f, 0.95f)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(MindScrollSpacing.chartCompactHeight),
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                verticalAlignment = Alignment.Bottom
+                    .height(MindScrollSpacing.chartCompactHeight)
             ) {
-                displayDays.forEachIndexed { index, (label, durationMs, _) ->
-                    val isToday = index == displayDays.lastIndex
-                    val isSelected = index == selectedDayIndex
-                    val isPeakPrior = index == peakPriorIndex
-                    val fraction = (durationMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f)
-                    val targetHeightDp = if (durationMs > 0L) (24f + fraction * 96f) else 12f
-                    val animatedHeight = (targetHeightDp * if (durationMs > 0L) growthFactor else 1f)
-                        .coerceAtLeast(8f)
-                        .dp
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 20.dp)
+                ) {
+                    val targetY = size.height * (1f - targetRatio)
+                    drawLine(
+                        color = MindScrollAmber.copy(alpha = 0.45f),
+                        start = Offset(0f, targetY),
+                        end = Offset(size.width, targetY),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                    )
+                }
 
-                    val barColor = when {
-                        isSelected && durationMs > 0L -> MindScrollAmber
-                        isPeakPrior && durationMs > 0L -> MindScrollCoral
-                        durationMs > 0L -> MindScrollLime
-                        isSelected -> MindScrollBorder
-                        else -> MindScrollSurfaceHighest
-                    }
-                    val labelColor = when {
-                        isSelected -> MindScrollAmber
-                        isPeakPrior -> MindScrollCoral
-                        isToday -> MindScrollTextPrimary
-                        else -> MindScrollTextSecondary
-                    }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    displayDays.forEachIndexed { index, (label, durationMs, _) ->
+                        val isToday = index == displayDays.lastIndex
+                        val isSelected = index == selectedDayIndex
+                        val isPeakPrior = index == peakPriorIndex
+                        val barGrowth by animateFloatAsState(
+                            targetValue = if (chartVisible) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (reducedMotion) 0 else MindScrollDurations.CHART_DRAW_MS,
+                                delayMillis = if (reducedMotion) 0 else index * MindScrollDurations.BAR_STAGGER_MS,
+                                easing = MindScrollEasings.ChartDraw
+                            ),
+                            label = "home7DayBar_$index"
+                        )
+                        val fraction = (durationMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f)
+                        val targetHeightDp = if (durationMs > 0L) (24f + fraction * 96f) else 28f
+                        val animatedHeight = (targetHeightDp * if (durationMs > 0L) barGrowth else 1f)
+                            .coerceAtLeast(10f)
+                            .dp
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(MindScrollRadii.default))
-                            .clickable(role = Role.Button) { selectedDayIndex = index },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        Box(
+                        val barColor = when {
+                            isSelected && durationMs > 0L -> MindScrollAmber
+                            isPeakPrior && durationMs > 0L -> MindScrollCoral
+                            durationMs > 0L -> MindScrollLime
+                            isSelected -> MindScrollBorder
+                            else -> MindScrollSurfaceHighest
+                        }
+                        val labelColor = when {
+                            isSelected -> MindScrollAmber
+                            isPeakPrior -> MindScrollCoral
+                            isToday -> MindScrollTextPrimary
+                            else -> MindScrollTextSecondary
+                        }
+
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(animatedHeight)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = MindScrollRadii.pill,
-                                        topEnd = MindScrollRadii.pill,
-                                        bottomStart = MindScrollRadii.sm,
-                                        bottomEnd = MindScrollRadii.sm
-                                    )
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(MindScrollRadii.default))
+                                .clickable(role = Role.Button) { selectedDayIndex = index },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            if (durationMs > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(animatedHeight)
+                                        .graphicsLayer {
+                                            if (isToday && !reducedMotion) {
+                                                alpha = todayBreathe
+                                                scaleY = 0.97f + (todayBreathe - 0.86f) * 0.2f
+                                            }
+                                        }
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = MindScrollRadii.pill,
+                                                topEnd = MindScrollRadii.pill,
+                                                bottomStart = MindScrollRadii.sm,
+                                                bottomEnd = MindScrollRadii.sm
+                                            )
+                                        )
+                                        .background(barColor)
                                 )
-                                .background(barColor)
-                        )
-                        Spacer(Modifier.height(MindScrollSpacing.xxs))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = labelColor
-                        )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(26.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawRoundRect(
+                                            color = MindScrollBorder,
+                                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                                            style = Stroke(
+                                                width = 1.4.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
+                                            )
+                                        )
+                                    }
+                                    MindScrollRiveAsset(
+                                        rawResName = "mindy_ui",
+                                        artboardName = MindScrollRiveArtboards.UI_SLEEPING_MINI,
+                                        viewModelName = "UiIconsVM",
+                                        playing = !reducedMotion,
+                                        modifier = Modifier.size(16.dp),
+                                        fallbackContent = {
+                                            UiSleepingMiniFallback(size = 15.dp)
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(MindScrollSpacing.xxs))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor
+                            )
+                        }
                     }
                 }
             }
@@ -1092,6 +1362,110 @@ private fun HomeSevenDayChartCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MindScrollTextSecondary
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeSetupPathCard(
+    readiness: CaptureReadiness,
+    onOpenSetup: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val steps = remember(readiness) {
+        listOf(
+            "Consent" to readiness.consentGiven,
+            "Collect" to readiness.collectionEnabled,
+            "Access" to readiness.accessibilityEnabled,
+            "Usage" to readiness.usageAccessEnabled
+        )
+    }
+    val completedCount = steps.count { it.second }.coerceAtLeast(1)
+    val reducedMotion = rememberReducedMotion()
+
+    MindScrollCard(
+        modifier = modifier,
+        elevated = false,
+        onClick = onOpenSetup,
+        shape = RoundedCornerShape(MindScrollRadii.xl),
+        borderColor = MindScrollBorder,
+        contentPadding = PaddingValues(MindScrollSpacing.md)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Setup path",
+                style = MaterialTheme.typography.titleSmall,
+                color = MindScrollTextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Surface(
+                shape = RoundedCornerShape(MindScrollRadii.pill),
+                color = MindScrollAmberContainer
+            ) {
+                Text(
+                    text = "$completedCount/4 filled",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MindScrollOnAmberContainer,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(MindScrollSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            steps.forEachIndexed { idx, (label, unlocked) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (unlocked) MindScrollLime.copy(alpha = 0.18f) else MindScrollSurfaceElevated,
+                        border = BorderStroke(1.5.dp, if (unlocked) MindScrollLime else MindScrollBorder)
+                    ) {
+                        MindScrollRiveAsset(
+                            rawResName = "mindy_ui",
+                            artboardName = MindScrollRiveArtboards.UI_LOCK_UNLOCK,
+                            viewModelName = "UiIconsVM",
+                            playing = !reducedMotion,
+                            modifier = Modifier
+                                .padding(6.dp)
+                                .size(22.dp),
+                            bindContent = { vmi ->
+                                LaunchedEffect(vmi, unlocked, reducedMotion) {
+                                    vmi.setBoolean("unlocked", unlocked)
+                                    vmi.setBoolean("reducedMotion", reducedMotion)
+                                }
+                            },
+                            fallbackContent = {
+                                UiLockUnlockFallback(unlocked = unlocked, size = 20.dp)
+                            }
+                        )
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (unlocked) MindScrollLime else MindScrollTextSecondary
+                    )
+                }
+                if (idx < steps.lastIndex) {
+                    val connectorActive = steps[idx].second && steps[idx + 1].second
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = 16.dp, start = 4.dp, end = 4.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(MindScrollRadii.pill))
+                            .background(if (connectorActive) MindScrollLime else MindScrollBorder)
+                    )
+                }
+            }
         }
     }
 }

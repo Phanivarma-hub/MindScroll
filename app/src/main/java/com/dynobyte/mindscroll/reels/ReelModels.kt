@@ -71,7 +71,8 @@ data class ReelStats(
     val ocrSavedCount: Int = 0,
     val ocrDedupedCount: Int = 0,
     val ocrEmptyCount: Int = 0,
-    val ocrSkippedCount: Int = 0
+    val ocrSkippedCount: Int = 0,
+    val sessionSkipCount: Int = 0
 )
 
 object DwellClasses {

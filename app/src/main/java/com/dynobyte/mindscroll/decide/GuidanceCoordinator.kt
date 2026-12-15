@@ -6,6 +6,7 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.learn.ModelTrainer
 import com.dynobyte.mindscroll.overlay.GuidanceCardController
+import com.dynobyte.mindscroll.overlay.MindyOverlayBus
 import com.dynobyte.mindscroll.reels.CurrentReel
 import com.dynobyte.mindscroll.reels.ReelDirection
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
@@ -259,6 +260,7 @@ class GuidanceCoordinator(
         }
 
         nudge.markCardShown()
+        MindyOverlayBus.emitFastSkipBurst()
         persistNudge()
         logNudgeEvent(pending, atEpoch)
         DebugLog.i(TAG, "NUDGE_SHOWN streak=${nudge.currentStreak}")
@@ -388,11 +390,18 @@ class GuidanceCoordinator(
                         recommendation = finalRecommendation,
                         reel = pending.reel
                     )
+                    val statsSnap = ReelTracker.stats.value
                     val shown = card.showActivity(
                         recommendation = finalRecommendation,
+                        sessionReels = statsSnap.sessionCount.coerceAtLeast(pending.activityReels),
+                        sessionElapsedMs = statsSnap.sessionElapsedMs,
                         onAction = { onCardAction(handle) },
                         onNotNow = { onCardNotNow(handle) },
-                        onTimeout = { onCardTimeout(handle) }
+                        onTimeout = { onCardTimeout(handle) },
+                        onBreakCompleted = { mins ->
+                            AppPrefs.addReclaimedMinutes(mins)
+                            AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
+                        }
                     )
                     if (!shown) {
                         attachSkipReason = "window attach failed"

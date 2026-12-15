@@ -1,0 +1,22 @@
+# Architectural & Tooling Decisions Log — Mindy Motion Redesign
+
+## D01 — Vectorizer Selection (Phase 0 / Phase 1)
+- **Observation:** `vectorcraft` is not available in the local toolchain.
+- **Decision:** Use VTracer (`vtracer 1.0.0` in Python 3.14) + Pillow/OpenCV preprocessing (`svg/svgo` optimization, `resvg_py` headless raster verification), following the proven pipeline in `mindscroll-splash/tools/trace_pngs.py` (`viewBox="0 0 512 512"`). Existing SVGs and pivots from `mindscroll-splash/assets/` are reused verbatim without modifying `mindscroll-splash/`.
+
+## D02 — Rive Binary Publishing vs Hard Rule 6 (Phase 0 / Phase 2)
+- **Observation:** `rive 1.14.1` compiles, verifies (`--verify`), inspects (`inspect --summary`), tests (`--test`), benchmarks (`--bench`), and renders screenshots (`--screenshot` / `--commands`) purely in memory, logging the exact compiled `.riv` byte count (`built (<N> bytes)`). Per `rive docs publishing`, `--publish=local` is the **only** CLI command in `rive 1.14.1` that writes a `.riv` file to disk, and it requires `--publish` + account session (`--publish` is explicitly forbidden by Hard Rule 6).
+- **Decision:**
+  1. Author full RML + Luau test suites for all 5 Rive projects (`rive/mindy_pill`, `rive/mindy_core`, `rive/mindy_break`, `rive/mindy_reward`, `rive/mindy_ui`), verify 0 errors / 0 warnings with `rive --verify --format=json`, enforce byte budgets from compiled output (`<= 60 KB` pill, `<= 150 KB` others), and verify every visual beat with `--screenshot` and `--commands`.
+  2. Do **not** invoke `--publish` or `rive login`. Keep the runtime loading pattern already established in [MindScrollRive.kt](file:///c:/Users/phani/Desktop/MindScroll/app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollRive.kt) (`Resources.getIdentifier("<name>", "raw", packageName)`): when the user builds/places published `.riv` binaries in `app/src/main/res/raw/` (e.g., via `rive <dir> --publish=local -o ../app/src/main/res/raw/<name>.riv`), Android loads and data-binds the Rive artboards automatically; when absent in `res/raw/`, high-craft reduced-motion-aware Compose Vector/Canvas Mindy renderers act as a seamless non-crashing visual fallback matching the exact 512x512 artboard specs and color tokens.
+
+## D03 — Rive ViewModel Triggers + RiveEvent Dual Emission (Phase 0 / Phase 2)
+- **Observation:** `app.rive:rive-android:11.17.1` Compose `Rive(...)` binds directly to `app.rive.ViewModelInstance` (`setNumber`, `setBoolean`, `fireTrigger`, `getTriggerFlow`, `getBooleanFlow`), whereas legacy `RiveEventListener` lives on `RiveAnimationView`.
+- **Decision:** Emit **both** `<StateMachineFireEvent>` (visible to `rive inspect` / headless CLI logs / `RiveAnimationView`) and `<StateMachineFireTrigger>` + `<ListenerViewModelChange>` (`settled` / `settledBool` on the root ViewModel) where completion callbacks are needed (`mindy_reward`).
+
+## D04 — Overlay Hosting Strategy (Phase 0 / Phase 3)
+- **Decision:** Use a single lightweight `OverlayLifecycleOwner` (`LifecycleOwner` + `SavedStateRegistryOwner` + `ViewModelStoreOwner`) attached via WindowManager `ComposeView` (with `ViewCompositionStrategy.DisposeOnDetachedFromWindow`) for both `ReelOverlayController` (pill) and `GuidanceCardController` (pause + break card). This lets both overlays share Compose springs, `AppPrefs` locale strings, haptic helpers, and `MindScrollRiveStage` with graceful fallback. Keep `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL` for passive pill drag/tap behavior and restore interactive touchable window flags during the break sheet presentation.
+
+## D05 — Translation & Localization Provenance (Phase 3 Pending Log)
+- All new user-facing copy for break cards, reward headlines, streak sheets, and tone previews in **English**, **Hinglish**, and **Hindi** live exclusively in `strings.xml` and [MindyStrings.kt](file:///c:/Users/phani/Desktop/MindScroll/app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt) (never baked into `.riv`), following `/ponytail` minimal lookup tables.
+- **Machine-written translations flagged for review:** All Hinglish (`English + Hinglish`) and Hindi (`\u092e\u093f\u0902\u0921\u0940...`) strings in `MindyStrings.kt` were AI-authored and should be reviewed by a native speaker before production launch.

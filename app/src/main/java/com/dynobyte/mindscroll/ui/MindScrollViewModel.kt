@@ -40,9 +40,13 @@ import com.dynobyte.mindscroll.decide.LlmClient
 import com.dynobyte.mindscroll.decide.RecommendationContext
 import com.dynobyte.mindscroll.decide.SessionReelSample
 import com.dynobyte.mindscroll.decide.daypartForHour
+import com.dynobyte.mindscroll.intelligence.BaselineStatus
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
+import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
+import com.dynobyte.mindscroll.intelligence.SparkStreakSummary
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
+import com.dynobyte.mindscroll.intelligence.WeeklyRecapData
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
@@ -55,8 +59,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,12 +166,201 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             TopicDistributionSummary()
         )
 
+    val totalSparks: StateFlow<Int> =
+        repository.observeTotalSparks().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            0
+        )
+
+    val sparkStreakSummary: StateFlow<SparkStreakSummary> =
+        combine(
+            multiDayTrends,
+            AppPrefs.dailyUsageTargetMinutes,
+            repository.observeSparkLedger()
+        ) { trends, targetMinutes, sparks ->
+            SparkStreakCalculator.evaluateStreak(
+                days30 = trends.last30Days,
+                targetMinutes = targetMinutes,
+                sparkEntries = sparks
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            SparkStreakSummary()
+        )
+
+    private val _rewardQueue = MutableStateFlow<List<AppPrefs.PendingRewardEntry>>(emptyList())
+    val activeReward: StateFlow<AppPrefs.PendingRewardEntry?> =
+        _rewardQueue.map { it.firstOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _dismissedRecapWeek = MutableStateFlow(AppPrefs.lastRecapWeekKey())
+    val weeklyRecap: StateFlow<WeeklyRecapData?> = combine(
+        multiDayTrends,
+        repository.observeSparkLedger(),
+        _dismissedRecapWeek
+    ) { trends, sparks, dismissedKey ->
+        val (windowOpen, weekKey) = SparkStreakCalculator.isSundayRecapWindowOpen()
+        if (!windowOpen || dismissedKey == weekKey) {
+            null
+        } else {
+            val breakCount = sparks.count { it.kind == SparkStreakCalculator.SPARK_KIND_BREAK }
+            SparkStreakCalculator.buildWeeklyRecap(
+                days30 = trends.last30Days,
+                reclaimedMinutesTotal = AppPrefs.totalReclaimedMinutes(),
+                breakSparkCount = breakCount,
+                weekKey = weekKey
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissWeeklyRecap() {
+        val current = weeklyRecap.value ?: return
+        AppPrefs.setLastRecapWeekKey(current.weekKey)
+        _dismissedRecapWeek.value = current.weekKey
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(
+                multiDayTrends,
+                lateNightSummary,
+                AppPrefs.dailyUsageTargetMinutes,
+                personalBaseline,
+                captureReadiness
+            ) { trends, lateNight, targetMinutes, baseline, readiness ->
+                Tuple5(trends, lateNight, targetMinutes, baseline, readiness)
+            }.collectLatest { (trends, lateNight, targetMinutes, baseline, readiness) ->
+                val hasActivity = trends.last30Days.any { it.durationMs > 0L }
+                val setupAllReady = readiness.usageAccessEnabled &&
+                    readiness.accessibilityEnabled &&
+                    readiness.overlayEnabled &&
+                    readiness.batteryUnrestricted
+                if (hasActivity || baseline.status == BaselineStatus.READY || setupAllReady) {
+                    evaluatePassiveRewards(trends, lateNight, targetMinutes, baseline, setupAllReady)
+                }
+            }
+        }
+    }
+
+    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
+
+    fun dismissActiveReward() {
+        _rewardQueue.update { queue ->
+            if (queue.isEmpty()) queue else queue.drop(1)
+        }
+    }
+
+    fun enqueueRewardForTestOrEvent(entry: AppPrefs.PendingRewardEntry) {
+        _rewardQueue.update { current ->
+            val duplicate = current.any { it.kind == entry.kind && it.tier == entry.tier && it.value == entry.value }
+            if (duplicate) current else current + entry
+        }
+    }
+
+    private suspend fun evaluatePassiveRewards(
+        trends: MultiDayTrendsSnapshot,
+        lateNight: LateNightSummary,
+        targetMinutes: Int,
+        baseline: PersonalBaseline,
+        setupAllReady: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val todayIso = SparkStreakCalculator.todayIso(now)
+        val hasActivity = trends.last30Days.any { it.durationMs > 0L }
+        if (SparkStreakCalculator.isEveningKeptEligible(lateNight, hasActivity, now)) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_EVENING,
+                value = 1,
+                uniqueGlobally = false
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 1, value = 1, tier = 3, epochMs = now)
+                )
+            }
+        }
+        val goalDateIso = SparkStreakCalculator.eligibleCompletedGoalDateIso(
+            days30 = trends.last30Days,
+            targetMinutes = targetMinutes
+        )
+        if (goalDateIso != null) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = goalDateIso,
+                kind = SparkStreakCalculator.SPARK_KIND_GOAL,
+                value = 1,
+                uniqueGlobally = false
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 2, value = 1, tier = 3, epochMs = now + 1L)
+                )
+            }
+        }
+        val streakEval = SparkStreakCalculator.evaluateStreak(trends.last30Days, targetMinutes)
+        val milestone = streakEval.milestoneReachedNow
+        if (milestone != null) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = "${SparkStreakCalculator.SPARK_KIND_STREAK_PREFIX}$milestone",
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 3, value = milestone, tier = milestone, epochMs = now + 2L)
+                )
+            }
+        }
+        if (baseline.status == BaselineStatus.READY) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_BASELINE,
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 4, value = 3, tier = 3, epochMs = now + 3L)
+                )
+            }
+        }
+        if (setupAllReady) {
+            val inserted = repository.recordSparkIfAbsent(
+                date = todayIso,
+                kind = SparkStreakCalculator.SPARK_KIND_SETUP,
+                value = 1,
+                uniqueGlobally = true
+            )
+            if (inserted) {
+                enqueueRewardForTestOrEvent(
+                    AppPrefs.PendingRewardEntry(kind = 5, value = 4, tier = 3, epochMs = now + 4L)
+                )
+            }
+        }
+    }
+
     fun sessionDetail(sessionId: Long): Flow<SessionDetailData?> =
         readRepository.observeSessionDetail(sessionId)
 
     fun refreshConsumerSignals() {
         viewModelScope.launch {
             readRepository.refreshSnapshotSignals()
+            val pending = withContext(Dispatchers.IO) {
+                val list = AppPrefs.consumePendingRewards()
+                val todayIso = SparkStreakCalculator.todayIso()
+                list.forEach { entry ->
+                    if (entry.kind == 0) {
+                        repository.recordSpark(todayIso, SparkStreakCalculator.SPARK_KIND_BREAK, 1)
+                    }
+                }
+                list
+            }
+            if (pending.isNotEmpty()) {
+                _rewardQueue.update { it + pending }
+            }
         }
     }
 
@@ -183,6 +379,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val humorEnabled: StateFlow<Boolean> = AppPrefs.humorEnabled
     val collectionEnabled: StateFlow<Boolean> = AppPrefs.collectionEnabled
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
+    val takeHomeOnBreakStart: StateFlow<Boolean> = AppPrefs.takeHomeOnBreakStart
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
@@ -521,6 +718,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         DebugLog.i("MS_UI", "Reel overlay ${if (enabled) "enabled" else "disabled"}")
     }
 
+    fun setTakeHomeOnBreakStart(enabled: Boolean) {
+        AppPrefs.setTakeHomeOnBreakStart(enabled)
+        DebugLog.i("MS_UI", "Take home on break start=${enabled}")
+    }
+
     fun toggleWatched(packageName: String) {
         WatchedApps.toggle(packageName)
         DebugLog.i(
@@ -617,6 +819,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private suspend fun wipeLocalStoreAndLogs() {
+        _rewardQueue.value = emptyList()
         repository.clearAll()
         Exporter.clearExports(app)
         Counters.reset()
