@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -125,7 +126,8 @@ private const val SNOOZE_15_MIN_MS = 15L * 60_000L
  * Floating reel counter pill hosted inside `ScrollWatcherService` via a `ComposeView` with an
  * explicit [OverlayLifecycleOwner]. Displays Mindy's continuous mood, a progress border toward the
  * next 10-reel break card, 140ms odometer count rolls, every-5 sparkles, fast-skip dizzy bursts,
- * 3s idle dim, 3s tap expansion, long-press snooze options, and corner-snapping drag persistence.
+ * 3s idle dim, 3s tap expansion, long-press snooze options, and left/center/right-snapping drag
+ * persistence (centered horizontally by default).
  */
 class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
@@ -285,10 +287,9 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         if (attached) return
         val density = context.resources.displayMetrics.density
         val metrics = context.resources.displayMetrics
-        val defaultX = (metrics.widthPixels / 2 - (56 * density)).roundToInt().coerceAtLeast(16)
-        val savedX = AppPrefs.overlayX()
+        val maxSafeOffsetX = (metrics.widthPixels / 2 - (72 * density).roundToInt()).coerceAtLeast(0)
+        val initialX = AppPrefs.overlayCenterOffsetX().coerceIn(-maxSafeOffsetX, maxSafeOffsetX)
         val savedY = AppPrefs.overlayY().coerceAtLeast((8 * density).roundToInt())
-        val initialX = if (savedX == 24) defaultX else savedX
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -298,7 +299,7 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = initialX
             y = savedY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -319,7 +320,7 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
                 ReelPillOverlayContent(
                     state = state,
                     onDragDelta = { dx, dy -> updateWindowPosition(dx, dy) },
-                    onDragEnd = { snapToNearestCorner() },
+                    onDragEnd = { snapToNearestAnchor() },
                     onSnooze15Min = {
                         AppPrefs.snoozePillFor(SNOOZE_15_MIN_MS)
                         removeOverlay("snooze-15m")
@@ -374,9 +375,9 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         val view = rootView ?: return
         val params = windowParams ?: return
         val metrics = context.resources.displayMetrics
-        val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
-        params.x = (params.x + dx.roundToInt()).coerceIn(0, maxX)
+        params.x = (params.x + dx.roundToInt()).coerceIn(-maxOffsetX, maxOffsetX)
         params.y = (params.y + dy.roundToInt()).coerceIn(0, maxY)
         try {
             windowManager.updateViewLayout(view, params)
@@ -385,20 +386,25 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         }
     }
 
-    private fun snapToNearestCorner() {
+    private fun snapToNearestAnchor() {
         val view = rootView ?: return
         val params = windowParams ?: return
         val metrics = context.resources.displayMetrics
-        val margin = (12 * context.resources.displayMetrics.density).roundToInt()
-        val topSafe = (28 * context.resources.displayMetrics.density).roundToInt()
-        val maxX = (metrics.widthPixels - view.width - margin).coerceAtLeast(margin)
-        val maxY = (metrics.heightPixels - view.height - topSafe * 2).coerceAtLeast(topSafe)
-        val centerX = params.x + view.width / 2
-        val targetX = if (centerX < metrics.widthPixels / 2) margin else maxX
+        val density = metrics.density
+        val margin = (12 * density).roundToInt()
+        val topSafe = (8 * density).roundToInt()
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2 - margin).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - view.height - (28 * density).roundToInt()).coerceAtLeast(topSafe)
+        val centerSnapThreshold = (metrics.widthPixels / 6).coerceAtLeast((48 * density).roundToInt())
+        val targetX = when {
+            params.x < -centerSnapThreshold -> -maxOffsetX
+            params.x > centerSnapThreshold -> maxOffsetX
+            else -> 0
+        }
         val targetY = params.y.coerceIn(topSafe, maxY)
         params.x = targetX
         params.y = targetY
-        AppPrefs.setOverlayPosition(targetX, targetY)
+        AppPrefs.setOverlayCenterPosition(targetX, targetY)
         try {
             windowManager.updateViewLayout(view, params)
         } catch (_: Throwable) {
@@ -561,7 +567,7 @@ private fun ReelPillOverlayContent(
             color = PillCream.copy(alpha = 0.96f),
             shadowElevation = 6.dp,
             modifier = Modifier
-                .defaultMinSize(minWidth = 104.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = 120.dp, minHeight = 56.dp)
                 .clip(CircleShape)
                 .semantics { contentDescription = summaryA11y }
                 .combinedClickable(
@@ -586,16 +592,16 @@ private fun ReelPillOverlayContent(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 5.dp, bottom = 5.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp)
             ) {
-                Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                     MindScrollRiveAsset(
                         rawResName = "mindy_pill",
                         artboardName = MindScrollRiveArtboards.PILL,
                         viewModelName = "PillVM",
                         playing = !idleDimmed && (!reducedMotion || burstActive),
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(44.dp),
                         bindContent = { vmi ->
                             LaunchedEffect(vmi, state.sessionCount, state.mood, state.progress, idleDimmed, reducedMotion) {
                                 vmi.setNumber("count", state.sessionCount.toFloat())
@@ -611,7 +617,7 @@ private fun ReelPillOverlayContent(
                         fallbackContent = {
                             MindyVectorFallback(
                                 mood = state.mood,
-                                size = 36.dp,
+                                size = 42.dp,
                                 dizzyOverride = burstActive,
                                 bobPulse = tickPulse,
                                 sparklePulse = milestonePulse,
@@ -641,8 +647,9 @@ private fun ReelPillOverlayContent(
                     Text(
                         text = count.toString(),
                         color = PillInk,
-                        fontSize = 22.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1
                     )
                 }
@@ -651,7 +658,7 @@ private fun ReelPillOverlayContent(
                     Text(
                         text = "${state.effectiveMoodCount} reels · ${formatPillDuration(state.elapsedMs)} · ${state.skipCount} skips",
                         color = PillMuted,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -712,7 +719,7 @@ private fun Modifier.drawProgressBorder(
     progressColor: Color
 ): Modifier = drawWithContent {
     drawContent()
-    val strokePx = 2.6.dp.toPx()
+    val strokePx = 3.dp.toPx()
     val half = strokePx / 2f
     val r = size.height / 2f
     // Outer contrast hairline so the cream pill stays crisp on white Reels

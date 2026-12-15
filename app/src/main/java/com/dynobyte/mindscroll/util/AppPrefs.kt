@@ -15,6 +15,7 @@ object AppPrefs {
     private const val KEY_OVERLAY_USE_SYSTEM = "overlay_use_system_window"
     private const val KEY_OVERLAY_SHOW_ALWAYS = "overlay_show_always"
     private const val KEY_OVERLAY_X = "overlay_x"
+    private const val KEY_OVERLAY_CENTER_OFFSET_X = "overlay_center_offset_x"
     private const val KEY_OVERLAY_Y = "overlay_y"
     private const val KEY_DISCOVERY = "discovery_mode"
     private const val KEY_AUTO_OCR = "auto_ocr_enabled"
@@ -201,9 +202,20 @@ object AppPrefs {
 
     fun overlayY(): Int = if (::prefs.isInitialized) prefs.getInt(KEY_OVERLAY_Y, 240) else 240
 
+    fun overlayCenterOffsetX(): Int =
+        if (::prefs.isInitialized) prefs.getInt(KEY_OVERLAY_CENTER_OFFSET_X, 0) else 0
+
     fun setOverlayPosition(x: Int, y: Int) {
         prefs.edit()
             .putInt(KEY_OVERLAY_X, x)
+            .putInt(KEY_OVERLAY_Y, y)
+            .apply()
+    }
+
+    fun setOverlayCenterPosition(offsetX: Int, y: Int) {
+        if (!::prefs.isInitialized) return
+        prefs.edit()
+            .putInt(KEY_OVERLAY_CENTER_OFFSET_X, offsetX)
             .putInt(KEY_OVERLAY_Y, y)
             .apply()
     }
