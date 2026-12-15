@@ -33,7 +33,8 @@ object DailySummaryRollup {
         sessions: List<AppSession>,
         reels: List<ReelView>,
         scrolls: List<ScrollEvent>,
-        bedtimeHour: Int,
+        bedtimeMinutes: Int,
+        wakeupMinutes: Int,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): List<DailySummary> {
@@ -48,7 +49,7 @@ object DailySummaryRollup {
             val validDuration = SessionValidator.validSessionDurationMs(session) ?: return@forEach
             val bucket = bucketFor(session.startTime, session.packageName) ?: return@forEach
             val dayStart = dayStartFor(session.startTime, zoneId)
-            val window = lateNightWindow(dayStart, bedtimeHour)
+            val window = lateNightWindow(dayStart, bedtimeMinutes, wakeupMinutes, zoneId)
             val lateOverlap = (
                 minOf(session.endTime, window.endMs) - maxOf(session.startTime, window.startMs)
                 ).coerceAtLeast(0L)

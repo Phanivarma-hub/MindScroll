@@ -50,8 +50,8 @@ data class TodayDashboardSnapshot(
 )
 
 /**
- * Closed-session usage that overlaps the most recent late-night window
- * (bedtime hour through 06:00 of the current day).
+ * Closed-session usage that overlaps the most recent sleep window
+ * (bedtime through wake-up time).
  */
 data class LateNightSummary(
     val bedtimeHour: Int,
@@ -61,7 +61,9 @@ data class LateNightSummary(
     val durationMs: Long,
     val reelCount: Int,
     val topPackageName: String?,
-    val topAppDurationMs: Long
+    val topAppDurationMs: Long,
+    val bedtimeMinutes: Int = bedtimeHour.coerceIn(0, 23) * 60,
+    val wakeupMinutes: Int = 6 * 60
 ) {
     val hasData: Boolean get() = sessionCount > 0 && durationMs > 0L
 }

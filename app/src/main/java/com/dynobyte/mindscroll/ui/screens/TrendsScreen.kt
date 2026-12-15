@@ -43,11 +43,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -82,6 +90,7 @@ import com.dynobyte.mindscroll.data.DailyTrendPoint
 import com.dynobyte.mindscroll.data.LateNightSummary
 import com.dynobyte.mindscroll.data.SessionOverview
 import com.dynobyte.mindscroll.data.TodayDashboardSnapshot
+import com.dynobyte.mindscroll.data.isEpochInSleepWindow
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.intelligence.BaselineStatus
 import com.dynobyte.mindscroll.intelligence.MssBand
@@ -107,6 +116,7 @@ import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
 import com.dynobyte.mindscroll.ui.designsystem.UiSparkBurstFallback
+import com.dynobyte.mindscroll.ui.designsystem.formatScheduleCompact
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollPressScale
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
@@ -149,7 +159,16 @@ private enum class TrendsWindow(val label: String) {
     MONTHLY("Monthly")
 }
 
-private val ThreeHourLabels = listOf("12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p")
+private val ThreeHourLabels = listOf(
+    "12a–3a",
+    "3a–6a",
+    "6a–9a",
+    "9a–12p",
+    "12p–3p",
+    "3p–6p",
+    "6p–9p",
+    "9p–12a"
+)
 
 @Composable
 fun TrendsScreen(
@@ -246,6 +265,7 @@ fun TrendsScreen(
                 last7Days = multiDayTrends.last7Days,
                 last30Days = multiDayTrends.last30Days,
                 historicalDayCount = multiDayTrends.historicalDayCount,
+                dailyTargetMinutes = dailyTargetMinutes,
                 lateNight = lateNight,
                 mss = mindlessScore,
                 dailyExpression = scoreExpression,
@@ -296,7 +316,8 @@ fun TrendsScreen(
                 item {
                     SessionsByTimeHorizontalSection(
                         sessions = sessions,
-                        bedtimeHour = lateNight.bedtimeHour,
+                        bedtimeMinutes = lateNight.bedtimeMinutes,
+                        wakeupMinutes = lateNight.wakeupMinutes,
                         onOpenSession = onOpenSessionDetail,
                         modifier = Modifier.mindScrollStaggerEnter(6, reducedMotion)
                     )
@@ -406,12 +427,15 @@ private fun TrendsWindowHeader(
 
 private data class TrendHeroModel(
     val eyebrow: String,
+    val purposeSubtitle: String,
     val totalLabel: String,
     val badgeText: String?,
     val badgeColor: Color,
     val points: List<Float>,
     val scrubLabels: List<String>,
     val axisLabels: List<String>,
+    val maxScaleLabel: String?,
+    val goalRatio: Float?,
     val peakIndex: Int,
     val commentary: String,
     val expression: MindyExpression
@@ -425,6 +449,7 @@ private fun TrendsCurveHeroCard(
     last7Days: List<DailyTrendPoint>,
     last30Days: List<DailyTrendPoint>,
     historicalDayCount: Int,
+    dailyTargetMinutes: Int,
     lateNight: LateNightSummary,
     mss: MssResult,
     dailyExpression: MindyExpression,
@@ -433,6 +458,7 @@ private fun TrendsCurveHeroCard(
     modifier: Modifier = Modifier
 ) {
     val zone = ZoneId.systemDefault()
+    val targetMs = dailyTargetMinutes.coerceAtLeast(15) * 60_000L
     val model = remember(
         selectedWindow,
         dashboard,
@@ -440,6 +466,7 @@ private fun TrendsCurveHeroCard(
         last7Days,
         last30Days,
         historicalDayCount,
+        targetMs,
         lateNight,
         mss,
         dailyExpression,
@@ -455,32 +482,32 @@ private fun TrendsCurveHeroCard(
                     currentMs = dashboard.effectiveTotalDurationMs,
                     previousMs = if (last7Days.size >= 2) last7Days[last7Days.size - 2].durationMs else 0L
                 )
-                val peakMins = if (peakIdx >= 0) (buckets[peakIdx] / 60_000L).toInt() else 0
+                val peakDuration = if (peakIdx >= 0) TimeFormat.formatDuration(maxBucket) else null
                 val commentary = when {
-                    dashboard.effectiveTotalDurationMs == 0L && buckets.all { it == 0L } ->
-                        "No scroll loops yet today. Drag or tap the curve once sessions land."
-                    lateNight.hasData ->
-                        "${TimeFormat.formatDuration(lateNight.durationMs)} logged past bedtime. Drag chart to inspect."
-                    peakIdx >= 0 -> MindyReactions.trendsPeakLine(
-                        personality = personality,
-                        humorEnabled = humorEnabled,
-                        peakLabel = ThreeHourLabels[peakIdx],
-                        peakMinutes = peakMins
-                    )
-                    else -> "${dashboard.reelCount} reels · ${dashboard.quickSkipCount} quick-skips today."
+                    maxBucket > 0L && lateNight.hasData ->
+                        "${TimeFormat.formatDuration(lateNight.durationMs)} in sleep window · Biggest pull ${ThreeHourLabels[peakIdx]} ($peakDuration)."
+                    maxBucket > 0L ->
+                        "Biggest pull was ${ThreeHourLabels[peakIdx]} ($peakDuration) — drag curve to inspect each 3h block."
+                    dashboard.effectiveTotalDurationMs > 0L ->
+                        "${TimeFormat.formatDuration(dashboard.effectiveTotalDurationMs)} live screen time today; 3-hour blocks appear as sessions close."
+                    else ->
+                        "No scroll blocks yet today — open a tracked app to map your peak hours."
                 }
                 TrendHeroModel(
-                    eyebrow = "Today's curve",
+                    eyebrow = "TODAY'S SCROLL TIMELINE",
+                    purposeSubtitle = "Spot which 3-hour window pulls you in most today",
                     totalLabel = TimeFormat.formatDuration(dashboard.effectiveTotalDurationMs),
                     badgeText = deltaTuple?.first ?: "${dashboard.reelCount} reels",
                     badgeColor = deltaTuple?.second ?: MindScrollAmber,
                     points = buckets.map { it.toFloat() },
                     scrubLabels = ThreeHourLabels,
                     axisLabels = listOf(
-                        "12AM",
-                        if (peakIdx >= 0) "${ThreeHourLabels[peakIdx].uppercase(Locale.getDefault())} PEAK" else "MIDDAY",
-                        "NOW"
+                        "12a",
+                        if (peakIdx >= 0) "${ThreeHourLabels[peakIdx]} peak" else "Midday",
+                        "9p–12a"
                     ),
+                    maxScaleLabel = if (maxBucket > 0L) TimeFormat.formatDuration(maxBucket) else null,
+                    goalRatio = null,
                     peakIndex = peakIdx,
                     commentary = commentary,
                     expression = dailyExpression
@@ -500,7 +527,7 @@ private fun TrendsCurveHeroCard(
                 val startLabel = last7Days.firstOrNull()?.let { dayShort(it.dayStartMs, zone) } ?: "START"
                 val endLabel = last7Days.lastOrNull()?.let { dayShort(it.dayStartMs, zone) } ?: "TODAY"
                 val peakLabel = if (peakIdx >= 0) {
-                    "${dayShort(last7Days[peakIdx].dayStartMs, zone)} PEAK"
+                    "${dayShort(last7Days[peakIdx].dayStartMs, zone)} (${TimeFormat.formatDuration(maxDay)})"
                 } else {
                     "7 DAYS"
                 }
@@ -510,12 +537,12 @@ private fun TrendsCurveHeroCard(
                     last7Days.map { dayShort(it.dayStartMs, zone) }
                 }
                 val commentary = when {
-                    totalMs == 0L -> "7-day curve starts filling as daily rollups build."
+                    totalMs == 0L -> "7-day curve fills as daily rollups build."
                     peakIdx >= 0 -> MindyReactions.trendsPeakLine(
                         personality = personality,
                         humorEnabled = humorEnabled,
                         peakLabel = dayShort(last7Days[peakIdx].dayStartMs, zone),
-                        peakMinutes = (maxDay / 60_000L).toInt()
+                        peakMinutes = ((maxDay + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
                     )
                     else -> "Combined $historicalDayCount rolled-up day(s) with today."
                 }
@@ -527,14 +554,18 @@ private fun TrendsCurveHeroCard(
                     mss.band == MssBand.HIGH -> MindyExpression.VERY_SAD
                     else -> MindyExpression.CURIOUS
                 }
+                val goalRatio = if (maxDay > 0L) (targetMs.toFloat() / maxDay.toFloat()).takeIf { it in 0.05f..0.95f } else null
                 TrendHeroModel(
-                    eyebrow = "7-day curve",
+                    eyebrow = "7-DAY HABIT TREND",
+                    purposeSubtitle = "Compare daily scroll time against your ${TimeFormat.formatDuration(targetMs)} goal",
                     totalLabel = TimeFormat.formatDuration(totalMs),
                     badgeText = deltaTuple?.first ?: "${historicalDayCount + 1}d",
                     badgeColor = deltaTuple?.second ?: MindScrollLime,
                     points = if (last7Days.isEmpty()) List(7) { 0f } else last7Days.map { it.durationMs.toFloat() },
                     scrubLabels = scrubLabels,
                     axisLabels = listOf(startLabel, peakLabel, endLabel),
+                    maxScaleLabel = if (maxDay > 0L) TimeFormat.formatDuration(maxDay) else null,
+                    goalRatio = goalRatio,
                     peakIndex = peakIdx,
                     commentary = commentary,
                     expression = weeklyMood
@@ -557,7 +588,7 @@ private fun TrendsCurveHeroCard(
                         personality = personality,
                         humorEnabled = humorEnabled,
                         peakLabel = dayShort(last30Days[peakIdx].dayStartMs, zone),
-                        peakMinutes = (maxDay / 60_000L).toInt()
+                        peakMinutes = ((maxDay + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
                     )
                     else -> "$activeDays active day(s) across the last 30 days."
                 }
@@ -567,14 +598,22 @@ private fun TrendsCurveHeroCard(
                     mss.band == MssBand.HIGH -> MindyExpression.SAD
                     else -> MindyExpression.CURIOUS
                 }
+                val goalRatio = if (maxDay > 0L) (targetMs.toFloat() / maxDay.toFloat()).takeIf { it in 0.05f..0.95f } else null
                 TrendHeroModel(
-                    eyebrow = "30-day curve",
+                    eyebrow = "30-DAY CONSISTENCY",
+                    purposeSubtitle = "Track long-term scroll volume across the past month",
                     totalLabel = TimeFormat.formatDuration(totalMs),
                     badgeText = "$activeDays active",
                     badgeColor = MindScrollLime,
                     points = if (last30Days.isEmpty()) List(14) { 0f } else last30Days.map { it.durationMs.toFloat() },
                     scrubLabels = scrubLabels,
-                    axisLabels = listOf("30D AGO", "PEAK", "TODAY"),
+                    axisLabels = listOf(
+                        "30D AGO",
+                        if (peakIdx >= 0) "PEAK ${TimeFormat.formatDuration(maxDay)}" else "PEAK",
+                        "TODAY"
+                    ),
+                    maxScaleLabel = if (maxDay > 0L) TimeFormat.formatDuration(maxDay) else null,
+                    goalRatio = goalRatio,
                     peakIndex = peakIdx,
                     commentary = commentary,
                     expression = monthlyMood
@@ -599,6 +638,7 @@ private fun TrendsCurveHeroCard(
     var chartExpanded by remember { mutableStateOf(false) }
     var scrubIndex by remember(selectedWindow) { mutableStateOf<Int?>(null) }
     var pokeTick by remember { mutableIntStateOf(0) }
+    var showGraphInfoDialog by remember { mutableStateOf(false) }
 
     val canvasHeight by animateDpAsState(
         targetValue = if (chartExpanded) MindScrollSpacing.chartExpandedHeight else MindScrollSpacing.chartCompactHeight,
@@ -633,16 +673,45 @@ private fun TrendsCurveHeroCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = MindScrollSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+                ) {
+                    Text(
+                        text = model.eyebrow,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MindScrollCoral
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { showGraphInfoDialog = true },
+                        shape = CircleShape,
+                        color = MindScrollSurfaceElevated
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = "How this graph is calculated",
+                                tint = MindScrollTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = model.eyebrow,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MindScrollCoral
+                    text = model.purposeSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollTextSecondary
                 )
                 Row(
                     verticalAlignment = Alignment.Bottom,
@@ -764,6 +833,27 @@ private fun TrendsCurveHeroCard(
                     }
                 }
 
+                if (model.maxScaleLabel != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Peak scale: ${model.maxScaleLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MindScrollTextSecondary
+                        )
+                        if (model.goalRatio != null) {
+                            Text(
+                                text = "Dashed line = daily goal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MindScrollLime
+                            )
+                        }
+                    }
+                }
+
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -773,6 +863,7 @@ private fun TrendsCurveHeroCard(
                         values = model.points,
                         peakIndex = model.peakIndex,
                         scrubIndex = scrubIndex,
+                        goalRatio = model.goalRatio,
                         revealProgress = drawProgress,
                         onScrubIndex = { scrubIndex = it },
                         modifier = Modifier.fillMaxSize()
@@ -869,6 +960,73 @@ private fun TrendsCurveHeroCard(
             }
         }
     }
+
+    if (showGraphInfoDialog) {
+        TrendsGraphInfoDialog(
+            selectedWindow = selectedWindow,
+            dailyTargetMinutes = dailyTargetMinutes,
+            onDismiss = { showGraphInfoDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun TrendsGraphInfoDialog(
+    selectedWindow: TrendsWindow,
+    dailyTargetMinutes: Int,
+    onDismiss: () -> Unit
+) {
+    val targetText = TimeFormat.formatDuration(dailyTargetMinutes.coerceAtLeast(15) * 60_000L)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MindScrollSurfaceElevated,
+        titleContentColor = MindScrollTextPrimary,
+        textContentColor = MindScrollTextSecondary,
+        title = {
+            Text("How this graph works", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                Text(
+                    text = when (selectedWindow) {
+                        TrendsWindow.DAILY ->
+                            "Today's timeline maps when you spend time in watched apps so you can spot your highest-pull hours."
+                        TrendsWindow.WEEKLY ->
+                            "The 7-day trend compares your daily watched-app total against your $targetText daily goal."
+                        TrendsWindow.MONTHLY ->
+                            "The 30-day trend tracks daily watched-app volume over the past month to show long-term consistency."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MindScrollTextPrimary
+                )
+                Text(
+                    text = "How it's calculated",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MindScrollAmber
+                )
+                Text(
+                    text = "• Daily (3-hour blocks): Groups today's logged watched-app sessions into eight 3-hour windows (12a–3a through 9p–12a) by session start time and sums each block's duration.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• Peak & markers: The coral dot highlights your highest-usage window/day; the lime dot marks the end of the range. Drag or tap anywhere along the curve to inspect exact durations.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• Weekly & Monthly: Combines archived daily summaries with raw sessions and today's live foreground usage (taking the max of closed sessions and Android UsageStats so live time isn't missed).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    )
 }
 
 @Composable
@@ -876,6 +1034,7 @@ private fun InteractiveTrendCanvas(
     values: List<Float>,
     peakIndex: Int,
     scrubIndex: Int?,
+    goalRatio: Float?,
     revealProgress: Float,
     onScrubIndex: (Int?) -> Unit,
     modifier: Modifier = Modifier
@@ -954,6 +1113,17 @@ private fun InteractiveTrendCanvas(
         val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
         val morphT = morphAnim.value.coerceIn(0f, 1f)
+
+        if (goalRatio != null && goalRatio in 0.05f..0.95f) {
+            val goalY = topPad + usableH * (1f - goalRatio)
+            drawLine(
+                color = MindScrollLime.copy(alpha = 0.5f),
+                start = Offset(padX, goalY),
+                end = Offset(size.width - padX, goalY),
+                strokeWidth = 1.5.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+            )
+        }
         val coords = values.mapIndexed { idx, value ->
             val x = padX + usableW * (idx.toFloat() / (values.size - 1).toFloat())
             val targetNorm = (value / maxVal).coerceIn(0f, 1f)
@@ -1183,7 +1353,7 @@ private fun TrendsRhythmPair(
     baseline: PersonalBaseline,
     modifier: Modifier = Modifier
 ) {
-    val bedtimeCompact = formatHourCompactLabel(lateNight.bedtimeHour)
+    val bedtimeCompact = formatScheduleCompact(lateNight.bedtimeMinutes)
     val required = baseline.requiredDays.coerceAtLeast(1)
     val observed = baseline.observationDays.coerceIn(0, required)
 
@@ -1366,21 +1536,22 @@ private fun MindlessScoreMeterCard(
         MssBand.UNAVAILABLE -> MindScrollTextSecondary
     }
     val badgeText = if (mss.score != null) {
-        val estSuffix = if (mss.isEstimate) " Est" else ""
-        "${mss.score} · ${mss.band.label}$estSuffix"
+        "${mss.score}/100 · ${mss.band.label}"
     } else {
-        "Pending"
+        "No data"
     }
     val slrFactors = remember(mss.factors) {
         listOf("S", "L", "R").mapNotNull { code -> mss.factors.find { it.code == code } }
-    }
-    val disabledFactors = remember(mss.factors) {
-        listOf("E", "N").mapNotNull { code -> mss.factors.find { it.code == code && !it.available } }
     }
     val factorColors = mapOf(
         "S" to MindScrollAmber,
         "L" to MindScrollCoral,
         "R" to MindScrollLime
+    )
+    val factorPlainNames = mapOf(
+        "S" to "Scroll pace",
+        "L" to "Late-night",
+        "R" to "Repeat visits"
     )
 
     MindScrollExpandableSection(
@@ -1399,7 +1570,7 @@ private fun MindlessScoreMeterCard(
                 ) {
                     MindyMascot(expression = scoreExpression, size = 38.dp)
                     Text(
-                        text = "Weighted scroll signals (S · L · R)",
+                        text = "What drives today's score (lower is calmer)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MindScrollTextSecondary,
                         modifier = Modifier.weight(1f)
@@ -1422,17 +1593,20 @@ private fun MindlessScoreMeterCard(
                     } else {
                         0f
                     }
+                    val displayLabel = factorPlainNames[factor.code] ?: factor.label
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = factor.code,
+                            text = displayLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = barColor,
-                            modifier = Modifier.width(18.dp)
+                            modifier = Modifier.width(96.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         MindScrollProgressBar(
                             progress = targetBar,
@@ -1455,21 +1629,12 @@ private fun MindlessScoreMeterCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
             slrFactors.forEach { factor ->
+                val weightPct = (factor.weight * 100).roundToInt()
                 Text(
-                    text = "${factor.code} (${factor.label}, w=${"%.2f".format(factor.weight)}): ${factor.detail}",
+                    text = "${factor.label} ($weightPct% weight): ${factor.detail}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MindScrollTextSecondary
                 )
-            }
-            if (disabledFactors.isNotEmpty()) {
-                Spacer(Modifier.height(MindScrollSpacing.xxs))
-                disabledFactors.forEach { factor ->
-                    Text(
-                        text = "${factor.code} · ${factor.label}: OFF (w=0.00)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MindScrollTextSecondary
-                    )
-                }
             }
             Spacer(Modifier.height(MindScrollSpacing.xxs))
             Text(
@@ -1595,13 +1760,6 @@ private val sessionVisitClockFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.
 private fun formatVisitClock(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(sessionVisitClockFmt)
 
-private fun isHourLateNight(hour24: Int, bedtimeHour: Int): Boolean =
-    if (bedtimeHour in 0..5) {
-        hour24 in bedtimeHour until 6
-    } else {
-        hour24 >= bedtimeHour || hour24 < 6
-    }
-
 private fun formatThreeHourWindowLabel(bucketStartHour: Int): String {
     val start = formatHourCompactLabel(bucketStartHour)
     val endHour = (bucketStartHour + 3) % 24
@@ -1611,7 +1769,8 @@ private fun formatThreeHourWindowLabel(bucketStartHour: Int): String {
 
 private fun groupSessionsByTimeWindow(
     sessions: List<SessionOverview>,
-    bedtimeHour: Int
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int
 ): List<SessionTimeBlock> {
     if (sessions.isEmpty()) return emptyList()
     val zone = ZoneId.systemDefault()
@@ -1638,8 +1797,12 @@ private fun groupSessionsByTimeWindow(
 
     return grouped.entries.map { (key, list) ->
         val hasLate = list.any { s ->
-            val hr = Instant.ofEpochMilli(s.startTime).atZone(zone).hour
-            isHourLateNight(hr, bedtimeHour)
+            isEpochInSleepWindow(
+                epochMs = s.startTime,
+                bedtimeMinutes = bedtimeMinutes,
+                wakeupMinutes = wakeupMinutes,
+                zoneId = zone
+            )
         }
         SessionTimeBlock(
             key = key,
@@ -1656,12 +1819,17 @@ private fun groupSessionsByTimeWindow(
 @Composable
 private fun SessionsByTimeHorizontalSection(
     sessions: List<SessionOverview>,
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     onOpenSession: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sessionBlocks = remember(sessions, bedtimeHour) {
-        groupSessionsByTimeWindow(sessions = sessions, bedtimeHour = bedtimeHour)
+    val sessionBlocks = remember(sessions, bedtimeMinutes, wakeupMinutes) {
+        groupSessionsByTimeWindow(
+            sessions = sessions,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes
+        )
     }
     if (sessionBlocks.isEmpty()) {
         MindScrollStateCard(
@@ -1835,7 +2003,8 @@ private fun SessionsByTimeHorizontalSection(
                         items(activeBlock.sessions, key = { it.id }) { session ->
                             SessionVisitChipCard(
                                 session = session,
-                                bedtimeHour = bedtimeHour,
+                                bedtimeMinutes = bedtimeMinutes,
+                                wakeupMinutes = wakeupMinutes,
                                 onClick = { onOpenSession(session.id) }
                             )
                         }
@@ -1849,13 +2018,17 @@ private fun SessionsByTimeHorizontalSection(
 @Composable
 private fun SessionVisitChipCard(
     session: SessionOverview,
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     onClick: () -> Unit
 ) {
-    val startHour = remember(session.startTime) {
-        Instant.ofEpochMilli(session.startTime).atZone(ZoneId.systemDefault()).hour
+    val isLateNight = remember(session.startTime, bedtimeMinutes, wakeupMinutes) {
+        isEpochInSleepWindow(
+            epochMs = session.startTime,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes
+        )
     }
-    val isLateNight = isHourLateNight(startHour, bedtimeHour)
     val accent = when {
         isLateNight -> MindScrollCoral
         session.correlatedReelCount > 0 -> MindScrollAmber

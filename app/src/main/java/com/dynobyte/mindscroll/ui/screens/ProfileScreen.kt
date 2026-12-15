@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -68,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.BuildConfig
+import com.dynobyte.mindscroll.data.AppUsageSummary
+import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.ConfettiBurstOverlay
@@ -116,6 +121,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceHighest
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.PackageLabels
+import com.dynobyte.mindscroll.util.TimeFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -199,6 +205,7 @@ fun ProfileScreen(
     val frequency by viewModel.reminderFrequency.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
+    val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
     val takeHomeOnBreak by viewModel.takeHomeOnBreakStart.collectAsStateWithLifecycle()
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
@@ -531,15 +538,22 @@ fun ProfileScreen(
                                     .padding(end = MindScrollSpacing.sm),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                val targetHours = dailyTargetMinutes / 60
+                                val targetRemainder = dailyTargetMinutes % 60
+                                val targetLabel = if (targetHours > 0) {
+                                    "${targetHours}h ${targetRemainder.toString().padStart(2, '0')}m"
+                                } else {
+                                    "${targetRemainder}m"
+                                }
                                 Text(
-                                    text = "Daily target & tracked apps",
+                                    text = "Daily target & bedtime",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MindScrollTextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${watchedEnabled.size} tracked: $trackedPreview",
+                                    text = "$targetLabel limit · Sleep schedule & break swaps",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MindScrollTextSecondary,
                                     maxLines = 1,
@@ -609,6 +623,16 @@ fun ProfileScreen(
                             )
                         }
                     }
+
+                    ProfileTrackedAppsButtonCard(
+                        watchedEnabled = watchedEnabled,
+                        customPackages = customPackages,
+                        trackedPreview = trackedPreview,
+                        appBreakdowns = dashboard.appBreakdowns,
+                        onToggleWatched = viewModel::toggleWatched,
+                        onAddCustomPackage = viewModel::addCustomPackage,
+                        onRemoveCustomPackage = viewModel::removeCustomPackage
+                    )
                 }
             }
 
@@ -1293,5 +1317,282 @@ private fun ProfileSwitchRow(
                 uncheckedBorderColor = MindScrollBorder
             )
         )
+    }
+}
+
+@Composable
+private fun ProfileTrackedAppsButtonCard(
+    watchedEnabled: Set<String>,
+    customPackages: Set<String>,
+    trackedPreview: String,
+    appBreakdowns: List<AppUsageSummary>,
+    onToggleWatched: (String) -> Unit,
+    onAddCustomPackage: (String) -> String?,
+    onRemoveCustomPackage: (String) -> Unit
+) {
+    val allPackages = remember(customPackages) {
+        (WatchedApps.DEFAULT_PACKAGES + customPackages).toList()
+    }
+    val usageByPkg = remember(appBreakdowns) {
+        appBreakdowns.associateBy { it.packageName }
+    }
+    var expanded by remember { mutableStateOf(false) }
+    var showAddPackage by remember { mutableStateOf(false) }
+    var pkgInput by remember { mutableStateOf("") }
+    var pkgError by remember { mutableStateOf<String?>(null) }
+    val reducedMotion = rememberReducedMotion()
+
+    MindScrollCard(
+        shape = RoundedCornerShape(MindScrollRadii.xl),
+        contentPadding = PaddingValues(MindScrollSpacing.md)
+    ) {
+        val toggleExpanded = {
+            val next = !expanded
+            expanded = next
+            if (!next) {
+                showAddPackage = false
+                pkgError = null
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MindScrollRadii.md))
+                .clickable(role = Role.Button, onClick = toggleExpanded)
+                .padding(vertical = MindScrollSpacing.xxs),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = MindScrollSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tracked apps",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MindScrollTextPrimary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(MindScrollRadii.pill),
+                        color = MindScrollSurfaceElevated
+                    ) {
+                        Text(
+                            text = "${watchedEnabled.size} on",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MindScrollAmber,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = trackedPreview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(MindScrollRadii.pill),
+                color = MindScrollAmberContainer
+            ) {
+                Text(
+                    text = if (expanded) "Hide" else "Manage",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MindScrollOnAmberContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
+        ) {
+            Column(modifier = Modifier.padding(top = MindScrollSpacing.sm)) {
+                HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
+                Spacer(Modifier.height(MindScrollSpacing.sm))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Select apps or add a package",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MindScrollTextSecondary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(MindScrollRadii.pill),
+                        color = MindScrollSurfaceElevated,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(MindScrollRadii.pill))
+                            .clickable(role = Role.Button) { showAddPackage = !showAddPackage }
+                    ) {
+                        Text(
+                            text = if (showAddPackage) "Close" else "+ Package",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MindScrollLime,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(MindScrollSpacing.xs))
+
+                allPackages.forEachIndexed { index, pkg ->
+                    if (index > 0) {
+                        HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
+                    }
+                    val isSelected = watchedEnabled.contains(pkg)
+                    val isCustom = !WatchedApps.isDefaultPackage(pkg)
+                    val usedToday = usageByPkg[pkg]?.effectiveDurationMs ?: 0L
+                    val label = PackageLabels.label(pkg)
+                    val monogram = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = MindScrollSpacing.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = MindScrollSpacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(34.dp),
+                                shape = CircleShape,
+                                color = if (isSelected) MindScrollAmberContainer else MindScrollSurfaceElevated
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = monogram,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) MindScrollOnAmberContainer else MindScrollTextSecondary
+                                    )
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MindScrollTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (usedToday > 0L) {
+                                        "${TimeFormat.formatDuration(usedToday)} today"
+                                    } else {
+                                        pkg
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MindScrollTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
+                        ) {
+                            if (isCustom) {
+                                IconButton(onClick = { onRemoveCustomPackage(pkg) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Remove $pkg",
+                                        tint = MindScrollCoral
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isSelected,
+                                onCheckedChange = { onToggleWatched(pkg) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MindScrollOnAmber,
+                                    checkedTrackColor = MindScrollAmber,
+                                    uncheckedThumbColor = MindScrollTextSecondary,
+                                    uncheckedTrackColor = MindScrollSurfaceHighest,
+                                    uncheckedBorderColor = MindScrollBorder
+                                )
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showAddPackage,
+                    enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
+                    exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
+                ) {
+                    Column(modifier = Modifier.padding(top = MindScrollSpacing.sm)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = pkgInput,
+                                onValueChange = {
+                                    pkgInput = it
+                                    pkgError = null
+                                },
+                                singleLine = true,
+                                placeholder = { Text("com.example.app") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MindScrollAmber,
+                                    unfocusedBorderColor = MindScrollBorder,
+                                    focusedLabelColor = MindScrollAmber,
+                                    unfocusedLabelColor = MindScrollTextSecondary,
+                                    focusedTextColor = MindScrollTextPrimary,
+                                    unfocusedTextColor = MindScrollTextPrimary
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            MindScrollSecondaryButton(
+                                text = "Add",
+                                onClick = {
+                                    val error = onAddCustomPackage(pkgInput)
+                                    if (error == null) {
+                                        pkgInput = ""
+                                        showAddPackage = false
+                                    } else {
+                                        pkgError = error
+                                    }
+                                }
+                            )
+                        }
+                        if (pkgError != null) {
+                            Spacer(Modifier.height(MindScrollSpacing.xxs))
+                            Text(
+                                text = pkgError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MindScrollCoral
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

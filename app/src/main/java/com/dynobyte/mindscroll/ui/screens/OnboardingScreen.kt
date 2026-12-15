@@ -83,6 +83,8 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollNudgeShowcase
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
+import com.dynobyte.mindscroll.ui.designsystem.SleepScheduleEditor
+import com.dynobyte.mindscroll.ui.designsystem.formatScheduleClock
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveStage
@@ -137,13 +139,6 @@ private val ScrollTimeOptions = listOf(
     "Late night"
 )
 
-private val BedtimeOptions = listOf(
-    22 to "10 PM",
-    23 to "11 PM",
-    0 to "12 AM",
-    1 to "1 AM"
-)
-
 private val AlternativeOptions = listOf(
     "5-min walk",
     "Water & stretch",
@@ -184,7 +179,8 @@ fun OnboardingScreen(
     val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
     val interests by viewModel.contentInterests.collectAsStateWithLifecycle()
     val scrollTimes by viewModel.typicalScrollTimes.collectAsStateWithLifecycle()
-    val bedtimeHour by viewModel.bedtimeHour.collectAsStateWithLifecycle()
+    val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
+    val wakeupMinutes by viewModel.wakeupMinutes.collectAsStateWithLifecycle()
     val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val frequency by viewModel.reminderFrequency.collectAsStateWithLifecycle()
@@ -299,9 +295,11 @@ fun OnboardingScreen(
                     )
                     5 -> ScrollTimesAndBedtimeStep(
                         selectedTimes = scrollTimes,
-                        bedtimeHour = bedtimeHour,
+                        bedtimeMinutes = bedtimeMinutes,
+                        wakeupMinutes = wakeupMinutes,
                         onToggleTime = viewModel::toggleScrollTime,
-                        onSelectBedtime = viewModel::setBedtimeHour
+                        onUpdateBedtime = viewModel::setBedtimeMinutes,
+                        onUpdateWakeup = viewModel::setWakeupMinutes
                     )
                     6 -> AlternativesStep(
                         selected = alternatives,
@@ -333,8 +331,9 @@ fun OnboardingScreen(
                         displayName = nameDraft,
                         watchedCount = watchedEnabled.size,
                         personality = personality,
-                        bedtimeLabel = BedtimeOptions.firstOrNull { it.first == bedtimeHour }?.second
-                            ?: "11 PM"
+                        sleepScheduleLabel = "${formatScheduleClock(bedtimeMinutes)} – ${
+                            formatScheduleClock(wakeupMinutes)
+                        }"
                     )
                 }
             }
@@ -959,17 +958,20 @@ private fun InterestsStep(
 @Composable
 private fun ScrollTimesAndBedtimeStep(
     selectedTimes: Set<String>,
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     onToggleTime: (String) -> Unit,
-    onSelectBedtime: (Int) -> Unit
+    onUpdateBedtime: (Int) -> Unit,
+    onUpdateWakeup: (Int) -> Unit
 ) {
     var tick by remember { mutableIntStateOf(0) }
-    val lateNight = selectedTimes.contains("Late night") || bedtimeHour in listOf(0, 1)
+    val bedtimeHour = bedtimeMinutes / 60
+    val lateNight = selectedTimes.contains("Late night") || bedtimeHour in listOf(0, 1, 2)
     val mood = if (lateNight) MindyExpression.SAD else MindyExpression.HAPPY
     val message = if (lateNight) {
-        "Late-night scrolling hits sleep hard — I'll track bedtime overlap."
+        "Late-night scrolling hits sleep hard — I'll track your sleep window."
     } else {
-        "Pick your danger hours and target bedtime."
+        "Pick your danger hours and sleep schedule."
     }
 
     StepHeader("When do you scroll & sleep?")
@@ -996,27 +998,22 @@ private fun ScrollTimesAndBedtimeStep(
         }
     }
 
-    Text(
-        text = "Target bedtime",
-        style = MaterialTheme.typography.titleSmall,
-        color = MindScrollTextPrimary
+    SleepScheduleEditor(
+        bedtimeMinutes = bedtimeMinutes,
+        wakeupMinutes = wakeupMinutes,
+        onUpdateBedtime = {
+            onUpdateBedtime(it)
+            tick++
+        },
+        onUpdateWakeup = {
+            onUpdateWakeup(it)
+            tick++
+        },
+        bedtimeAccent = MindScrollLime,
+        wakeupAccent = MindScrollAmber,
+        pillContainerColor = MindScrollLimeContainer,
+        pillContentColor = MindScrollOnLimeContainer
     )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-    ) {
-        BedtimeOptions.forEach { (hour, label) ->
-            MindScrollChip(
-                label = label,
-                selected = bedtimeHour == hour,
-                accentColor = MindScrollLime,
-                onClick = {
-                    onSelectBedtime(hour)
-                    tick++
-                }
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1232,7 +1229,7 @@ private fun CompletionStep(
     displayName: String,
     watchedCount: Int,
     personality: String,
-    bedtimeLabel: String
+    sleepScheduleLabel: String
 ) {
     val greeting = if (displayName.isNotBlank()) "You're in, $displayName!" else "You're all set!"
     var celebrateTick by remember { mutableIntStateOf(0) }
@@ -1266,7 +1263,7 @@ private fun CompletionStep(
             ) {
                 SummaryRow("Watched apps", "$watchedCount selected")
                 SummaryRow("Mindy tone", personality)
-                SummaryRow("Target bedtime", bedtimeLabel)
+                SummaryRow("Sleep schedule", sleepScheduleLabel)
                 SummaryRow("Capture state", "Armed (toggle anytime)")
             }
         }

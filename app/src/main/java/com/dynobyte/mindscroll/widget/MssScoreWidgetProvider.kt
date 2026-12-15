@@ -78,8 +78,9 @@ class MssScoreWidgetProvider : AppWidgetProvider() {
         UsageCollector.syncRecentEvents(context, repository)
 
         val dayStart = TimeFormat.todayStart()
-        val bedtimeHour = AppPrefs.bedtimeHour.value
-        val window = lateNightWindow(dayStart, bedtimeHour)
+        val bedtimeMinutes = AppPrefs.bedtimeMinutes.value
+        val wakeupMinutes = AppPrefs.wakeupMinutes.value
+        val window = lateNightWindow(dayStart, bedtimeMinutes, wakeupMinutes)
         val querySince = minOf(dayStart, window.startMs)
 
         val sessionsSince = repository.getSessionsSince(querySince)
@@ -97,7 +98,8 @@ class MssScoreWidgetProvider : AppWidgetProvider() {
             osTotals = osTotals
         )
         val lateNight = buildLateNightSummary(
-            bedtimeHour = bedtimeHour,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes,
             window = window,
             sessions = sessionsSince,
             reels = reelsSince

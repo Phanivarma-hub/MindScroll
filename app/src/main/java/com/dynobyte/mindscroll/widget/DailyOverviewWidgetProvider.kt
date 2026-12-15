@@ -90,8 +90,9 @@ class DailyOverviewWidgetProvider : AppWidgetProvider() {
             .toInstant()
             .toEpochMilli()
 
-        val bedtimeHour = AppPrefs.bedtimeHour.value
-        val window = lateNightWindow(dayStart, bedtimeHour)
+        val bedtimeMinutes = AppPrefs.bedtimeMinutes.value
+        val wakeupMinutes = AppPrefs.wakeupMinutes.value
+        val window = lateNightWindow(dayStart, bedtimeMinutes, wakeupMinutes)
         val rawQuerySince = minOf(since7Days, window.startMs)
 
         val summaries = repository.getDailySummariesSince(since7Days)
@@ -110,7 +111,8 @@ class DailyOverviewWidgetProvider : AppWidgetProvider() {
             osTotals = osTotals
         )
         val lateNight = buildLateNightSummary(
-            bedtimeHour = bedtimeHour,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes,
             window = window,
             sessions = sessions,
             reels = reels

@@ -105,7 +105,9 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 durationMs = 0L,
                 reelCount = 0,
                 topPackageName = null,
-                topAppDurationMs = 0L
+                topAppDurationMs = 0L,
+                bedtimeMinutes = AppPrefs.bedtimeMinutes.value,
+                wakeupMinutes = AppPrefs.wakeupMinutes.value
             )
         )
 
@@ -372,6 +374,8 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val contentInterests: StateFlow<Set<String>> = AppPrefs.contentInterests
     val typicalScrollTimes: StateFlow<Set<String>> = AppPrefs.typicalScrollTimes
     val bedtimeHour: StateFlow<Int> = AppPrefs.bedtimeHour
+    val bedtimeMinutes: StateFlow<Int> = AppPrefs.bedtimeMinutes
+    val wakeupMinutes: StateFlow<Int> = AppPrefs.wakeupMinutes
     val alternativeActivities: StateFlow<Set<String>> = AppPrefs.alternativeActivities
     val reminderPersonality: StateFlow<String> = AppPrefs.reminderPersonality
     val reminderFrequency: StateFlow<String> = AppPrefs.reminderFrequency
@@ -686,6 +690,16 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setBedtimeHour(hour24: Int) {
         AppPrefs.setBedtimeHour(hour24)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
+
+    fun setBedtimeMinutes(minuteOfDay: Int) {
+        AppPrefs.setBedtimeMinutes(minuteOfDay)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
+
+    fun setWakeupMinutes(minuteOfDay: Int) {
+        AppPrefs.setWakeupMinutes(minuteOfDay)
         WidgetUpdateDispatcher.refreshAll(app)
     }
 

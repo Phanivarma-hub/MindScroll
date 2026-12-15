@@ -431,14 +431,16 @@ abstract class MindScrollDao {
     @Transaction
     open suspend fun rollupAndPurgeOlderThan(
         cutoff: Long,
-        bedtimeHour: Int,
+        bedtimeMinutes: Int,
+        wakeupMinutes: Int,
         nowMs: Long
     ): Int {
         val deltas = DailySummaryRollup.aggregateExpiredRows(
             sessions = getSessionsOlderThan(cutoff),
             reels = getReelsOlderThan(cutoff),
             scrolls = getScrollsOlderThan(cutoff),
-            bedtimeHour = bedtimeHour,
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes,
             nowMs = nowMs
         )
         if (deltas.isNotEmpty()) {

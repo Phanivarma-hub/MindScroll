@@ -18,6 +18,7 @@ import com.dynobyte.mindscroll.util.Permissions
 import com.dynobyte.mindscroll.util.TimeFormat
 import com.google.gson.Gson
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -148,15 +149,19 @@ class LocalMindScrollReadRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeLateNightSummary(): Flow<LateNightSummary> {
-        return combine(dayStartMs, AppPrefs.bedtimeHour) { dayStart, bedtime ->
-            dayStart to bedtime
-        }.flatMapLatest { (dayStart, bedtime) ->
-            val window = lateNightWindow(dayStart, bedtime)
+        return combine(
+            dayStartMs,
+            AppPrefs.bedtimeMinutes,
+            AppPrefs.wakeupMinutes
+        ) { dayStart, bedtimeMin, wakeupMin ->
+            Triple(dayStart, bedtimeMin, wakeupMin)
+        }.flatMapLatest { (dayStart, bedtimeMin, wakeupMin) ->
+            val window = lateNightWindow(dayStart, bedtimeMin, wakeupMin)
             combine(
                 repository.observeSessionsSince(window.startMs),
                 repository.observeReelsSince(window.startMs)
             ) { sessions, reels ->
-                buildLateNightSummary(bedtime, window, sessions, reels)
+                buildLateNightSummary(bedtimeMin, wakeupMin, window, sessions, reels)
             }
         }
     }
@@ -363,31 +368,73 @@ class LocalMindScrollReadRepository(
 
 internal data class LateNightWindow(val startMs: Long, val endMs: Long)
 
+private const val MAX_MINUTE_OF_DAY = 24 * 60 - 1
+
 /**
- * Late-night window is bedtime through 06:00 of the current local day. Bedtimes chosen
- * outside the evening/night range fall back to midnight so the window stays meaningful.
+ * Returns whether [minuteOfDay] (0..1439) falls inside the user's configured sleep schedule
+ * `[bedtimeMinutes, wakeupMinutes)`. Handles overnight schedules (e.g., 23:00 -> 06:00) as well
+ * as same-day schedules (e.g., 01:00 -> 08:30).
  */
-internal fun lateNightWindow(dayStartMs: Long, bedtimeHour: Int): LateNightWindow {
-    val hourMs = 60L * 60L * 1000L
-    val effectiveBedtime = when (bedtimeHour) {
-        in 18..23 -> bedtimeHour
-        in 0..5 -> bedtimeHour
-        else -> 0
+internal fun isMinuteInSleepWindow(
+    minuteOfDay: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int
+): Boolean {
+    val minute = minuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY)
+    val bed = bedtimeMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
+    val wake = wakeupMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
+    return when {
+        bed == wake -> false
+        bed > wake -> minute >= bed || minute < wake
+        else -> minute in bed until wake
     }
-    val startMs = if (effectiveBedtime >= 18) {
-        dayStartMs - (24 - effectiveBedtime).toLong() * hourMs
-    } else {
-        dayStartMs + effectiveBedtime.toLong() * hourMs
+}
+
+internal fun isEpochInSleepWindow(
+    epochMs: Long,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): Boolean {
+    val zoned = Instant.ofEpochMilli(epochMs).atZone(zoneId)
+    val minuteOfDay = zoned.hour * 60 + zoned.minute
+    return isMinuteInSleepWindow(minuteOfDay, bedtimeMinutes, wakeupMinutes)
+}
+
+/**
+ * Computes the most recent sleep window anchored to [dayStartMs] (local 00:00 of the target day).
+ * When [bedtimeMinutes] > [wakeupMinutes] the window crosses midnight (yesterday's bedtime to
+ * today's wake-up time); when [bedtimeMinutes] < [wakeupMinutes] both fall on the same day.
+ */
+internal fun lateNightWindow(
+    dayStartMs: Long,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int = AppPrefs.DEFAULT_WAKEUP_MINUTES,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): LateNightWindow {
+    val bed = bedtimeMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
+    val wake = wakeupMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
+    if (bed == wake) {
+        return LateNightWindow(startMs = dayStartMs, endMs = dayStartMs)
     }
-    return LateNightWindow(startMs = startMs, endMs = dayStartMs + 6L * hourMs)
+    val todayDate = Instant.ofEpochMilli(dayStartMs).atZone(zoneId).toLocalDate()
+    val bedTime = LocalTime.of(bed / 60, bed % 60)
+    val wakeTime = LocalTime.of(wake / 60, wake % 60)
+    val startDate = if (bed > wake) todayDate.minusDays(1) else todayDate
+    val startMs = startDate.atTime(bedTime).atZone(zoneId).toInstant().toEpochMilli()
+    val endMs = todayDate.atTime(wakeTime).atZone(zoneId).toInstant().toEpochMilli()
+    return LateNightWindow(startMs = startMs, endMs = endMs)
 }
 
 internal fun buildLateNightSummary(
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     window: LateNightWindow,
     sessions: List<AppSession>,
     reels: List<ReelView>
 ): LateNightSummary {
+    val bed = bedtimeMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
+    val wake = wakeupMinutes.coerceIn(0, MAX_MINUTE_OF_DAY)
     val overlapping = sessions.filter { it.endTime > window.startMs && it.startTime < window.endMs }
     val durationByPackage = mutableMapOf<String, Long>()
     var totalDurationMs = 0L
@@ -406,14 +453,20 @@ internal fun buildLateNightSummary(
     val topPackage = durationByPackage.maxByOrNull { it.value }
 
     return LateNightSummary(
-        bedtimeHour = bedtimeHour,
+        bedtimeHour = bed / 60,
         windowStartMs = window.startMs,
         windowEndMs = window.endMs,
         sessionCount = overlapping.size,
         durationMs = totalDurationMs,
-        reelCount = reels.count { it.startEpoch in window.startMs..window.endMs },
+        reelCount = if (window.endMs > window.startMs) {
+            reels.count { it.startEpoch >= window.startMs && it.startEpoch < window.endMs }
+        } else {
+            0
+        },
         topPackageName = topPackage?.key,
-        topAppDurationMs = topPackage?.value ?: 0L
+        topAppDurationMs = topPackage?.value ?: 0L,
+        bedtimeMinutes = bed,
+        wakeupMinutes = wake
     )
 }
 

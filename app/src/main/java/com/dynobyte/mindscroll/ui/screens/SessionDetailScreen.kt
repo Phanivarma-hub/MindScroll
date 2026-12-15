@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.data.SessionDetailData
+import com.dynobyte.mindscroll.data.isEpochInSleepWindow
 import com.dynobyte.mindscroll.reels.DwellClasses
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
@@ -80,7 +81,8 @@ fun SessionDetailScreen(
         viewModel.sessionDetail(sessionId).map { SessionDetailUiState.Ready(it) }
     }
     val uiState by flow.collectAsStateWithLifecycle(initialValue = SessionDetailUiState.Loading)
-    val bedtimeHour by viewModel.bedtimeHour.collectAsStateWithLifecycle()
+    val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
+    val wakeupMinutes by viewModel.wakeupMinutes.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val reducedMotion = rememberReducedMotion()
@@ -143,10 +145,11 @@ fun SessionDetailScreen(
                         )
                     }
                 } else {
-                    val startHour = Instant.ofEpochMilli(detail.session.startTime)
-                        .atZone(ZoneId.systemDefault())
-                        .hour
-                    val isLateNight = isSessionHourLateNight(startHour, bedtimeHour)
+                    val isLateNight = isEpochInSleepWindow(
+                        epochMs = detail.session.startTime,
+                        bedtimeMinutes = bedtimeMinutes,
+                        wakeupMinutes = wakeupMinutes
+                    )
                     val quickSkips = detail.reels.count { it.dwellClass == DwellClasses.SKIP }
                     val maxReelDwellMs = detail.reels.maxOfOrNull { it.dwellMs }?.coerceAtLeast(1L) ?: 1L
                     val sessionMood = when {
@@ -461,10 +464,3 @@ private val consumerClockFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.getD
 
 private fun formatConsumerClock(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(consumerClockFmt)
-
-private fun isSessionHourLateNight(hour24: Int, bedtimeHour: Int): Boolean =
-    if (bedtimeHour in 0..5) {
-        hour24 in bedtimeHour until 6
-    } else {
-        hour24 >= bedtimeHour || hour24 < 6
-    }
