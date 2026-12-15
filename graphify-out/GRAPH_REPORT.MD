@@ -2801,3 +2801,33 @@ Dedicated security reasoning pass completed:
 - Identified risks: none introduced; `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL`, watched-app/consent/screen-on visibility gating, and TalkBack 5-reel announcement throttling remain unchanged.
 - Mitigations applied: center-offset clamping (`maxSafeOffsetX`, `maxOffsetX`) prevents negative/out-of-bounds window placement; `setOverlayCenterPosition` guards against uninitialized `prefs`.
 - Remaining risks: Kotlin compilation and on-device visual sizing/positioning across display densities remain unverified until built and run by the user.
+
+---
+
+## Execution — 2026-12-15 11:20
+
+### Type
+UPDATE (Commit, Pull Request #6, and Merge into `main`)
+
+### Change
+Committed all pending working-tree changes on `feat/mindy-motion`, pushed the branch to `origin`, opened Pull Request #6 against `main`, and merged Pull Request #6 into `main`:
+
+- Committed `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`, `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`, and `graphify-out/GRAPH_REPORT.MD` on `feat/mindy-motion` (`a4577ca`).
+- Pushed `feat/mindy-motion` to `origin` (`https://github.com/Phanivarma-hub/MindScroll.git`) and opened PR #6 (`https://github.com/Phanivarma-hub/MindScroll/pull/6`).
+- Merged PR #6 (`feat/mindy-motion` -> `main`) via merge commit `46d3ee9` and fast-forwarded local `main`.
+- Appended this historical ledger entry on `main` and synced `origin/main`.
+
+### Scope
+- `feat/mindy-motion` commit `a4577ca` (`ReelOverlayController.kt`, `AppPrefs.kt`, `graphify-out/GRAPH_REPORT.MD`)
+- GitHub PR #6 (`feat/mindy-motion` -> `main`, merge SHA `46d3ee9`)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry on `main`)
+
+### Status
+Completed. All changes are merged into `main` and synced with `origin/main`.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+- Reviewed: scanned the `main..feat/mindy-motion` diff for secret/token patterns before committing and pushing; confirmed zero matches and verified `local.properties`, keystores, and build outputs remain excluded. GitHub API authentication used the local Git credential manager in memory without logging any token.
+- Remaining risks: build, lint, unit tests, and on-device runtime behavior after the `a4577ca` pill-centering changes remain unverified until tested by the user.
