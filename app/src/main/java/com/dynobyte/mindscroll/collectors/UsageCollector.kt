@@ -3,6 +3,7 @@ package com.dynobyte.mindscroll.collectors
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.Build
 import com.dynobyte.mindscroll.data.AppSession
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.SessionValidator
@@ -168,6 +169,37 @@ object UsageCollector {
         } catch (t: Throwable) {
             DebugLog.e("MS_C", "queryUsageStats failed", t)
             emptyMap()
+        }
+    }
+
+    /**
+     * Counts today's device unlocks via UsageEvents.Event.KEYGUARD_HIDDEN on API 28+.
+     * Returns null when usage access is unavailable or running below Android 9.
+     */
+    fun todayUnlockCount(context: Context): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        if (!Permissions.usageAccessGranted(context)) return null
+        return try {
+            val manager =
+                context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val start = TimeFormat.todayStart()
+            val end = System.currentTimeMillis()
+            if (end <= start) return 0
+            val usageEvents = manager.queryEvents(start, end) ?: return null
+            val event = UsageEvents.Event()
+            var count = 0
+            while (usageEvents.hasNextEvent()) {
+                usageEvents.getNextEvent(event)
+                if (event.eventType == UsageEvents.Event.KEYGUARD_HIDDEN &&
+                    event.timeStamp in start..end
+                ) {
+                    count++
+                }
+            }
+            count
+        } catch (t: Throwable) {
+            DebugLog.e("MS_C", "todayUnlockCount failed", t)
+            null
         }
     }
 }

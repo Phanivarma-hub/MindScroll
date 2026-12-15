@@ -2,4 +2,16 @@
     <string name="app_name">MindScroll Base</string>
     <string name="accessibility_service_label">MindScroll Base collector</string>
     <string name="accessibility_service_description">Captures scroll and visible text events from the apps you explicitly watch. Data stays on this device and is kept for 24 hours. Password fields, keyboard windows, and MindScroll itself are skipped.</string>
+    <string name="widget_screen_time_label">Screen Time Tracker</string>
+    <string name="widget_screen_time_description">Tracks today\'s watched-app screen time against your daily target with Mindy\'s live status.</string>
+    <string name="widget_screen_time_pill">Screen Time</string>
+    <string name="widget_mindy_cd">Mindy reaction mascot</string>
+    <string name="widget_mss_label">MindScroll Score</string>
+    <string name="widget_mss_description">Shows today\'s Mindless Scroll Score gauge, band status, and Mindy\'s reaction.</string>
+    <string name="widget_mss_pill">MSS Score</string>
+    <string name="widget_reel_label">Reel Counter</string>
+    <string name="widget_reel_description">Counts today\'s Reels &amp; Shorts clips, loop time, and Mindy\'s reaction.</string>
+    <string name="widget_reel_pill">Reels &amp; Shorts</string>
+    <string name="widget_overview_label">Daily Overview</string>
+    <string name="widget_overview_description">Shows Mindy\'s daily summary, screen time goal, MSS gauge, most-used app, and 7-day rhythm.</string>
 </resources>

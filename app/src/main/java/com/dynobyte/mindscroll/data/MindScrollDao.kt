@@ -130,11 +130,17 @@ abstract class MindScrollDao {
     @Query("SELECT * FROM app_sessions WHERE startTime >= :since ORDER BY startTime DESC")
     abstract fun observeSessionsSince(since: Long): Flow<List<AppSession>>
 
+    @Query("SELECT * FROM app_sessions WHERE startTime >= :since ORDER BY startTime DESC")
+    abstract suspend fun getSessionsSince(since: Long): List<AppSession>
+
     @Query("SELECT * FROM app_sessions WHERE id = :sessionId LIMIT 1")
     abstract fun observeSessionById(sessionId: Long): Flow<AppSession?>
 
     @Query("SELECT * FROM reel_views WHERE startEpoch >= :since ORDER BY startEpoch DESC")
     abstract fun observeReelsSince(since: Long): Flow<List<ReelView>>
+
+    @Query("SELECT * FROM reel_views WHERE startEpoch >= :since ORDER BY startEpoch DESC")
+    abstract suspend fun getReelsSince(since: Long): List<ReelView>
 
     @Query("SELECT * FROM reel_views WHERE packageName = :packageName AND startEpoch >= :startEpoch AND startEpoch <= :endEpoch ORDER BY startEpoch ASC")
     abstract fun observeReelsInWindow(packageName: String, startEpoch: Long, endEpoch: Long): Flow<List<ReelView>>
@@ -144,6 +150,9 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM scroll_events WHERE timestamp >= :since ORDER BY timestamp ASC")
     abstract fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>>
+
+    @Query("SELECT * FROM scroll_events WHERE timestamp >= :since ORDER BY timestamp ASC")
+    abstract suspend fun getScrollsSince(since: Long): List<ScrollEvent>
 
     @Query("SELECT * FROM text_snapshots WHERE timestamp >= :since ORDER BY timestamp DESC LIMIT 200")
     abstract fun observeTextSnapshotsSince(since: Long): Flow<List<TextSnapshot>>
@@ -335,6 +344,9 @@ abstract class MindScrollDao {
 
     @Query("SELECT * FROM daily_summary WHERE dayStartMs >= :sinceDayStartMs ORDER BY dayStartMs ASC")
     abstract fun observeDailySummariesSince(sinceDayStartMs: Long): Flow<List<DailySummary>>
+
+    @Query("SELECT * FROM daily_summary WHERE dayStartMs >= :sinceDayStartMs ORDER BY dayStartMs ASC")
+    abstract suspend fun getDailySummariesSince(sinceDayStartMs: Long): List<DailySummary>
 
     @Query("SELECT * FROM daily_summary ORDER BY dayStartMs ASC, packageName ASC")
     abstract suspend fun getAllDailySummaries(): List<DailySummary>

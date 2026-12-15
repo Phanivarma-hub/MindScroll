@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="54dp"
+    android:viewportWidth="350"
+    android:viewportHeight="110">
+    <!-- M (62%) -->
+    <path android:fillColor="#DDEB9D" android:pathData="M6,58 A18,18 0 0,1 42,58 L42,108 L6,108 Z" />
+    <!-- T (78%) -->
+    <path android:fillColor="#DDEB9D" android:pathData="M56,42 A18,18 0 0,1 92,42 L92,108 L56,108 Z" />
+    <!-- W (92% Peak Coral) -->
+    <path android:fillColor="#F28F9B" android:pathData="M106,26 A18,18 0 0,1 142,26 L142,108 L106,108 Z" />
+    <!-- T (58%) -->
+    <path android:fillColor="#DDEB9D" android:pathData="M156,62 A18,18 0 0,1 192,62 L192,108 L156,108 Z" />
+    <!-- F (66%) -->
+    <path android:fillColor="#DDEB9D" android:pathData="M206,54 A18,18 0 0,1 242,54 L242,108 L206,108 Z" />
+    <!-- S (44%) -->
+    <path android:fillColor="#A0C878" android:pathData="M256,74 A18,18 0 0,1 292,74 L292,108 L256,108 Z" />
+    <!-- S (52% Today Sage) -->
+    <path android:fillColor="#A0C878" android:pathData="M306,68 A18,18 0 0,1 342,68 L342,108 L306,108 Z" />
+</vector>

@@ -12,6 +12,7 @@ import com.dynobyte.mindscroll.learn.MaintenanceRuntime
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.ui.MindScrollRoot
 import com.dynobyte.mindscroll.ui.theme.MindScrollTheme
+import com.dynobyte.mindscroll.widget.WidgetUpdateDispatcher
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,5 +44,6 @@ class MainActivity : ComponentActivity() {
         ForegroundTracker.update(packageName)
         ReelTracker.onForegroundChanged(packageName)
         MaintenanceRuntime.maybeRunNightly(this)
+        WidgetUpdateDispatcher.refreshAll(this)
     }
 }

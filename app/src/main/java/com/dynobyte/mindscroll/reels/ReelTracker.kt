@@ -25,10 +25,10 @@ private const val WATCH_MAX_MS = 15_000L
 private const val ENGAGED_MAX_MS = 60_000L
 
 private const val QUICK_SKIP_MAX_MS = 3_000L
-private const val CANDIDATE_STABLE_MS = 250L
-private const val SCROLL_CHECK_DELAY_MS = 300L
-private const val STABILITY_CHECK_DELAY_MS = 260L
-private const val WINDOW_CHECK_DELAY_MS = 280L
+private const val SCROLL_SETTLE_CHECK_MS = 100L
+private const val WINDOW_CHECK_DELAY_MS = 80L
+private const val WINDOW_SETTLED_THROTTLE_MS = 350L
+private const val RECENT_SCROLL_WINDOW_MS = 600L
 private const val SESSION_GAP_MS = 60_000L
 private const val METRIC_WINDOW_MS = 60_000L
 private const val DWELL_HISTORY_SIZE = 10
@@ -42,21 +42,9 @@ private const val RED_STREAK = 3
  */
 object ReelTracker {
 
-    private data class AuthorCandidate(val text: String, val distance: Int)
-
-    private data class NodeTextCandidate(val text: String, val distance: Int)
-
-    private data class PendingCandidate(
-        val identity: String,
-        val key: String,
+    private data class CenteredReelSnapshot(
         val author: String,
-        val likeCountText: String,
-        val firstSeenElapsed: Long,
-        val firstSeenEpoch: Long,
-        val firstSeenRawSeq: Long?,
-        val index: Int?,
-        var checks: Int = 1,
-        var autoChecks: Int = 0
+        val likeCountText: String
     )
 
     private var service: AccessibilityService? = null
@@ -83,13 +71,14 @@ object ReelTracker {
     private var nextReelId = 1L
 
     private var current: CurrentReel? = null
-    private var pending: PendingCandidate? = null
     private var lastStatsPackage: String? = null
     private val lastSeqByPackage = HashMap<String, Long>()
     private val lastIndexByPackage = HashMap<String, Int>()
     private val lastFromIndexByPackage = HashMap<String, Int>()
     private val lastDirectionByPackage = HashMap<String, ReelDirection>()
     private val lastCreditedSeqByPackage = HashMap<String, Long>()
+    private val lastScrollElapsedByPackage = HashMap<String, Long>()
+    private val lastWindowEvalElapsedByPackage = HashMap<String, Long>()
     /** Last raw scroll already turned into a generic (no-author) reel, per package. */
     private val genericReelSeqByPackage = HashMap<String, Long>()
     private val visitedHistoryByPackage = HashMap<String, VisitedReelHistory>()
@@ -102,7 +91,6 @@ object ReelTracker {
     private val lifecycleObservers = mutableListOf<ReelLifecycleObserver>()
 
     private var pendingScrollCheck: Runnable? = null
-    private var pendingStabilityCheck: Runnable? = null
     private var pendingWindowCheck: Runnable? = null
     private var sessionEndCheck: Runnable? = null
 
@@ -149,30 +137,32 @@ object ReelTracker {
             return
         }
 
-        val prevToIndex = lastIndexByPackage[packageName]
-        val prevFromIndex = lastFromIndexByPackage[packageName]
-        val direction = inferScrollDirection(
-            fromIndex = fromIndex,
-            prevFromIndex = prevFromIndex,
-            toIndex = toIndex,
-            prevToIndex = prevToIndex,
-            scrollDeltaY = scrollDeltaY,
-            fallback = lastDirectionByPackage[packageName] ?: ReelDirection.FORWARD
-        )
-        lastDirectionByPackage[packageName] = direction
-        if (toIndex != null) {
-            lastIndexByPackage[packageName] = toIndex
+        val wasInActiveReels = _inReelsMode.value &&
+            _reelsPackage.value == packageName &&
+            current?.commentsOpen != true
+        if (wasInActiveReels) {
+            val prevToIndex = lastIndexByPackage[packageName]
+            val prevFromIndex = lastFromIndexByPackage[packageName]
+            val direction = inferScrollDirection(
+                fromIndex = fromIndex,
+                prevFromIndex = prevFromIndex,
+                toIndex = toIndex,
+                prevToIndex = prevToIndex,
+                scrollDeltaY = scrollDeltaY,
+                fallback = lastDirectionByPackage[packageName] ?: ReelDirection.FORWARD
+            )
+            lastDirectionByPackage[packageName] = direction
+            if (toIndex != null) {
+                lastIndexByPackage[packageName] = toIndex
+            }
+            if (fromIndex != null) {
+                lastFromIndexByPackage[packageName] = fromIndex
+            }
+            lastSeqByPackage[packageName] = rawScrollSeq
+            lastScrollElapsedByPackage[packageName] = eventElapsed
         }
-        if (fromIndex != null) {
-            lastFromIndexByPackage[packageName] = fromIndex
-        }
-        lastSeqByPackage[packageName] = rawScrollSeq
 
-        if (_inReelsMode.value && _reelsPackage.value == packageName) {
-            sessionRawScrolls++
-        }
-
-        evaluate(
+        val evalResult = evaluate(
             packageName = packageName,
             toIndex = toIndex,
             rawScrollSeq = rawScrollSeq,
@@ -182,14 +172,49 @@ object ReelTracker {
             fromIndex = fromIndex,
             scrollDeltaY = scrollDeltaY
         )
-        scheduleScrollRecheck(packageName, rawScrollSeq)
-        publishStats()
+
+        val nowInActiveReels = _inReelsMode.value &&
+            _reelsPackage.value == packageName &&
+            current?.commentsOpen != true
+        var rawScrollIncremented = false
+        if (nowInActiveReels) {
+            if (!wasInActiveReels) {
+                if (toIndex != null) lastIndexByPackage[packageName] = toIndex
+                if (fromIndex != null) lastFromIndexByPackage[packageName] = fromIndex
+                lastSeqByPackage[packageName] = rawScrollSeq
+                lastScrollElapsedByPackage[packageName] = eventElapsed
+            }
+            sessionRawScrolls++
+            rawScrollIncremented = true
+            // Only schedule a short settle re-check when the swipe has not yet confirmed a new reel
+            // (e.g., outgoing reel was still centered at scroll start).
+            if (!evalResult.transitioned) {
+                scheduleScrollRecheck(packageName, rawScrollSeq)
+            } else {
+                pendingScrollCheck?.let { handler.removeCallbacks(it) }
+                pendingScrollCheck = null
+            }
+        }
+
+        if (rawScrollIncremented && !evalResult.publishedStats) {
+            publishStats()
+        }
     }
 
     fun onWindowChanged(packageName: String) {
         val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return
         if (!fingerprint.hasDetection) return
         if (pendingWindowCheck != null) return
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (_inReelsMode.value && _reelsPackage.value == packageName && current != null) {
+            val lastScroll = lastScrollElapsedByPackage[packageName] ?: 0L
+            val lastEval = lastWindowEvalElapsedByPackage[packageName] ?: 0L
+            val recentScroll = nowElapsed - lastScroll <= RECENT_SCROLL_WINDOW_MS
+            if (!recentScroll && nowElapsed - lastEval < WINDOW_SETTLED_THROTTLE_MS) {
+                return
+            }
+        }
 
         // A window re-check may only credit a scroll from the active reels session,
         // and never one that was already credited. Entering Reels from the feed tab
@@ -202,13 +227,16 @@ object ReelTracker {
 
         val runnable = Runnable {
             pendingWindowCheck = null
+            val evalElapsed = SystemClock.elapsedRealtime()
+            lastWindowEvalElapsedByPackage[packageName] = evalElapsed
             evaluate(
-                packageName,
-                lastIndexByPackage[packageName],
-                pendingSeq,
-                SystemClock.elapsedRealtime(),
-                System.currentTimeMillis(),
-                "window-change"
+                packageName = packageName,
+                toIndex = lastIndexByPackage[packageName],
+                rawScrollSeq = pendingSeq,
+                nowElapsed = evalElapsed,
+                nowEpoch = System.currentTimeMillis(),
+                trigger = "window-change",
+                fromIndex = lastFromIndexByPackage[packageName]
             )
         }
         pendingWindowCheck = runnable
@@ -306,7 +334,6 @@ object ReelTracker {
         _inReelsMode.value = false
         _reelsPackage.value = null
         current = null
-        pending = null
         cancelPendingChecks()
         handler.removeCallbacksAndMessages(null)
         sessionEndCheck = null
@@ -338,33 +365,13 @@ object ReelTracker {
             )
         }
         pendingScrollCheck = runnable
-        handler.postDelayed(runnable, SCROLL_CHECK_DELAY_MS)
+        handler.postDelayed(runnable, SCROLL_SETTLE_CHECK_MS)
     }
 
-    private fun maybeScheduleStabilityCheck(
-        packageName: String,
-        rawScrollSeq: Long
-    ) {
-        val activePending = pending ?: return
-        if (activePending.checks != 1 || activePending.autoChecks >= 2) return
-        activePending.autoChecks++
-        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
-        val runnable = Runnable {
-            pendingStabilityCheck = null
-            evaluate(
-                packageName = packageName,
-                toIndex = lastIndexByPackage[packageName],
-                rawScrollSeq = rawScrollSeq,
-                nowElapsed = SystemClock.elapsedRealtime(),
-                nowEpoch = System.currentTimeMillis(),
-                trigger = "stability",
-                fromIndex = lastFromIndexByPackage[packageName],
-                scrollDeltaY = null
-            )
-        }
-        pendingStabilityCheck = runnable
-        handler.postDelayed(runnable, STABILITY_CHECK_DELAY_MS)
-    }
+    private data class EvalResult(
+        val transitioned: Boolean = false,
+        val publishedStats: Boolean = false
+    )
 
     private fun evaluate(
         packageName: String,
@@ -375,12 +382,12 @@ object ReelTracker {
         trigger: String,
         fromIndex: Int? = null,
         scrollDeltaY: Float? = null
-    ) {
-        val svc = service ?: return
-        val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return
-        if (!fingerprint.hasDetection) return
-        if (!_screenOn.value) return
-        if (!AppPrefs.collectionEnabled.value) return
+    ): EvalResult {
+        val svc = service ?: return EvalResult()
+        val fingerprint = ReelsFingerprints.forPackage(packageName) ?: return EvalResult()
+        if (!fingerprint.hasDetection) return EvalResult()
+        if (!_screenOn.value) return EvalResult()
+        if (!AppPrefs.collectionEnabled.value) return EvalResult()
 
         val root = try {
             svc.rootInActiveWindow
@@ -389,7 +396,7 @@ object ReelTracker {
         }
         if (root == null) {
             DebugLog.d(TAG, "REEL_REJECT reason=no-root trigger=$trigger pkg=$packageName")
-            return
+            return EvalResult()
         }
 
         try {
@@ -406,12 +413,13 @@ object ReelTracker {
                     "REEL_REJECT reason=wrong-root trigger=$trigger pkg=$packageName " +
                         "root=${rootPackage ?: "-"}"
                 )
-                return
+                return EvalResult()
             }
 
             val commentsOpen = hasVisibleNode(root, fingerprint.commentsOpenId)
             val activeReel = current
             if (commentsOpen) {
+                var published = false
                 activeReel?.let { reel ->
                     if (!reel.commentsOpen) {
                         reel.commentsOpen = true
@@ -419,17 +427,20 @@ object ReelTracker {
                         DebugLog.i(TAG, "REEL_COMMENTS_OPEN key=${reel.key}")
                         lifecycleObservers.forEach { it.onReelCommentsOpened(reel) }
                         publishStats()
+                        published = true
                     }
                 }
-                return
+                return EvalResult(transitioned = false, publishedStats = published)
             }
             // Comments closed: if we were tracking comments open, notify observers
+            var commentsPublished = false
             activeReel?.let { reel ->
                 if (reel.commentsOpen) {
                     reel.commentsOpen = false
                     DebugLog.i(TAG, "REEL_COMMENTS_CLOSED key=${reel.key}")
                     lifecycleObservers.forEach { it.onReelCommentsClosed(reel) }
                     publishStats()
+                    commentsPublished = true
                 }
             }
 
@@ -443,47 +454,60 @@ object ReelTracker {
             if (!modeVisible) {
                 if (_inReelsMode.value && _reelsPackage.value == packageName) {
                     exitMode("mode-ids-missing")
+                    return EvalResult(transitioned = false, publishedStats = true)
                 } else {
                     DebugLog.d(
                         TAG,
                         "REEL_REJECT reason=not-in-reels trigger=$trigger pkg=$packageName"
                     )
                 }
-                return
+                return EvalResult(transitioned = false, publishedStats = commentsPublished)
             }
 
-            enterModeIfNeeded(packageName, nowElapsed, nowEpoch, trigger)
+            val enteredMode = enterModeIfNeeded(packageName, nowElapsed, nowEpoch, trigger)
+            val effectiveToIndex = if (enteredMode && trigger != "scroll") null else toIndex
+            val effectiveFromIndex = if (enteredMode && trigger != "scroll") null else fromIndex
 
             if (fingerprint.authorId.isBlank()) {
-                handleGenericFeed(
+                val transitioned = handleGenericFeed(
                     packageName = packageName,
-                    toIndex = toIndex,
-                    fromIndex = fromIndex,
+                    toIndex = effectiveToIndex,
+                    fromIndex = effectiveFromIndex,
                     scrollDeltaY = scrollDeltaY,
                     rawScrollSeq = rawScrollSeq,
                     trigger = trigger,
                     nowElapsed = nowElapsed,
                     nowEpoch = nowEpoch
                 )
-                return
+                return EvalResult(
+                    transitioned = transitioned,
+                    publishedStats = transitioned || enteredMode || commentsPublished
+                )
             }
 
-            val author = findCenterAuthor(root, fingerprint.authorId)
-            if (author == null) {
+            val snapshot = findCenteredReelSnapshot(root, fingerprint)
+            if (snapshot == null) {
                 DebugLog.d(TAG, "REEL_REJECT reason=not-in-reels trigger=$trigger missing-author")
-                return
+                return EvalResult(
+                    transitioned = false,
+                    publishedStats = enteredMode || commentsPublished
+                )
             }
-            val likeText = findCenterText(root, fingerprint.likeCountId).orEmpty()
-            val key = "${author.text}|$likeText"
-            handleCandidate(
+            val key = "${snapshot.author}|${snapshot.likeCountText}"
+            val transitioned = handleCandidate(
                 packageName = packageName,
                 key = key,
-                author = author.text,
-                likeCountText = likeText,
-                toIndex = toIndex,
+                author = snapshot.author,
+                likeCountText = snapshot.likeCountText,
+                toIndex = effectiveToIndex,
+                fromIndex = effectiveFromIndex,
                 rawScrollSeq = rawScrollSeq,
                 nowElapsed = nowElapsed,
                 nowEpoch = nowEpoch
+            )
+            return EvalResult(
+                transitioned = transitioned,
+                publishedStats = transitioned || enteredMode || commentsPublished
             )
         } finally {
             recycle(root)
@@ -495,11 +519,18 @@ object ReelTracker {
         nowElapsed: Long,
         nowEpoch: Long,
         trigger: String
-    ) {
-        if (_inReelsMode.value && _reelsPackage.value == packageName) return
+    ): Boolean {
+        if (_inReelsMode.value && _reelsPackage.value == packageName) return false
 
         if (_inReelsMode.value) {
             exitMode("package-change")
+        }
+
+        if (trigger != "scroll") {
+            // Do not inherit stale adapter indices from the Home/Explore feed into a new Reels run.
+            lastIndexByPackage.remove(packageName)
+            lastFromIndexByPackage.remove(packageName)
+            lastDirectionByPackage.remove(packageName)
         }
 
         _inReelsMode.value = true
@@ -514,6 +545,7 @@ object ReelTracker {
 
         DebugLog.i(TAG, "MODE_ON pkg=$packageName trigger=$trigger")
         publishStats()
+        return true
     }
 
     private fun startSession(nowElapsed: Long, nowEpoch: Long) {
@@ -537,10 +569,13 @@ object ReelTracker {
         visitedHistoryByPackage.clear()
         genericCursorByPackage.clear()
         genericReelSeqByPackage.clear()
+        lastScrollElapsedByPackage.clear()
+        lastWindowEvalElapsedByPackage.clear()
         if (clearLatestScrollSignals) {
             lastIndexByPackage.clear()
             lastFromIndexByPackage.clear()
             lastDirectionByPackage.clear()
+            lastSeqByPackage.clear()
         }
     }
 
@@ -558,7 +593,7 @@ object ReelTracker {
         trigger: String,
         nowElapsed: Long,
         nowEpoch: Long
-    ) {
+    ): Boolean {
         val active = current
         val sameFeed = active != null && active.packageName == packageName && active.reelId == 0L
         val cursor = genericCursorByPackage.getOrPut(packageName) { GenericFeedCursor() }
@@ -583,16 +618,15 @@ object ReelTracker {
                 reelId = 0,
                 isRevisit = false
             )
-            pending = null
             countConfirmed(ReelDirection.FORWARD, nowElapsed, isRevisit = false)
             DebugLog.i(TAG, "REEL_CONFIRMED generic pkg=$packageName idx=${toIndex ?: "-"} dir=FORWARD")
             publishStats()
             lifecycleObservers.forEach { it.onReelStarted(current!!) }
-            return
+            return true
         }
 
         if (trigger != "scroll" || rawScrollSeq == null || genericReelSeqByPackage[packageName] == rawScrollSeq) {
-            return
+            return false
         }
         genericReelSeqByPackage[packageName] = rawScrollSeq
 
@@ -602,10 +636,24 @@ object ReelTracker {
                 TAG,
                 "REEL_REJECT reason=generic-coalesce pkg=$packageName delta=${scrollDeltaY ?: "-"}"
             )
-            return
+            return false
         }
 
         closeCurrentAt(nowElapsed, "new-reel")
+        if (!step.isRevisit && step.steps > 1) {
+            val skippedCount = step.steps - 1
+            for (offset in skippedCount downTo 1) {
+                val skippedPos = (step.position - offset).coerceAtLeast(0)
+                recordSkippedReel(
+                    packageName = packageName,
+                    key = "skipped|$packageName|$skippedPos",
+                    index = null,
+                    reelId = 0L,
+                    atElapsed = nowElapsed,
+                    atEpoch = nowEpoch
+                )
+            }
+        }
         current = CurrentReel(
             packageName = packageName,
             key = "generic|$packageName|${step.position}",
@@ -618,15 +666,15 @@ object ReelTracker {
             reelId = 0,
             isRevisit = step.isRevisit
         )
-        pending = null
         countConfirmed(step.direction, nowElapsed, isRevisit = step.isRevisit)
         DebugLog.i(
             TAG,
             "REEL_CONFIRMED generic pkg=$packageName pos=${step.position} " +
-                "idx=${toIndex ?: "-"} dir=${step.direction} revisit=${step.isRevisit}"
+                "idx=${toIndex ?: "-"} dir=${step.direction} revisit=${step.isRevisit} steps=${step.steps}"
         )
         publishStats()
         lifecycleObservers.forEach { it.onReelStarted(current!!) }
+        return true
     }
 
     private fun handleCandidate(
@@ -635,10 +683,11 @@ object ReelTracker {
         author: String,
         likeCountText: String,
         toIndex: Int?,
+        fromIndex: Int?,
         rawScrollSeq: Long?,
         nowElapsed: Long,
         nowEpoch: Long
-    ) {
+    ): Boolean {
         val active = current
         if (active == null) {
             val history = visitedHistoryByPackage.getOrPut(packageName) { VisitedReelHistory() }
@@ -663,7 +712,6 @@ object ReelTracker {
                 reelId = reelId,
                 isRevisit = isRevisit
             )
-            pending = null
             if (toIndex != null) lastIndexByPackage[packageName] = toIndex
             countConfirmed(ReelDirection.FORWARD, nowElapsed, isRevisit = isRevisit)
             if (!isRevisit) {
@@ -674,124 +722,159 @@ object ReelTracker {
             publishStats()
             // Notify observers (e.g., OCR checkpoint scheduler)
             lifecycleObservers.forEach { it.onReelStarted(current!!) }
-            return
+            return true
         }
 
-        // The user's own Like (or another user's) moves the like count by one and changes
-        // the key. That must not split the reel into a new one.
-        val likeJitter = key != active.key && isLikeCountJitter(active, author, likeCountText)
-        if (likeJitter) {
-            active.likeCountText = likeCountText
-            visitedHistoryByPackage[packageName]?.record(key, author, likeCountText, active.indexAtStart)
-        }
-        val keyChanged = key != active.key && !likeJitter
-        val indexChanged = toIndex != null &&
+        val indicesBothMoved = toIndex != null &&
             active.indexAtStart != null &&
-            toIndex != active.indexAtStart
+            toIndex != active.indexAtStart &&
+            (fromIndex == null || fromIndex != active.indexAtStart)
 
-        if (!keyChanged && !indexChanged) {
-            if (pending != null) {
-                DebugLog.d(TAG, "REEL_REJECT reason=same-key key=$key")
-                pending = null
+        // The user's own Like, live count ticks, or delayed like-count binding on the same author
+        // must not split the active reel into a new reel.
+        val likeHydrationOrJitter = key != active.key &&
+            !indicesBothMoved &&
+            isSameAuthorLikeHydrationOrJitter(active.author, active.likeCountText, author, likeCountText)
+        if (likeHydrationOrJitter) {
+            if (likeCountText.isNotBlank() && active.likeCountText != likeCountText) {
+                active.likeCountText = likeCountText
+                visitedHistoryByPackage[packageName]?.record(
+                    key = key,
+                    author = author,
+                    likeCountText = likeCountText,
+                    index = active.indexAtStart
+                )
             }
-            return
+            return false
         }
 
-        val identity = if (keyChanged) {
-            "$key@${toIndex ?: "-"}"
-        } else {
-            "$key@$toIndex"
-        }
-        val existing = pending
-        if (existing == null || existing.identity != identity) {
-            if (existing != null) {
-                DebugLog.d(TAG, "REEL_REJECT reason=not-stable key=${existing.key}")
-            }
-            pending = PendingCandidate(
-                identity = identity,
-                key = key,
-                author = author,
-                likeCountText = likeCountText,
-                firstSeenElapsed = nowElapsed,
-                firstSeenEpoch = nowEpoch,
-                firstSeenRawSeq = rawScrollSeq,
-                index = toIndex
-            )
-            maybeScheduleStabilityCheck(packageName, rawScrollSeq ?: 0L)
-            return
+        val keyChanged = key != active.key
+        // If author+like didn't change, require both fromIndex and toIndex (when present) to move
+        // past indexAtStart so a (N, N+1) viewport peek does not double-count the active reel.
+        val settledIndexAdvance = indicesBothMoved
+
+        if (!keyChanged && !settledIndexAdvance) {
+            return false
         }
 
-        existing.checks++
-        val stableFor = nowElapsed - existing.firstSeenElapsed
-        if (existing.checks < 2 && stableFor < CANDIDATE_STABLE_MS) {
-            return
-        }
-
-        confirmCandidate(existing)
-    }
-
-    private fun confirmCandidate(candidate: PendingCandidate) {
-        val previous = current ?: return
         val direction = when {
-            candidate.index != null &&
-                previous.indexAtStart != null &&
-                candidate.index != previous.indexAtStart -> {
-                if (candidate.index < previous.indexAtStart) {
-                    ReelDirection.BACK
-                } else {
-                    ReelDirection.FORWARD
-                }
+            toIndex != null && active.indexAtStart != null && toIndex != active.indexAtStart -> {
+                if (toIndex < active.indexAtStart) ReelDirection.BACK else ReelDirection.FORWARD
             }
-            else -> lastDirectionByPackage[previous.packageName] ?: ReelDirection.FORWARD
+            fromIndex != null && active.indexAtStart != null && fromIndex != active.indexAtStart -> {
+                if (fromIndex < active.indexAtStart) ReelDirection.BACK else ReelDirection.FORWARD
+            }
+            else -> lastDirectionByPackage[packageName] ?: ReelDirection.FORWARD
         }
 
-        val history = visitedHistoryByPackage.getOrPut(previous.packageName) { VisitedReelHistory() }
+        val history = visitedHistoryByPackage.getOrPut(packageName) { VisitedReelHistory() }
         val isRevisit = history.isRevisit(
-            key = candidate.key,
-            author = candidate.author,
-            likeCountText = candidate.likeCountText,
-            index = candidate.index,
+            key = key,
+            author = author,
+            likeCountText = likeCountText,
+            index = toIndex,
             direction = direction
         )
-        history.record(
-            key = candidate.key,
-            author = candidate.author,
-            likeCountText = candidate.likeCountText,
-            index = candidate.index
-        )
+        val frontierBefore = history.maxIndexReached
 
-        closeCurrentAt(candidate.firstSeenElapsed, "new-reel")
+        closeCurrentAt(nowElapsed, "new-reel")
+        if (!isRevisit &&
+            direction == ReelDirection.FORWARD &&
+            toIndex != null &&
+            frontierBefore != null &&
+            toIndex > frontierBefore + 1 &&
+            (toIndex - frontierBefore) <= MAX_SKIPPED_INDEX_ADVANCE
+        ) {
+            for (skippedIdx in (frontierBefore + 1) until toIndex) {
+                history.recordSkippedIndex(skippedIdx)
+                recordSkippedReel(
+                    packageName = packageName,
+                    key = "skipped|$packageName|$skippedIdx",
+                    index = skippedIdx,
+                    reelId = nextReelId++,
+                    atElapsed = nowElapsed,
+                    atEpoch = nowEpoch
+                )
+            }
+        }
+
+        history.record(key, author, likeCountText, toIndex)
         val newReelId = nextReelId++
         current = CurrentReel(
-            packageName = previous.packageName,
-            key = candidate.key,
-            author = candidate.author,
-            startElapsed = candidate.firstSeenElapsed,
-            startEpoch = candidate.firstSeenEpoch,
-            likeCountText = candidate.likeCountText,
-            indexAtStart = candidate.index ?: previous.indexAtStart,
+            packageName = packageName,
+            key = key,
+            author = author,
+            startElapsed = nowElapsed,
+            startEpoch = nowEpoch,
+            likeCountText = likeCountText,
+            indexAtStart = toIndex ?: active.indexAtStart,
             direction = direction,
             reelId = newReelId,
             isRevisit = isRevisit
         )
-        pending = null
-        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
-        pendingStabilityCheck = null
-        if (candidate.index != null) {
-            lastIndexByPackage[previous.packageName] = candidate.index
+        if (toIndex != null) {
+            lastIndexByPackage[packageName] = toIndex
         }
-        countConfirmed(direction, candidate.firstSeenElapsed, isRevisit = isRevisit)
+        countConfirmed(direction, nowElapsed, isRevisit = isRevisit)
         if (!isRevisit) {
-            markCounted(previous.packageName, candidate.firstSeenRawSeq, newReelId)
+            markCounted(packageName, rawScrollSeq, newReelId)
         }
         DebugLog.i(
             TAG,
-            "REEL_CONFIRMED key=${candidate.key} idx=${candidate.index ?: "-"} " +
-                "dir=$direction revisit=$isRevisit"
+            "REEL_CONFIRMED key=$key idx=${toIndex ?: "-"} dir=$direction revisit=$isRevisit"
         )
         publishStats()
-        // Notify observers (e.g., OCR checkpoint scheduler)
         lifecycleObservers.forEach { it.onReelStarted(current!!) }
+        return true
+    }
+
+    private fun recordSkippedReel(
+        packageName: String,
+        key: String,
+        index: Int?,
+        reelId: Long,
+        atElapsed: Long,
+        atEpoch: Long
+    ) {
+        val skipped = CurrentReel(
+            packageName = packageName,
+            key = key,
+            author = "",
+            startElapsed = atElapsed,
+            startEpoch = atEpoch,
+            likeCountText = "",
+            indexAtStart = index,
+            direction = ReelDirection.FORWARD,
+            reelId = reelId,
+            isRevisit = false
+        )
+        countConfirmed(ReelDirection.FORWARD, atElapsed, isRevisit = false)
+        lastDwellMs = 0L
+        lastDwellClass = DwellClasses.SKIP
+        dwellHistory.addLast(0L)
+        while (dwellHistory.size > DWELL_HISTORY_SIZE) {
+            dwellHistory.removeFirst()
+        }
+        quickSkipStreak++
+        repository?.insertReel(
+            ReelView(
+                packageName = packageName,
+                reelKey = key,
+                author = "",
+                startEpoch = atEpoch,
+                endEpoch = atEpoch,
+                dwellMs = 0L,
+                dwellClass = DwellClasses.SKIP,
+                likeCountText = null,
+                indexAtStart = index,
+                direction = ReelDirection.FORWARD.name,
+                commentsOpen = false,
+                reelSessionId = sessionId ?: atEpoch,
+                reelId = reelId
+            )
+        )
+        DebugLog.i(TAG, "REEL_SKIPPED key=$key idx=${index ?: "-"} reelId=$reelId")
+        lifecycleObservers.forEach { it.onReelClosed(skipped, 0L, "fast-scroll-skip") }
     }
 
     private fun countConfirmed(
@@ -824,9 +907,6 @@ object ReelTracker {
     private fun closeCurrentAt(endElapsed: Long, reason: String) {
         val reel = current ?: return
         current = null
-        pending = null
-        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
-        pendingStabilityCheck = null
 
         val dwell = (endElapsed - reel.startElapsed).coerceAtLeast(0L)
         val dwellClass = classifyDwell(dwell)
@@ -913,8 +993,6 @@ object ReelTracker {
     private fun cancelPendingChecks() {
         pendingScrollCheck?.let { handler.removeCallbacks(it) }
         pendingScrollCheck = null
-        pendingStabilityCheck?.let { handler.removeCallbacks(it) }
-        pendingStabilityCheck = null
         pendingWindowCheck?.let { handler.removeCallbacks(it) }
         pendingWindowCheck = null
     }
@@ -1029,17 +1107,6 @@ object ReelTracker {
         else -> DwellClasses.LINGER
     }
 
-    private fun isLikeCountJitter(
-        active: CurrentReel,
-        author: String,
-        likeCountText: String
-    ): Boolean = isLikeCountWithinJitter(
-        previousAuthor = active.author,
-        previousLikeCountText = active.likeCountText,
-        author = author,
-        likeCountText = likeCountText
-    )
-
     private fun hasVisibleNode(root: AccessibilityNodeInfo, viewId: String): Boolean {
         if (viewId.isBlank()) return false
         val nodes = try {
@@ -1065,44 +1132,72 @@ object ReelTracker {
         return visible
     }
 
-    private fun findCenterAuthor(root: AccessibilityNodeInfo, viewId: String): AuthorCandidate? {
-        if (viewId.isBlank()) return null
-        val nodes = try {
-            root.findAccessibilityNodeInfosByViewId(viewId)
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        val centerY = screenCenterY()
-        var best: AuthorCandidate? = null
-        try {
-            for (node in nodes) {
+    /**
+     * Reads author and like-count from the same centered reel container (`treeScopeId`) so
+     * mid-scroll transitions cannot pair an outgoing reel's author with an incoming reel's likes.
+     */
+    private fun findCenteredReelSnapshot(
+        root: AccessibilityNodeInfo,
+        fingerprint: ReelsFingerprint
+    ): CenteredReelSnapshot? {
+        if (fingerprint.treeScopeId.isNotBlank()) {
+            val container = findCenteredContainer(root, fingerprint.treeScopeId)
+            if (container != null) {
                 try {
-                    if (!node.isVisibleToUser) continue
-                    val text = node.text?.toString()?.trim().orEmpty()
-                    if (text.isBlank()) continue
-                    val rect = Rect()
-                    node.getBoundsInScreen(rect)
-                    if (rect.width() <= 0 || rect.height() <= 0) continue
-                    val distance = if (centerY in rect.top..rect.bottom) {
-                        0
-                    } else {
-                        abs(rect.centerY() - centerY)
+                    val author = findFirstVisibleText(container, fingerprint.authorId)
+                    if (author != null) {
+                        val likeText = findFirstVisibleText(container, fingerprint.likeCountId).orEmpty()
+                        return CenteredReelSnapshot(author = author, likeCountText = likeText)
                     }
-                    val currentBest = best
-                    if (currentBest == null || distance < currentBest.distance) {
-                        best = AuthorCandidate(text, distance)
-                    }
-                } catch (_: Throwable) {
-                    // Ignore a node that detached mid-read.
+                } finally {
+                    recycle(container)
                 }
             }
-        } finally {
-            nodes.forEach { recycle(it) }
         }
-        return best
+        val author = findFirstVisibleText(root, fingerprint.authorId) ?: return null
+        val likeText = findFirstVisibleText(root, fingerprint.likeCountId).orEmpty()
+        return CenteredReelSnapshot(author = author, likeCountText = likeText)
     }
 
-    private fun findCenterText(root: AccessibilityNodeInfo, viewId: String): String? {
+    private fun findCenteredContainer(
+        root: AccessibilityNodeInfo,
+        viewId: String
+    ): AccessibilityNodeInfo? {
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId(viewId)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val centerY = screenCenterY()
+        var bestNode: AccessibilityNodeInfo? = null
+        var bestDistance = Int.MAX_VALUE
+        for (node in nodes) {
+            var keep = false
+            try {
+                if (node.isVisibleToUser) {
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    if (rect.width() > 0 && rect.height() > 0) {
+                        val distance = abs(rect.centerY() - centerY)
+                        if (bestNode == null || distance < bestDistance) {
+                            bestNode?.let { recycle(it) }
+                            bestNode = node
+                            bestDistance = distance
+                            keep = true
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Ignore a node that detached mid-read.
+            }
+            if (!keep) {
+                recycle(node)
+            }
+        }
+        return bestNode
+    }
+
+    private fun findFirstVisibleText(root: AccessibilityNodeInfo, viewId: String): String? {
         if (viewId.isBlank()) return null
         val nodes = try {
             root.findAccessibilityNodeInfosByViewId(viewId)
@@ -1110,7 +1205,8 @@ object ReelTracker {
             null
         } ?: return null
         val centerY = screenCenterY()
-        var best: NodeTextCandidate? = null
+        var bestText: String? = null
+        var bestDistance = Int.MAX_VALUE
         try {
             for (node in nodes) {
                 try {
@@ -1125,9 +1221,9 @@ object ReelTracker {
                     } else {
                         abs(rect.centerY() - centerY)
                     }
-                    val currentBest = best
-                    if (currentBest == null || distance < currentBest.distance) {
-                        best = NodeTextCandidate(text, distance)
+                    if (bestText == null || distance < bestDistance) {
+                        bestText = text
+                        bestDistance = distance
                     }
                 } catch (_: Throwable) {
                     // Ignore a node that detached mid-read.
@@ -1136,7 +1232,7 @@ object ReelTracker {
         } finally {
             nodes.forEach { recycle(it) }
         }
-        return best?.text
+        return bestText
     }
 
     private fun screenCenterY(): Int {

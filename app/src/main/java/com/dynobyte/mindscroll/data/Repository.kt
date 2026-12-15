@@ -137,11 +137,17 @@ class Repository private constructor(context: Context) {
     fun observeSessionsSince(since: Long): Flow<List<AppSession>> =
         dao.observeSessionsSince(since)
 
+    suspend fun getSessionsSince(since: Long): List<AppSession> =
+        withContext(Dispatchers.IO) { dao.getSessionsSince(since) }
+
     fun observeSessionById(sessionId: Long): Flow<AppSession?> =
         dao.observeSessionById(sessionId)
 
     fun observeReelsSince(since: Long): Flow<List<ReelView>> =
         dao.observeReelsSince(since)
+
+    suspend fun getReelsSince(since: Long): List<ReelView> =
+        withContext(Dispatchers.IO) { dao.getReelsSince(since) }
 
     fun observeReelsInWindow(
         packageName: String,
@@ -157,6 +163,9 @@ class Repository private constructor(context: Context) {
 
     fun observeScrollsSince(since: Long): Flow<List<ScrollEvent>> =
         dao.observeScrollsSince(since)
+
+    suspend fun getScrollsSince(since: Long): List<ScrollEvent> =
+        withContext(Dispatchers.IO) { dao.getScrollsSince(since) }
 
     /**
      * FIFO barrier: returns only after every write enqueued before this call has been
@@ -284,6 +293,9 @@ class Repository private constructor(context: Context) {
 
     fun observeDailySummariesSince(sinceDayStartMs: Long): Flow<List<DailySummary>> =
         dao.observeDailySummariesSince(sinceDayStartMs)
+
+    suspend fun getDailySummariesSince(sinceDayStartMs: Long): List<DailySummary> =
+        withContext(Dispatchers.IO) { dao.getDailySummariesSince(sinceDayStartMs) }
 
     suspend fun clearAll() {
         dao.clearAll()

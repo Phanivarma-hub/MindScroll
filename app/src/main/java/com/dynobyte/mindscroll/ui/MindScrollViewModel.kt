@@ -46,6 +46,7 @@ import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
+import com.dynobyte.mindscroll.widget.WidgetUpdateDispatcher
 import java.io.File
 import java.util.Calendar
 import kotlinx.coroutines.CancellationException
@@ -466,12 +467,14 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun giveConsent() {
         AppPrefs.setConsentGiven(true)
         AppPrefs.setOnboardingStep(10)
+        WidgetUpdateDispatcher.refreshAll(app)
         DebugLog.i("MS_UI", "Onboarding consent accepted")
     }
 
     fun replayOnboarding() {
         AppPrefs.setOnboardingStep(0)
         AppPrefs.setConsentGiven(false)
+        WidgetUpdateDispatcher.refreshAll(app)
     }
 
     fun setOnboardingStep(step: Int) = AppPrefs.setOnboardingStep(step)
@@ -484,19 +487,31 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleScrollTime(slot: String) = AppPrefs.toggleScrollTime(slot)
 
-    fun setBedtimeHour(hour24: Int) = AppPrefs.setBedtimeHour(hour24)
+    fun setBedtimeHour(hour24: Int) {
+        AppPrefs.setBedtimeHour(hour24)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
 
     fun toggleAlternativeActivity(activity: String) = AppPrefs.toggleAlternativeActivity(activity)
 
-    fun setReminderPersonality(personality: String) = AppPrefs.setReminderPersonality(personality)
+    fun setReminderPersonality(personality: String) {
+        AppPrefs.setReminderPersonality(personality)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
 
     fun setReminderFrequency(frequency: String) = AppPrefs.setReminderFrequency(frequency)
 
     fun setPreferredLanguage(language: String) = AppPrefs.setPreferredLanguage(language)
 
-    fun setDailyUsageTargetMinutes(minutes: Int) = AppPrefs.setDailyUsageTargetMinutes(minutes)
+    fun setDailyUsageTargetMinutes(minutes: Int) {
+        AppPrefs.setDailyUsageTargetMinutes(minutes)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
 
-    fun setHumorEnabled(enabled: Boolean) = AppPrefs.setHumorEnabled(enabled)
+    fun setHumorEnabled(enabled: Boolean) {
+        AppPrefs.setHumorEnabled(enabled)
+        WidgetUpdateDispatcher.refreshAll(app)
+    }
 
     fun addAlternativeActivity(activity: String): String? = AppPrefs.addAlternativeActivity(activity)
 
@@ -506,7 +521,10 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             ReelTracker.onCollectionDisabled()
             viewModelScope.launch(Dispatchers.IO) {
                 UsageCollector.stop(repository)
+                WidgetUpdateDispatcher.refreshAll(app)
             }
+        } else {
+            WidgetUpdateDispatcher.refreshAll(app)
         }
         DebugLog.i("MS_UI", "Collection ${if (enabled) "ON" else "OFF"}")
     }
@@ -523,6 +541,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleWatched(packageName: String) {
         WatchedApps.toggle(packageName)
+        WidgetUpdateDispatcher.refreshAll(app)
         DebugLog.i(
             "MS_UI",
             "Watched app $packageName -> ${WatchedApps.isWatched(packageName)}"
@@ -574,6 +593,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     fun clearAllData() {
         viewModelScope.launch {
             wipeLocalStoreAndLogs()
+            WidgetUpdateDispatcher.refreshAll(app)
             DebugLog.i("MS_DB", "All local data and logs cleared by user")
         }
     }
@@ -588,6 +608,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             wipeLocalStoreAndLogs()
             AppPrefs.resetBaseline()
             readRepository.refreshSnapshotSignals()
+            WidgetUpdateDispatcher.refreshAll(app)
             DebugLog.i("MS_DB", "Personal baseline and usage data deleted by user")
         }
     }
@@ -610,6 +631,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 WatchedApps.resetToDefaults()
                 AppPrefs.resetAll()
                 readRepository.refreshSnapshotSignals()
+                WidgetUpdateDispatcher.refreshAll(app)
             } finally {
                 _logoutInProgress.value = false
             }

@@ -162,10 +162,11 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             removeOverlay(checkIntent(inputs))
             return
         }
+        val justAttached = !attached
         if (!attached) {
             addOverlay()
         }
-        updateContent(inputs.stats, force = true)
+        updateContent(inputs.stats, force = justAttached)
     }
 
     private fun checkIntent(inputs: OverlayInputs): String = when {
