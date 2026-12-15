@@ -12,6 +12,7 @@ NEW IMPLEMENTATION
 
 ### Change
 The MindScroll Base feasibility prototype has been implemented as a single-activity
+The MindScroll Base feasibility prototype has been implemented as a single-activity
 Kotlin/Jetpack Compose application. It includes an accessibility collector for scroll,
 click, and text snapshots; a UsageStats collector for foreground sessions and today's
 totals; an optional MediaProjection + ML Kit screen OCR collector; a foreground
@@ -2090,7 +2091,6 @@ Dedicated security reasoning pass completed on the changed UI layout block: no p
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
-
 ---
 
 ## Execution — 2026-12-11 19:36
@@ -2227,7 +2227,6 @@ Reviewed the UI sizing change in `ReelOverlayController.kt`: no permissions, win
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
 
-
 ---
 
 ## Execution — 2026-12-11 22:56
@@ -2274,7 +2273,6 @@ Implemented the approved battery, thermal, and UI-responsiveness refactor, remov
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
-
 
 
 ---
@@ -2831,3 +2829,291 @@ Not performed. Testing is the user's responsibility.
 ### Security
 - Reviewed: scanned the `main..feat/mindy-motion` diff for secret/token patterns before committing and pushing; confirmed zero matches and verified `local.properties`, keystores, and build outputs remain excluded. GitHub API authentication used the local Git credential manager in memory without logging any token.
 - Remaining risks: build, lint, unit tests, and on-device runtime behavior after the `a4577ca` pill-centering changes remain unverified until tested by the user.
+
+---
+
+## Execution — 2026-12-15 11:05
+
+### Type
+BUG FIX
+
+### Change
+Fixed reel scroll counter lag, missed fast-scroll transitions, and +2/+3 duplicate increments per swipe across the accessibility collector, reel state machine, session history/cursor logic, and floating counter overlay:
+
+- **`ScrollWatcherService.kt`**: Added `isFeedPagerScroll(event, fromIndex, toIndex)` in `recordScroll()` to filter out nested non-pager scrollables (`SeekBar`, `ProgressBar`, `HorizontalScrollView`, `EditText`, `NumberPicker`, `TabLayout`, `TabWidget`), multi-item grids (`toIndex - fromIndex > 1`), horizontal-only scroll containers, and small nested containers (`height < 45%` of screen height) while still logging raw `ScrollEvent` rows and `Counters`.
+- **`ReelSessionHistory.kt`**:
+  - Updated `parseLikeCountValue()` and `likeJitterTolerance()` to support `K`/`M`/`B` suffixes (`12.3K` vs `12.4K`), and added `isSameAuthorLikeHydrationOrJitter()` so delayed `like_count` binding (`"" -> "4,521"`) on the active reel does not split it.
+  - Updated `VisitedReelHistory.isRevisit()` to check previously seen non-blank keys and like-jitter *before* `index > maxIndexReached` (preventing +1 peek index drift from double-counting), and added `recordSkippedIndex()` to mark passed adapter indices as visited.
+  - Updated `GenericFeedCursor` (YouTube Shorts / TikTok) to track `hasDynamicIndices` and `activeAdapterIndex`, deduplicating scroll-start (`from=N, to=N+1`) and settle (`from=N+1, to=N+1`) pairs into a single step, bridging bounded fast-fling index skips (`steps` up to `MAX_SKIPPED_INDEX_ADVANCE = 5`), treating large discontinuous jumps (`> 5`) as 1 new reel, and ignoring `< 40 px` micro-scroll jitter when indices are static/absent.
+- **`ReelTracker.kt`**:
+  - Replaced the 250 ms / 2-check `PendingCandidate` hold with immediate confirmation of distinct centered reels and a single `100 ms` `SCROLL_SETTLE_CHECK_MS` re-check when the outgoing reel is still centered at scroll start; lowered `WINDOW_CHECK_DELAY_MS` to `80 ms` with `350 ms` settled throttling (`WINDOW_SETTLED_THROTTLE_MS`).
+  - Added `findCenteredReelSnapshot()` / `findCenteredContainer()` to read `authorId` and `likeCountId` from the same centered `treeScopeId` (`clips_media_component`) container.
+  - Prevented stale Home-feed adapter indices from carrying into `enterModeIfNeeded()` on non-scroll entries, prevented `onScroll()` from polluting indices or incrementing `sessionRawScrolls` while `commentsOpen == true`, required both `fromIndex` and `toIndex` to advance when `!keyChanged`, bridged bounded skipped adapter indices (`2..5`) via `recordSkippedReel()`, and eliminated redundant `publishStats()` emissions.
+- **`ReelOverlayController.kt`**: Changed `reconcile()` to pass `force = justAttached` instead of `force = true` so unchanged `ReelStats` emissions (e.g., 2-second `tick()` or `sessionRawScrolls++`) skip redundant `TextView.text` and `contentDescription` updates.
+- **`ReelSessionHistoryTest.kt`**: Added unit tests covering `K`/`M` like-count parsing and blank hydration, `VisitedReelHistory` peek-drift revisit protection and skipped-index tracking, and `GenericFeedCursor` settle deduplication, fast-fling bridging, back-scroll revisits, large jumps, and micro-scroll rejection.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelSessionHistory.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/reels/ReelSessionHistoryTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed. No Gradle build, unit test execution, lint, or on-device runtime testing was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ScrollWatcherService.isFeedPagerScroll` (`AccessibilityEvent.source` bounds/actions and `recycle()` cleanup), `ReelTracker.findCenteredReelSnapshot` / `findCenteredContainer` (`AccessibilityNodeInfo` recycling and package matching), `ReelOverlayController` window flags and visibility gating, and `ReelSessionHistory` bounded `MAX_SKIPPED_INDEX_ADVANCE = 5`.
+- Mitigations applied: All retrieved `AccessibilityNodeInfo` nodes (`source`, container nodes, text nodes) are recycled in `finally` / loop blocks; `MAX_SKIPPED_INDEX_ADVANCE = 5` caps synthetic skipped-reel bridging; no new permissions, exports, Room schema/query changes, network endpoints, or PII logging were introduced.
+- Remaining risks: Kotlin compilation, unit test results, and real-device behavior across Instagram / YouTube / TikTok accessibility tree variations remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 11:25
+
+### Type
+NEW IMPLEMENTATION (Widget 1 of 4 — Screen Time Tracker 4×2)
+
+### Change
+Implemented the first approved Android home screen widget (**Screen Time Tracker Widget, 4×2**) styled after the provided Stitch warm-cream HTML template (`#FAF6E9` card, `#E3DEC9` border, `Screen Time` + `TARGET ...` + status pill header, oversized tabular-numeral duration + real unlock/session and peak-time subtitle, `#FFFDF6` Mindy reaction card with circular `#111110` mascot badge, and 10-block capsule progress meter) using zero-dependency `AppWidgetProvider` + XML `RemoteViews`:
+
+- **Data & UsageStats helpers (`MindScrollDao.kt`, `Repository.kt`, `UsageCollector.kt`)**: Added parameterized one-shot `getSessionsSince` and `getReelsSince` Room queries, and added `UsageCollector.todayUnlockCount(context)` using `UsageEvents.Event.KEYGUARD_HIDDEN` (API 28+, gated on `Permissions.usageAccessGranted`).
+- **Widget logic & state (`widget/ScreenTimeWidgetLogic.kt`)**: Added pure-Kotlin `ScreenTimeWidgetState` builder reusing `MindyExpression` and mapping real today effective duration (via `buildTodayDashboardSnapshot`), `AppPrefs.dailyUsageTargetMinutes`, sessions, reels, unlocks, consent/Usage Access setup readiness, paused state, and Mindy tone/humor into the 10-block capsule meter (`SAGE`/`LIME`/`CORAL`/`EMPTY`) and status pill.
+- **Stitch XML resources & manifest (`res/drawable/widget_*.xml`, `res/layout/widget_screen_time.xml`, `res/xml/widget_screen_time_info.xml`, `strings.xml`, `AndroidManifest.xml`)**: Added `4×2` (`targetCellWidth="4"`, `targetCellHeight="2"`, `250dp × 110dp` min, `previewLayout` on API 31+) layout, capsule/pill/card drawables, strings, and exported `ScreenTimeWidgetProvider` receiver.
+- **Provider & refresh triggers (`widget/ScreenTimeWidgetProvider.kt`, `widget/WidgetUpdateDispatcher.kt`, `ScrollWatcherService.kt`, `MainActivity.kt`, `MindScrollViewModel.kt`)**: Implemented async `goAsync()` + `Dispatchers.IO` widget updates with tap-to-open `MainActivity`, plus throttled (`45 s`) background refresh on watched-app accessibility transitions and immediate updates on `MainActivity.onResume()` and target/collection/consent/personality/wipe changes when widgets are pinned.
+- **Unit tests (`ScreenTimeWidgetLogicTest.kt`)**: Added JUnit 4 unit tests covering over-cap, under-cap, missing-permission setup, paused, and clean-slate states.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/UsageCollector.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/ScreenTimeWidgetLogic.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/ScreenTimeWidgetProvider.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/WidgetUpdateDispatcher.kt` (new)
+- `app/src/main/res/drawable/widget_cream_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_cream_pill_bg.xml` (new)
+- `app/src/main/res/drawable/widget_mindy_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_mindy_circle_bg.xml` (new)
+- `app/src/main/res/drawable/widget_status_coral_pill_bg.xml` (new)
+- `app/src/main/res/drawable/widget_status_lime_pill_bg.xml` (new)
+- `app/src/main/res/drawable/widget_status_amber_pill_bg.xml` (new)
+- `app/src/main/res/drawable/widget_capsule_sage.xml` (new)
+- `app/src/main/res/drawable/widget_capsule_lime.xml` (new)
+- `app/src/main/res/drawable/widget_capsule_coral.xml` (new)
+- `app/src/main/res/drawable/widget_capsule_empty.xml` (new)
+- `app/src/main/res/layout/widget_screen_time.xml` (new)
+- `app/src/main/res/xml/widget_screen_time_info.xml` (new)
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MainActivity.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/widget/ScreenTimeWidgetLogicTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed for the Screen Time Tracker (4×2) widget; remaining 3 home screen widgets await user testing of this widget and their Stitch templates. No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and physical-device/emulator home-screen pinning verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ScreenTimeWidgetProvider` (`android:exported="true"` receiver required for `AppWidgetHost`), `PendingIntent` flags (`FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`), `WidgetUpdateDispatcher` explicit component broadcasts, `MindScrollDao` bind-parameter queries, `UsageCollector.todayUnlockCount` permission check (`Permissions.usageAccessGranted`), and `ScreenTimeWidgetLogic` unconsented/missing-permission hiding.
+- Mitigations applied: No sensitive text/OCR/caption/author PII is rendered on the lock/home-screen widget; metrics are hidden (`—` + `"Setup needed"`) whenever `consentGiven` or `usageAccessGranted` is false; `PendingIntent` is immutable and targets only `MainActivity`; widget refresh broadcasts use explicit `ScreenTimeWidgetProvider` component targeting only pinned widget IDs; no new permissions or network dependencies were added.
+- Remaining risks: Kotlin compilation, resource merging, launcher sizing/rendering across OEMs, and `KEYGUARD_HIDDEN` unlock count behavior on specific Android 9+ devices remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `android.permission.BIND_APPWIDGET` is system-only; `APPWIDGET_UPDATE` receivers must set `android:exported="true"` on Android 12+ so the launcher `AppWidgetHost` can deliver updates.
+
+
+---
+
+## Execution — 2026-12-15 11:32
+
+### Type
+NEW IMPLEMENTATION (Widget 2 of 4 — MindScroll Score 2×2)
+
+### Change
+Implemented the second approved Android home screen widget (**MindScroll Score Widget, 2×2**) styled after the provided Stitch reference (`#FFFDF6` cream card, `#E6E0CE` border, `MSS Score` + band status pill header, circular gauge ring with rounded arc cap and centered score readout, bottom-right anchored `#111110` Mindy medallion, and bottom pace/drift caption) using zero-dependency `AppWidgetProvider` + XML `RemoteViews`:
+
+- **DAO & Repository (`MindScrollDao.kt`, `Repository.kt`)**: Added one-shot parameterized `getScrollsSince(since: Long)` query so the widget provider evaluates `MindlessnessDetector` off-thread without Flow overhead.
+- **MSS Widget Logic (`widget/MssWidgetLogic.kt`)**: Pure-Kotlin `MssWidgetState` mapper handling `MssBand` (`Calm`, `Moderate`, `High drift`, `No data`), paused, and unconsented/missing-Usage-Access setup states alongside `MindyExpression` and real pace/late-night captions.
+- **Stitch 2×2 Resources & Manifest (`res/drawable/widget_mss_*.xml`, `res/layout/widget_mss_score.xml`, `res/xml/widget_mss_score_info.xml`, `strings.xml`, `AndroidManifest.xml`)**: Added `2×2` (`targetCellWidth="2"`, `targetCellHeight="2"`, `110dp × 110dp` min, `previewLayout` with static `widget_mss_ring_preview.xml` vector on API 31+) layout, card/pill/medallion drawables, strings, and exported `MssScoreWidgetProvider` receiver.
+- **Provider & Refresh Triggers (`widget/MssScoreWidgetProvider.kt`, `widget/WidgetUpdateDispatcher.kt`, `MindScrollViewModel.kt`)**: Implemented async `goAsync()` + `Dispatchers.IO` MSS evaluation reusing `buildTodayDashboardSnapshot`, `lateNightWindow`, `buildLateNightSummary`, `AppPrefs.baselineSnapshotJson`, and `MindlessnessDetector.evaluate`; rendered the rounded-cap gauge ring onto a `240×240` `Bitmap`; registered `MssScoreWidgetProvider` in `WidgetUpdateDispatcher.refreshAll` and wired `setBedtimeHour` to refresh widgets immediately.
+- **Unit Tests (`MssWidgetLogicTest.kt`)**: Added JUnit 4 tests covering `CALM`, `HIGH` late-night, `MODERATE`, missing Usage Access, and paused states.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/MssWidgetLogic.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/MssScoreWidgetProvider.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/WidgetUpdateDispatcher.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/res/drawable/widget_mss_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_mss_label_pill_bg.xml` (new)
+- `app/src/main/res/drawable/widget_mss_mindy_circle_bg.xml` (new)
+- `app/src/main/res/drawable/widget_mss_ring_preview.xml` (new)
+- `app/src/main/res/layout/widget_mss_score.xml` (new)
+- `app/src/main/res/xml/widget_mss_score_info.xml` (new)
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/test/java/com/dynobyte/mindscroll/widget/MssWidgetLogicTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed for the MindScroll Score (2×2) widget alongside the Screen Time Tracker (4×2) widget; remaining 2 widgets await their Stitch templates. No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and physical-device/emulator home-screen pinning verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `MssScoreWidgetProvider` (`android:exported="true"` receiver required for `AppWidgetHost`), `PendingIntent` (`FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`), `Gson` `runCatching` baseline deserialization, `MindScrollDao.getScrollsSince` bind parameter, and `MssWidgetLogic` unconsented/missing-permission masking.
+- Mitigations applied: No captions, OCR lines, or author identities appear on the widget; score and ring are hidden (`—` + `"setup needed"`) whenever `consentGiven` or `Permissions.usageAccessGranted` is false; `PendingIntent` is immutable and opens only `MainActivity`; `WidgetUpdateDispatcher` sends explicit component intents only when pinned widget IDs exist; no new permissions or network dependencies were added.
+- Remaining risks: Kotlin compilation, resource merge, `240×240` ring bitmap scaling across launcher densities, and live MSS parity remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 11:34
+
+### Type
+BUG FIX
+
+### Change
+Fixed the Kotlin compilation error `Conflicting import: imported name 'CancellationException' is ambiguous` in `Repository.kt` by removing the duplicate `import kotlinx.coroutines.CancellationException` line (`kotlinx.coroutines.CancellationException` is a `typealias`, which Kotlin 2.0 rejects when imported twice in the same file).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fix applied statically. No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain`).
+
+### Security
+No behavior, permissions, queries, or security controls changed; duplicate import line removal only.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 11:40
+
+### Type
+NEW IMPLEMENTATION (Widget 3 of 4 — Reel Counter 4×2)
+
+### Change
+Implemented the third approved Android home screen widget (**Reel Counter Widget, 4×2**) styled after the provided Stitch sage-green reference (`#A0C878` card, `#8AB562` border, `Reels & Shorts` + `~Xm loop` pills, oversized clip count + quick-skips/status subtitle, 5 visual clip dots + `Cap: 40 clips`, and `#FFFDF6` Mindy reaction panel with top `#FAF6E9` speech bubble and `#111110` `#DDEB9D`-ringed Mindy circle) using zero-dependency `AppWidgetProvider` + XML `RemoteViews`:
+
+- **Widget Logic (`widget/ReelCounterWidgetLogic.kt`)**: Pure-Kotlin `ReelCounterWidgetState` builder mapping today's `ReelView` rows (`count`, `dwellMs` loop minutes, `DwellClasses.SKIP` quick-skip count), `DAILY_REEL_CAP = 40`, 5-dot progress (`DARK`/`CREAM`/`LIME`), `MindyExpression`, personality/humor-aware quotes, and consent/Accessibility/paused states.
+- **Stitch 4×2 Resources & Manifest (`res/drawable/widget_reel_*.xml`, `res/layout/widget_reel_counter.xml`, `res/xml/widget_reel_counter_info.xml`, `strings.xml`, `AndroidManifest.xml`)**: Added `4×2` (`targetCellWidth="4"`, `targetCellHeight="2"`, `250dp × 110dp` min, `previewLayout` on API 31+) layout, drawables, strings, and exported `ReelCounterWidgetProvider` receiver.
+- **Provider & Triggers (`widget/ReelCounterWidgetProvider.kt`, `widget/WidgetUpdateDispatcher.kt`, `ScrollWatcherService.kt`)**: Implemented `goAsync()` + `Dispatchers.IO` updates from `Repository.getReelsSince(todayStart)`, registered `ReelCounterWidgetProvider` in `WidgetUpdateDispatcher.refreshAll`, and added throttled refresh dispatch inside `ScrollWatcherService.onReelClosed`.
+- **Unit Tests (`ReelCounterWidgetLogicTest.kt`)**: Added JUnit 4 unit tests covering 34-clip Stitch parity, over-cap, missing Accessibility setup, and paused zero-reel states.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/widget/ReelCounterWidgetLogic.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/ReelCounterWidgetProvider.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/WidgetUpdateDispatcher.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/res/drawable/widget_reel_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_pill_cream_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_pill_lime_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_right_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_quote_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_mindy_circle_bg.xml` (new)
+- `app/src/main/res/drawable/widget_reel_dot_dark.xml` (new)
+- `app/src/main/res/drawable/widget_reel_dot_cream.xml` (new)
+- `app/src/main/res/drawable/widget_reel_dot_lime.xml` (new)
+- `app/src/main/res/layout/widget_reel_counter.xml` (new)
+- `app/src/main/res/xml/widget_reel_counter_info.xml` (new)
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/test/java/com/dynobyte/mindscroll/widget/ReelCounterWidgetLogicTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed for 3 of 4 widgets (`Screen Time Tracker`, `MindScroll Score`, `Reel Counter`); final widget awaits its Stitch template. No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and physical-device/emulator home-screen pinning verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ReelCounterWidgetProvider` (`android:exported="true"` receiver required for `AppWidgetHost`), `PendingIntent` (`FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`), `Repository.getReelsSince` bind parameter, `ScrollWatcherService.onReelClosed` throttled dispatch, and `ReelCounterWidgetLogic` unconsented/missing-Accessibility masking.
+- Mitigations applied: No reel captions, hashtags, author handles, or OCR text appear on the home screen widget—only aggregate clip counts, loop minutes, and quick-skip counts; counts and loop time are masked (`—`, `"Setup needed"`) whenever `consentGiven` or `Permissions.accessibilityEnabled` is false; `PendingIntent` is immutable and opens only `MainActivity`; no new permissions or network dependencies were added.
+- Remaining risks: Kotlin compilation, resource merge, launcher sizing across densities, and live reel-count refresh latency remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 11:48
+
+### Type
+NEW IMPLEMENTATION (Widget 4 of 4 — Daily Overview 4×4)
+
+### Change
+Implemented the fourth and final approved Android home screen widget (**Daily Overview Widget, 4×4**) styled after the provided Stitch bento HTML reference (`#FFFDF6` outer card, `#DDEB9D` contextual greeting hero banner with Mindy medallion, `7:5` Screen Time & Goal progress + MSS gauge ring middle row, and `5:7` Most-Used App `#A0C878` card + 7-day arch bar chart bottom row) using zero-dependency `AppWidgetProvider` + XML `RemoteViews`:
+
+- **DAO & Repository (`MindScrollDao.kt`, `Repository.kt`)**: Added one-shot parameterized `getDailySummariesSince(sinceDayStartMs: Long)` query so the 4×4 widget builds 7-day trends via `buildMultiDayTrendsSnapshot` off-thread.
+- **Daily Overview Logic & Shared Canvas Renderers (`widget/DailyOverviewWidgetLogic.kt`, `widget/WidgetGraphicsRenderer.kt`, `MssScoreWidgetProvider.kt`)**: Implemented pure-Kotlin `DailyOverviewWidgetState` mapper reusing `MssWidgetLogic.buildState` and `ScreenTimeWidgetLogic.formatHoursMinutes`, computing yesterday comparison deltas, top watched app share, and normalized 7-day bar items; extracted shared `WidgetGraphicsRenderer` for gauge rings (de-duplicating `MssScoreWidgetProvider`'s ring code), rounded goal progress pills, and 7-day arch-top bars.
+- **Stitch 4×4 Resources & Manifest (`res/drawable/widget_overview_*.xml`, `res/layout/widget_daily_overview.xml`, `res/xml/widget_daily_overview_info.xml`, `strings.xml`, `AndroidManifest.xml`)**: Added `4×4` (`targetCellWidth="4"`, `targetCellHeight="4"`, `250dp × 250dp` min, `previewLayout` with progress/chart preview vectors on API 31+) layout, card/hero drawables, strings, and exported `DailyOverviewWidgetProvider` receiver.
+- **Provider & Dispatcher (`widget/DailyOverviewWidgetProvider.kt`, `widget/WidgetUpdateDispatcher.kt`)**: Implemented `goAsync()` + `Dispatchers.IO` updates reading `DailySummary`, `AppSession`, `ReelView`, `ScrollEvent`, OS UsageStats, and `AppPrefs`, and registered `DailyOverviewWidgetProvider` in `WidgetUpdateDispatcher.refreshAll`.
+- **Unit Tests (`DailyOverviewWidgetLogicTest.kt`)**: Added JUnit 4 unit tests covering calmer-vs-yesterday bento parity, over-cap clamping, and missing Usage Access masking.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/DailyOverviewWidgetLogic.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/WidgetGraphicsRenderer.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/MssScoreWidgetProvider.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/DailyOverviewWidgetProvider.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/widget/WidgetUpdateDispatcher.kt`
+- `app/src/main/res/drawable/widget_overview_card_bg.xml` (new)
+- `app/src/main/res/drawable/widget_overview_hero_bg.xml` (new)
+- `app/src/main/res/drawable/widget_overview_subcard_bg.xml` (new)
+- `app/src/main/res/drawable/widget_overview_sage_subcard_bg.xml` (new)
+- `app/src/main/res/drawable/widget_overview_progress_preview.xml` (new)
+- `app/src/main/res/drawable/widget_overview_chart_preview.xml` (new)
+- `app/src/main/res/layout/widget_daily_overview.xml` (new)
+- `app/src/main/res/xml/widget_daily_overview_info.xml` (new)
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/test/java/com/dynobyte/mindscroll/widget/DailyOverviewWidgetLogicTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed for all 4 approved home screen widgets (`Screen Time Tracker 4×2`, `MindScroll Score 2×2`, `Reel Counter 4×2`, `Daily Overview 4×4`). No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and physical-device/emulator home-screen pinning verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `DailyOverviewWidgetProvider` (`android:exported="true"` required for `AppWidgetHost`), `PendingIntent` (`FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`), `MindScrollDao.getDailySummariesSince` bind parameter, `Gson` `runCatching` baseline deserialization, `WidgetGraphicsRenderer` bitmap dimensions (`280×24`, `160×160`, `350×110` staying well under Binder `RemoteViews` limits), and `DailyOverviewWidgetLogic` consent/Usage-Access masking.
+- Mitigations applied: No captions, OCR text, or author handles are exposed on the widget; watched-app display name, durations, MSS score, and 7-day bars are masked (`"Setup needed"`, `"—"`) when `consentGiven` or `Permissions.usageAccessGranted` is false; `PendingIntent` is immutable and opens only `MainActivity`; no new permissions or network dependencies were added.
+- Remaining risks: Kotlin compilation, resource merge, launcher scaling across densities, and live 7-day multi-widget refresh behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.

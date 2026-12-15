@@ -199,4 +199,71 @@ class ReelSessionHistoryTest {
         assertTrue(afterReset.accepted && !afterReset.isRevisit)
         assertEquals(0, afterReset.position)
     }
+
+    @Test
+    fun likeCountParsingAndHydration_handlesSuffixesAndBlankTransitions() {
+        assertEquals(12_300L, parseLikeCountValue("12.3K"))
+        assertEquals(1_200_000L, parseLikeCountValue("1.2M"))
+        assertTrue(isLikeCountWithinJitter("alice", "12.3K", "alice", "12.4K"))
+        assertFalse(isLikeCountWithinJitter("alice", "12.3K", "alice", "12.9K"))
+        assertTrue(isSameAuthorLikeHydrationOrJitter("alice", "", "alice", "4,521"))
+        assertFalse(isSameAuthorLikeHydrationOrJitter("alice", "", "bob", "4,521"))
+    }
+
+    @Test
+    fun visitedReelHistory_preventsPeekDoubleCountAndTracksSkippedIndices() {
+        val history = VisitedReelHistory()
+        history.record("alice|100", "alice", "100", 5)
+
+        // Viewport peek bumps toIndex 5 -> 6 while same reel (or +-1 like jitter) stays on screen
+        assertTrue(history.isRevisit("alice|100", "alice", "100", 6, ReelDirection.FORWARD))
+        assertTrue(history.isRevisit("alice|101", "alice", "101", 6, ReelDirection.FORWARD))
+
+        // Fast fling skipped indices 6 and 7, landing on dave at 8
+        history.recordSkippedIndex(6)
+        history.recordSkippedIndex(7)
+        assertFalse(history.isRevisit("dave|400", "dave", "400", 8, ReelDirection.FORWARD))
+        history.record("dave|400", "dave", "400", 8)
+
+        // Scrolling back to skipped index 6 or 7 is recognized as a revisit
+        assertTrue(history.isRevisit("carol|300", "carol", "300", 7, ReelDirection.BACK))
+        assertTrue(history.isRevisit("carol|300", "carol", "300", 7, ReelDirection.FORWARD))
+    }
+
+    @Test
+    fun genericFeedCursor_deduplicatesSettlePairsBridgesFastFlingsAndIgnoresMicroScrolls() {
+        val cursor = GenericFeedCursor(coalesceWindowMs = 280L)
+        cursor.onEnter(toIndex = 5, fromIndex = 5, eventElapsed = 1_000L, fromScroll = false)
+
+        // Single forward swipe: scroll-start (5, 6) counts once; settle (6, 6) and tail noise do not
+        val s1 = cursor.onScroll(toIndex = 6, fromIndex = 5, scrollDeltaY = 420f, eventElapsed = 1_100L)
+        assertTrue(s1.accepted && !s1.isRevisit && s1.steps == 1 && s1.position == 6)
+
+        val settle1 = cursor.onScroll(toIndex = 6, fromIndex = 6, scrollDeltaY = 260f, eventElapsed = 1_220L)
+        assertFalse(settle1.accepted)
+
+        val postSettleNoise = cursor.onScroll(toIndex = 6, fromIndex = 6, scrollDeltaY = 120f, eventElapsed = 1_700L)
+        assertFalse(postSettleNoise.accepted)
+
+        // Fast fling skips 7 and 8, landing on (8, 9) -> delta = 3
+        val fling = cursor.onScroll(toIndex = 9, fromIndex = 8, scrollDeltaY = 1_100f, eventElapsed = 2_000L)
+        assertTrue(fling.accepted && !fling.isRevisit && fling.steps == 3 && fling.position == 9)
+
+        // Back swipe (from=8, to=9) while at 9 counts as revisit; settle (from=8, to=8) is ignored
+        val back = cursor.onScroll(toIndex = 9, fromIndex = 8, scrollDeltaY = -400f, eventElapsed = 2_500L)
+        assertTrue(back.accepted && back.isRevisit && back.direction == ReelDirection.BACK && back.position == 8)
+
+        val backSettle = cursor.onScroll(toIndex = 8, fromIndex = 8, scrollDeltaY = -120f, eventElapsed = 2_620L)
+        assertFalse(backSettle.accepted)
+
+        // Large discontinuous jump (e.g., feed switch 8 -> 25) only counts 1 step
+        val jump = cursor.onScroll(toIndex = 25, fromIndex = 25, scrollDeltaY = 300f, eventElapsed = 3_000L)
+        assertTrue(jump.accepted && !jump.isRevisit && jump.steps == 1 && jump.position == 10)
+
+        // Static/null index cursor ignores sub-threshold micro-scroll jitter (< 40 px)
+        val staticCursor = GenericFeedCursor(coalesceWindowMs = 280L)
+        staticCursor.onEnter(toIndex = 0, fromIndex = 0, eventElapsed = 1_000L, fromScroll = false)
+        val tinyJitter = staticCursor.onScroll(toIndex = 0, fromIndex = 0, scrollDeltaY = 18f, eventElapsed = 1_500L)
+        assertFalse(tinyJitter.accepted)
+    }
 }

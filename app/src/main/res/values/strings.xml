@@ -18,4 +18,18 @@
     <string name="break_timer_subtitle">Step away whenever you\u2019re ready</string>
     <string name="profile_take_home_title">Take me home on break</string>
     <string name="profile_take_home_subtitle">Go to your phone home screen when you tap Do it</string>
+
+    <!-- Home Screen Widgets -->
+    <string name="widget_screen_time_label">Screen Time Tracker</string>
+    <string name="widget_screen_time_description">Tracks today\'s watched-app screen time against your daily target with Mindy\'s live status.</string>
+    <string name="widget_screen_time_pill">Screen Time</string>
+    <string name="widget_mindy_cd">Mindy reaction mascot</string>
+    <string name="widget_mss_label">MindScroll Score</string>
+    <string name="widget_mss_description">Shows today\'s Mindless Scroll Score gauge, band status, and Mindy\'s reaction.</string>
+    <string name="widget_mss_pill">MSS Score</string>
+    <string name="widget_reel_label">Reel Counter</string>
+    <string name="widget_reel_description">Counts today\'s Reels &amp; Shorts clips, loop time, and Mindy\'s reaction.</string>
+    <string name="widget_reel_pill">Reels &amp; Shorts</string>
+    <string name="widget_overview_label">Daily Overview</string>
+    <string name="widget_overview_description">Shows Mindy\'s daily summary, screen time goal, MSS gauge, most-used app, and 7-day rhythm.</string>
 </resources>

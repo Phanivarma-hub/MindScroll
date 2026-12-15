@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_reel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_reel_card_bg"
+    android:orientation="horizontal"
+    android:padding="14dp">
+
+    <!-- Left Column: Oversized Reel Count -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingEnd="10dp">
+
+        <!-- Top Pills -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_reel_title_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_reel_pill_cream_bg"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="@string/widget_reel_pill"
+                android:textColor="#191A17"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_reel_loop_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_reel_pill_lime_bg"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="4dp"
+                android:text="~26m loop"
+                android:textColor="#191A17"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Center Count + Subtitle -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_reel_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
+                android:maxLines="1"
+                android:text="34"
+                android:textColor="#191A17"
+                android:textSize="40sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_reel_clips_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-black"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="clips watched"
+                    android:textColor="#191A17"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_reel_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="today · 8 quick skips"
+                    android:textColor="#273816"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Bottom Visual Clip Dots + Cap -->
+        <LinearLayout
+            android:id="@+id/widget_reel_dots_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:contentDescription="34 of 40 daily clips watched"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_reel_dot_0"
+                android:layout_width="15dp"
+                android:layout_height="7.5dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_reel_dot_dark" />
+
+            <ImageView
+                android:id="@+id/widget_reel_dot_1"
+                android:layout_width="15dp"
+                android:layout_height="7.5dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_reel_dot_dark" />
+
+            <ImageView
+                android:id="@+id/widget_reel_dot_2"
+                android:layout_width="15dp"
+                android:layout_height="7.5dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_reel_dot_dark" />
+
+            <ImageView
+                android:id="@+id/widget_reel_dot_3"
+                android:layout_width="15dp"
+                android:layout_height="7.5dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_reel_dot_cream" />
+
+            <ImageView
+                android:id="@+id/widget_reel_dot_4"
+                android:layout_width="15dp"
+                android:layout_height="7.5dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_reel_dot_lime" />
+
+            <TextView
+                android:id="@+id/widget_reel_cap_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Cap: 40 clips"
+                android:textColor="#191A17"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Right Column: Expressive Mindy Card -->
+    <LinearLayout
+        android:id="@+id/widget_reel_mindy_card"
+        android:layout_width="120dp"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_reel_right_card_bg"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="9dp">
+
+        <TextView
+            android:id="@+id/widget_reel_mindy_quote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_reel_quote_bg"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.08"
+            android:maxLines="3"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp"
+            android:text="&quot;34 clips deep. Thumb tired yet?&quot;"
+            android:textColor="#191A17"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/widget_reel_mindy_circle_bg"
+                android:padding="5dp">
+
+                <ImageView
+                    android:id="@+id/widget_reel_mindy_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/widget_mindy_cd"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/mascot_sad" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

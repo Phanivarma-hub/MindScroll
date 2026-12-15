@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +47,7 @@ import com.dynobyte.mindscroll.understand.TextCleaner
 import com.dynobyte.mindscroll.understand.WordStatsStore
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.Permissions
+import com.dynobyte.mindscroll.widget.WidgetUpdateDispatcher
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.ArrayDeque
@@ -396,6 +398,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         val toIndex = event.toIndex.takeIf { it >= 0 }
         val itemCount = event.itemCount.takeIf { it >= 0 }
         val seq = rawScrollSeq.incrementAndGet()
+        val feedPagerScroll = isFeedPagerScroll(event, fromIndex, toIndex)
 
         // Attach current reelId if we're in an active confirmed reel
         val reelId = ReelTracker.currentReel?.reelId?.takeIf { it > 0 }
@@ -415,20 +418,77 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             )
         )
         Counters.recordScroll(packageName, timestamp)
-        ReelTracker.onScroll(
-            packageName = packageName,
-            toIndex = toIndex,
-            rawScrollSeq = seq,
-            eventElapsed = SystemClock.elapsedRealtime(),
-            fromIndex = fromIndex,
-            scrollDeltaY = deltaY
-        )
+        if (feedPagerScroll) {
+            ReelTracker.onScroll(
+                packageName = packageName,
+                toIndex = toIndex,
+                rawScrollSeq = seq,
+                eventElapsed = SystemClock.elapsedRealtime(),
+                fromIndex = fromIndex,
+                scrollDeltaY = deltaY
+            )
+        }
         DebugLog.d(
             "MS_A",
             "SCROLL pkg=$packageName gap=${gapMs ?: "-"} delta=${deltaY ?: "-"} " +
                 "from=${fromIndex ?: "-"} to=${toIndex ?: "-"} count=${itemCount ?: "-"} " +
-                "seq=$seq reelId=${reelId ?: "-"}"
+                "seq=$seq pager=$feedPagerScroll reelId=${reelId ?: "-"}"
         )
+    }
+
+    /**
+     * Filters out nested non-pager scrollables (scrubbers, horizontal carousels, comment sheets,
+     * caption marquees, and multi-item grids) so they do not corrupt reel indices or counts.
+     */
+    private fun isFeedPagerScroll(
+        event: AccessibilityEvent,
+        fromIndex: Int?,
+        toIndex: Int?
+    ): Boolean {
+        val cls = event.className?.toString().orEmpty()
+        if (NON_PAGER_SCROLL_CLASS_SUFFIXES.any { cls.endsWith(it) }) {
+            return false
+        }
+        if (fromIndex != null && toIndex != null && (toIndex - fromIndex) > 1) {
+            return false
+        }
+        val source = try {
+            event.source
+        } catch (_: Throwable) {
+            null
+        } ?: return true
+        return try {
+            val actions = source.actionList
+            val hasHorizontal = actions.any {
+                it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT
+            }
+            val hasVertical = actions.any {
+                it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
+            }
+            if (hasHorizontal && !hasVertical) {
+                return false
+            }
+            val screenHeight = resources.displayMetrics.heightPixels
+            if (screenHeight > 0) {
+                val rect = Rect()
+                source.getBoundsInScreen(rect)
+                if (rect.height() > 0 && rect.height() < (screenHeight * MIN_PAGER_HEIGHT_FRACTION).toInt()) {
+                    return false
+                }
+            }
+            true
+        } catch (_: Throwable) {
+            true
+        } finally {
+            try {
+                @Suppress("DEPRECATION")
+                source.recycle()
+            } catch (_: Throwable) {
+                // Already recycled.
+            }
+        }
     }
 
     private fun dumpTreeIfAllowed(packageName: String, timestamp: Long) {
@@ -575,6 +635,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
 
     override fun onReelClosed(reel: CurrentReel, dwellMs: Long, reason: String) {
         forcedTSnapshotForReelId = null
+        WidgetUpdateDispatcher.notifyDataChangedThrottled(applicationContext)
         DebugLog.i(TAG, "REEL_CLOSED reelId=${reel.reelId} dwell=${dwellMs}ms reason=$reason")
     }
 
@@ -662,6 +723,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         lastUsageSyncElapsed = nowElapsed
         serviceScope?.launch(Dispatchers.IO) {
             UsageCollector.syncRecentEvents(applicationContext, repository)
+            WidgetUpdateDispatcher.notifyDataChangedThrottled(applicationContext)
         }
     }
 
@@ -1047,6 +1109,16 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         private const val DISCOVERY_MAX_DEPTH = 30
         private const val DISCOVERY_MAX_NODES = 250
         private const val CONTENT_PREVIEW_CHARS = 40
+        private const val MIN_PAGER_HEIGHT_FRACTION = 0.45f
+        private val NON_PAGER_SCROLL_CLASS_SUFFIXES = listOf(
+            "SeekBar",
+            "ProgressBar",
+            "HorizontalScrollView",
+            "EditText",
+            "NumberPicker",
+            "TabLayout",
+            "TabWidget"
+        )
         private val HASHTAG_REGEX = Regex("#[\\p{L}\\p{N}_]+")
     }
 }
