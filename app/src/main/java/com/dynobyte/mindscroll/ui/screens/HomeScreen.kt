@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
@@ -68,6 +70,7 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollExpandableSection
+import com.dynobyte.mindscroll.ui.designsystem.formatScheduleCompact
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollScoreRing
@@ -314,18 +317,10 @@ fun HomeScreen(
     }
 
     if (showDisclaimerDialog) {
-        AlertDialog(
-            onDismissRequest = { showDisclaimerDialog = false },
-            containerColor = MindScrollSurfaceElevated,
-            titleContentColor = MindScrollTextPrimary,
-            textContentColor = MindScrollTextSecondary,
-            title = { Text("About Mindless Scroll Score", style = MaterialTheme.typography.titleLarge) },
-            text = { Text(mindlessScore.disclaimer, style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                TextButton(onClick = { showDisclaimerDialog = false }) {
-                    Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
-                }
-            }
+        MindScrollScoreInfoDialog(
+            mss = mindlessScore,
+            baseline = personalBaseline,
+            onDismiss = { showDisclaimerDialog = false }
         )
     }
 }
@@ -474,17 +469,13 @@ private fun HomeVisualHeroCard(
         }
     }
 
-    val activeFactors = remember(mss.factors) {
-        mss.factors.filter { it.available && it.normalizedValue != null }
-    }
-
     MindScrollCard(
         modifier = modifier,
         shape = RoundedCornerShape(MindScrollRadii.xxl),
         borderColor = bandColor.copy(alpha = 0.35f),
         contentPadding = PaddingValues(MindScrollSpacing.lg)
     ) {
-        // Top strip: Band badge + Baseline/Yesterday chip + Info button
+        // Top strip: Band badge + Score/Yesterday chip + Info button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -499,11 +490,7 @@ private fun HomeVisualHeroCard(
                     color = bandChipBg
                 ) {
                     Text(
-                        text = if (mss.score != null) {
-                            "${mss.band.label}${if (mss.isEstimate) " · Est" else ""}"
-                        } else {
-                            "MSS · Pending"
-                        },
+                        text = if (mss.score != null) mss.band.label else "No data",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = bandChipText,
@@ -531,7 +518,7 @@ private fun HomeVisualHeroCard(
                         color = MindScrollSurfaceElevated
                     ) {
                         Text(
-                            text = "Base ${baseline.observationDays}/${baseline.requiredDays}d",
+                            text = "MindScroll Score",
                             style = MaterialTheme.typography.labelSmall,
                             color = MindScrollTextSecondary,
                             modifier = Modifier.padding(horizontal = MindScrollSpacing.xs, vertical = 5.dp)
@@ -540,16 +527,23 @@ private fun HomeVisualHeroCard(
                 }
             }
 
-            Icon(
-                imageVector = Icons.Filled.Info,
-                contentDescription = "Score info",
-                tint = MindScrollTextSecondary,
+            Surface(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenDisclaimer)
-                    .padding(4.dp)
-            )
+                    .clickable(role = Role.Button, onClick = onOpenDisclaimer),
+                shape = CircleShape,
+                color = MindScrollSurfaceElevated
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = "How MindScroll Score is calculated",
+                        tint = MindScrollTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(MindScrollSpacing.md))
@@ -564,8 +558,13 @@ private fun HomeVisualHeroCard(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = MindScrollSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
             ) {
+                Text(
+                    text = "MINDSCROLL SCORE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MindScrollTextSecondary
+                )
                 Row(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
@@ -583,25 +582,7 @@ private fun HomeVisualHeroCard(
                     )
                 }
 
-                // Visual mini factor pills (S / L / R) instead of mono paragraph
-                if (activeFactors.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        activeFactors.forEach { factor ->
-                            val pct = ((factor.normalizedValue ?: 0.0) * 100).toInt()
-                            Surface(
-                                shape = RoundedCornerShape(MindScrollRadii.sm),
-                                color = MindScrollSurfaceElevated
-                            ) {
-                                Text(
-                                    text = "${factor.code} $pct%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MindScrollAmber,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                } else {
+                if (mss.score == null) {
                     Text(
                         text = if (collectionEnabled) "Scroll a tracked app" else "Collection paused",
                         style = MaterialTheme.typography.bodySmall,
@@ -640,7 +621,17 @@ private fun HomeVisualHeroCard(
             }
         }
 
-        Spacer(Modifier.height(MindScrollSpacing.md))
+        Spacer(Modifier.height(MindScrollSpacing.sm))
+
+        Text(
+            text = "Tracks autopilot scrolling (0–100) — lower is calmer.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MindScrollTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(Modifier.height(MindScrollSpacing.sm))
 
         // Mindy Speech Bubble (1 short line, animated swap on poke or state update)
         Surface(
@@ -724,6 +715,67 @@ private fun HomeVisualHeroCard(
 }
 
 @Composable
+private fun MindScrollScoreInfoDialog(
+    mss: MssResult,
+    baseline: PersonalBaseline,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MindScrollSurfaceElevated,
+        titleContentColor = MindScrollTextPrimary,
+        textContentColor = MindScrollTextSecondary,
+        title = {
+            Text("How MindScroll Score works", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                Text(
+                    text = "MindScroll Score (0–100) estimates how much of today's scrolling is on autopilot. Lower is calmer (0–33 Calm, 34–66 Moderate, 67–100 High drift).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MindScrollTextPrimary
+                )
+                Text(
+                    text = "How it's calculated",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MindScrollAmber
+                )
+                Text(
+                    text = "• Scroll pace & quick skips (35%): faster swiping and rapid clip skipping compared to your baseline.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• Late-night scrolling (35%): watched-app duration and reels during your sleep schedule.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• Repeated short visits (30%): how often you reopen watched apps for quick bursts (≤5m).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Baseline: ${baseline.observationDays}/${baseline.requiredDays} days calibrated${if (mss.isEstimate) " (using reference thresholds until ready)" else " (personalized)"}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MindScrollLime
+                )
+                Text(
+                    text = mss.disclaimer,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MindScrollTextSecondary
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    )
+}
+
+@Composable
 private fun StatMicroPill(
     label: String,
     accent: Color
@@ -752,7 +804,7 @@ private fun HomeTelemetryPair(
     baseline: PersonalBaseline,
     modifier: Modifier = Modifier
 ) {
-    val bedtimeShort = formatHourCompact(lateNight.bedtimeHour)
+    val bedtimeShort = formatScheduleCompact(lateNight.bedtimeMinutes)
     val sevenDayTotalMs = remember(last7Days) { last7Days.sumOf { it.durationMs } }
     val activeDaysCount = remember(last7Days) { last7Days.count { it.durationMs > 0L } }
 
@@ -1433,14 +1485,4 @@ private fun greetingForHour(hour24: Int): String = when (hour24) {
     in 12..16 -> "Good afternoon"
     in 17..21 -> "Good evening"
     else -> "Late night"
-}
-
-private fun formatHourCompact(hour24: Int): String {
-    val h = ((hour24 % 24) + 24) % 24
-    return when {
-        h == 0 -> "12a"
-        h < 12 -> "${h}a"
-        h == 12 -> "12p"
-        else -> "${h - 12}p"
-    }
 }

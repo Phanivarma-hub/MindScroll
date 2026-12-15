@@ -23,26 +23,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,11 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dynobyte.mindscroll.data.AppUsageSummary
-import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.ConfettiBurstOverlay
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
@@ -69,6 +58,8 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
+import com.dynobyte.mindscroll.ui.designsystem.SleepScheduleEditor
+import com.dynobyte.mindscroll.ui.designsystem.formatScheduleClock
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
@@ -77,31 +68,17 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
-import com.dynobyte.mindscroll.ui.theme.MindScrollCoralContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollLimeContainer
-import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmberContainer
-import com.dynobyte.mindscroll.ui.theme.MindScrollOnCoralContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
 import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
-import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceHighest
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
-import com.dynobyte.mindscroll.util.PackageLabels
 import com.dynobyte.mindscroll.util.TimeFormat
 import kotlin.math.roundToInt
-
-private val GoalBedtimeOptions = listOf(
-    21 to "9 PM",
-    22 to "10 PM",
-    23 to "11 PM",
-    0 to "12 AM",
-    1 to "1 AM",
-    2 to "2 AM"
-)
 
 private val PresetRedirections = listOf(
     "5-min walk",
@@ -118,9 +95,8 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
     val lateNight by viewModel.lateNightSummary.collectAsStateWithLifecycle()
     val multiDayTrends by viewModel.multiDayTrends.collectAsStateWithLifecycle()
     val targetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
-    val bedtimeHour by viewModel.bedtimeHour.collectAsStateWithLifecycle()
-    val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
-    val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
+    val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
+    val wakeupMinutes by viewModel.wakeupMinutes.collectAsStateWithLifecycle()
     val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
@@ -189,11 +165,13 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
                 todayDurationMs = dashboard.effectiveTotalDurationMs,
                 progress = progress,
                 overTarget = overTarget,
-                bedtimeHour = bedtimeHour,
+                bedtimeMinutes = bedtimeMinutes,
+                wakeupMinutes = wakeupMinutes,
                 personality = personality,
                 humorEnabled = humorEnabled,
                 onChangeMinutes = viewModel::setDailyUsageTargetMinutes,
-                onSelectBedtime = viewModel::setBedtimeHour,
+                onUpdateBedtime = viewModel::setBedtimeMinutes,
+                onUpdateWakeup = viewModel::setWakeupMinutes,
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
             )
         }
@@ -208,26 +186,14 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
             )
         }
 
-        // 4. Compact Grouped Tracked Apps List + Custom Package Entry
-        item {
-            TrackedAppsCard(
-                watchedEnabled = watchedEnabled,
-                customPackages = customPackages,
-                appBreakdowns = dashboard.appBreakdowns,
-                onToggleWatched = viewModel::toggleWatched,
-                onAddCustomPackage = viewModel::addCustomPackage,
-                onRemoveCustomPackage = viewModel::removeCustomPackage,
-                modifier = Modifier.mindScrollStaggerEnter(3, reducedMotion)
-            )
-        }
-
-        // 5. Gentle Progress / Milestone Card (Real data + tap confetti when intact)
+        // 4. Gentle Progress / Milestone Card (Real data + tap confetti when intact)
         item {
             GoalMilestoneCard(
                 hasLateNight = lateNight.hasData,
-                bedtimeHour = bedtimeHour,
+                bedtimeMinutes = bedtimeMinutes,
+                wakeupMinutes = wakeupMinutes,
                 hasTodayData = dashboard.effectiveTotalDurationMs > 0L,
-                modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion)
+                modifier = Modifier.mindScrollStaggerEnter(3, reducedMotion)
             )
         }
     }
@@ -239,11 +205,13 @@ private fun GoalLimitsHeroCard(
     todayDurationMs: Long,
     progress: Float,
     overTarget: Boolean,
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     personality: String,
     humorEnabled: Boolean,
     onChangeMinutes: (Int) -> Unit,
-    onSelectBedtime: (Int) -> Unit,
+    onUpdateBedtime: (Int) -> Unit,
+    onUpdateWakeup: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -413,45 +381,12 @@ private fun GoalLimitsHeroCard(
         HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
         Spacer(Modifier.height(MindScrollSpacing.sm))
 
-        // Direct horizontal Bedtime pill strip (zero accordion height jump)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Bedtime cutoff",
-                style = MaterialTheme.typography.titleSmall,
-                color = MindScrollTextPrimary
-            )
-            Surface(
-                shape = RoundedCornerShape(MindScrollRadii.pill),
-                color = MindScrollCoralContainer
-            ) {
-                Text(
-                    text = "${formatBedtimeHour(bedtimeHour)} – 6 AM",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MindScrollOnCoralContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(MindScrollSpacing.xs))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-        ) {
-            items(GoalBedtimeOptions, key = { it.first }) { (hour, label) ->
-                MindScrollChip(
-                    label = label,
-                    selected = bedtimeHour == hour,
-                    accentColor = MindScrollCoral,
-                    onClick = { onSelectBedtime(hour) }
-                )
-            }
-        }
+        SleepScheduleEditor(
+            bedtimeMinutes = bedtimeMinutes,
+            wakeupMinutes = wakeupMinutes,
+            onUpdateBedtime = onUpdateBedtime,
+            onUpdateWakeup = onUpdateWakeup
+        )
     }
 }
 
@@ -568,217 +503,10 @@ private fun OfflineSwapsCard(
 }
 
 @Composable
-private fun TrackedAppsCard(
-    watchedEnabled: Set<String>,
-    customPackages: Set<String>,
-    appBreakdowns: List<AppUsageSummary>,
-    onToggleWatched: (String) -> Unit,
-    onAddCustomPackage: (String) -> String?,
-    onRemoveCustomPackage: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val allPackages = remember(customPackages) {
-        (WatchedApps.DEFAULT_PACKAGES + customPackages).toList()
-    }
-    val usageByPkg = remember(appBreakdowns) {
-        appBreakdowns.associateBy { it.packageName }
-    }
-    var showAddPackage by remember { mutableStateOf(false) }
-    var pkgInput by remember { mutableStateOf("") }
-    var pkgError by remember { mutableStateOf<String?>(null) }
-    val reducedMotion = rememberReducedMotion()
-
-    MindScrollCard(
-        modifier = modifier,
-        shape = RoundedCornerShape(MindScrollRadii.xxl),
-        contentPadding = PaddingValues(MindScrollSpacing.lg)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tracked apps",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MindScrollTextPrimary
-                )
-                Surface(
-                    shape = RoundedCornerShape(MindScrollRadii.pill),
-                    color = MindScrollSurfaceElevated
-                ) {
-                    Text(
-                        text = "${watchedEnabled.size} on",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MindScrollAmber,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(MindScrollRadii.pill),
-                color = MindScrollSurfaceElevated,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MindScrollRadii.pill))
-                    .clickable(role = Role.Button) { showAddPackage = !showAddPackage }
-            ) {
-                Text(
-                    text = if (showAddPackage) "Close" else "+ Package",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MindScrollLime,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(MindScrollSpacing.sm))
-
-        allPackages.forEachIndexed { index, pkg ->
-            if (index > 0) {
-                HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
-            }
-            val isSelected = watchedEnabled.contains(pkg)
-            val isCustom = !WatchedApps.isDefaultPackage(pkg)
-            val usedToday = usageByPkg[pkg]?.effectiveDurationMs ?: 0L
-            val label = PackageLabels.label(pkg)
-            val monogram = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = MindScrollSpacing.xs),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = MindScrollSpacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        modifier = Modifier.size(34.dp),
-                        shape = CircleShape,
-                        color = if (isSelected) MindScrollAmberContainer else MindScrollSurfaceElevated
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = monogram,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) MindScrollOnAmberContainer else MindScrollTextSecondary
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MindScrollTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (usedToday > 0L) {
-                                "${TimeFormat.formatDuration(usedToday)} today"
-                            } else {
-                                pkg
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MindScrollTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
-                ) {
-                    if (isCustom) {
-                        IconButton(onClick = { onRemoveCustomPackage(pkg) }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Remove $pkg",
-                                tint = MindScrollCoral
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = isSelected,
-                        onCheckedChange = { onToggleWatched(pkg) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MindScrollOnAmber,
-                            checkedTrackColor = MindScrollAmber,
-                            uncheckedThumbColor = MindScrollTextSecondary,
-                            uncheckedTrackColor = MindScrollSurfaceHighest,
-                            uncheckedBorderColor = MindScrollBorder
-                        )
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showAddPackage,
-            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
-            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
-        ) {
-            Column(modifier = Modifier.padding(top = MindScrollSpacing.sm)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = pkgInput,
-                        onValueChange = {
-                            pkgInput = it
-                            pkgError = null
-                        },
-                        singleLine = true,
-                        placeholder = { Text("com.example.app") },
-                        colors = goalTextFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                    MindScrollSecondaryButton(
-                        text = "Add",
-                        onClick = {
-                            val error = onAddCustomPackage(pkgInput)
-                            if (error == null) {
-                                pkgInput = ""
-                                showAddPackage = false
-                            } else {
-                                pkgError = error
-                            }
-                        }
-                    )
-                }
-                if (pkgError != null) {
-                    Spacer(Modifier.height(MindScrollSpacing.xxs))
-                    Text(
-                        text = pkgError.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MindScrollCoral
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun GoalMilestoneCard(
     hasLateNight: Boolean,
-    bedtimeHour: Int,
+    bedtimeMinutes: Int,
+    wakeupMinutes: Int,
     hasTodayData: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -788,7 +516,9 @@ private fun GoalMilestoneCard(
         boundaryIntact -> Quad(
             MindyExpression.PROUD,
             "Evening boundary intact",
-            "Zero late-night sessions past ${formatBedtimeHour(bedtimeHour)} today.",
+            "Zero sessions during ${formatScheduleClock(bedtimeMinutes)} – ${
+                formatScheduleClock(wakeupMinutes)
+            } today.",
             MindScrollLime
         )
         else -> Quad(
@@ -861,16 +591,6 @@ private fun formatTargetHoursMinutes(totalMinutes: Int): String {
     val h = totalMinutes / 60
     val m = totalMinutes % 60
     return if (h > 0) "${h}h ${m.toString().padStart(2, '0')}m" else "${m}m"
-}
-
-private fun formatBedtimeHour(hour24: Int): String {
-    val h = hour24.coerceIn(0, 23)
-    return when {
-        h == 0 -> "12:00 AM"
-        h < 12 -> "$h:00 AM"
-        h == 12 -> "12:00 PM"
-        else -> "${h - 12}:00 PM"
-    }
 }
 
 @Composable

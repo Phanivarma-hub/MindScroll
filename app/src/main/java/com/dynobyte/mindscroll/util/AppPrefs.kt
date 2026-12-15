@@ -24,6 +24,8 @@ object AppPrefs {
     private const val KEY_INTERESTS = "content_interests"
     private const val KEY_SCROLL_TIMES = "typical_scroll_times"
     private const val KEY_BEDTIME_HOUR = "bedtime_hour"
+    private const val KEY_BEDTIME_MINUTES = "bedtime_minutes"
+    private const val KEY_WAKEUP_MINUTES = "wakeup_minutes"
     private const val KEY_ALTERNATIVES = "alternative_activities"
     private const val KEY_REMINDER_TONE = "reminder_personality"
     private const val KEY_REMINDER_FREQ = "reminder_frequency"
@@ -40,6 +42,9 @@ object AppPrefs {
     private const val MIN_TARGET_MINUTES = 15
     private const val MAX_TARGET_MINUTES = 480
     private const val MAX_STEP = 10
+    const val DEFAULT_BEDTIME_MINUTES = 23 * 60
+    const val DEFAULT_WAKEUP_MINUTES = 6 * 60
+    private const val MAX_MINUTE_OF_DAY = 24 * 60 - 1
 
     private lateinit var prefs: SharedPreferences
 
@@ -63,6 +68,12 @@ object AppPrefs {
 
     private val _bedtimeHour = MutableStateFlow(23)
     val bedtimeHour: StateFlow<Int> = _bedtimeHour.asStateFlow()
+
+    private val _bedtimeMinutes = MutableStateFlow(DEFAULT_BEDTIME_MINUTES)
+    val bedtimeMinutes: StateFlow<Int> = _bedtimeMinutes.asStateFlow()
+
+    private val _wakeupMinutes = MutableStateFlow(DEFAULT_WAKEUP_MINUTES)
+    val wakeupMinutes: StateFlow<Int> = _wakeupMinutes.asStateFlow()
 
     private val _alternativeActivities = MutableStateFlow<Set<String>>(emptySet())
     val alternativeActivities: StateFlow<Set<String>> = _alternativeActivities.asStateFlow()
@@ -128,7 +139,16 @@ object AppPrefs {
         _selfReportedDailyHabit.value = prefs.getString(KEY_DAILY_HABIT, "") ?: ""
         _contentInterests.value = prefs.getStringSet(KEY_INTERESTS, emptySet())?.toSet() ?: emptySet()
         _typicalScrollTimes.value = prefs.getStringSet(KEY_SCROLL_TIMES, emptySet())?.toSet() ?: emptySet()
-        _bedtimeHour.value = prefs.getInt(KEY_BEDTIME_HOUR, 23).coerceIn(0, 23)
+        val legacyBedtimeHour = prefs.getInt(KEY_BEDTIME_HOUR, 23).coerceIn(0, 23)
+        val storedBedtimeMinutes = if (prefs.contains(KEY_BEDTIME_MINUTES)) {
+            prefs.getInt(KEY_BEDTIME_MINUTES, legacyBedtimeHour * 60).coerceIn(0, MAX_MINUTE_OF_DAY)
+        } else {
+            legacyBedtimeHour * 60
+        }
+        _bedtimeMinutes.value = storedBedtimeMinutes
+        _bedtimeHour.value = storedBedtimeMinutes / 60
+        _wakeupMinutes.value = prefs.getInt(KEY_WAKEUP_MINUTES, DEFAULT_WAKEUP_MINUTES)
+            .coerceIn(0, MAX_MINUTE_OF_DAY)
         _alternativeActivities.value = prefs.getStringSet(KEY_ALTERNATIVES, emptySet())?.toSet() ?: emptySet()
         _reminderPersonality.value = prefs.getString(KEY_REMINDER_TONE, "Supportive") ?: "Supportive"
         _reminderFrequency.value = prefs.getString(KEY_REMINDER_FREQ, "Balanced") ?: "Balanced"
@@ -229,9 +249,40 @@ object AppPrefs {
     }
 
     fun setBedtimeHour(hour24: Int) {
-        val clamped = hour24.coerceIn(0, 23)
-        _bedtimeHour.value = clamped
-        prefs.edit().putInt(KEY_BEDTIME_HOUR, clamped).apply()
+        setBedtimeMinutes(hour24.coerceIn(0, 23) * 60)
+    }
+
+    fun setBedtimeTime(hour24: Int, minute: Int) {
+        val h = hour24.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        setBedtimeMinutes(h * 60 + m)
+    }
+
+    fun setBedtimeMinutes(minuteOfDay: Int) {
+        val clamped = minuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY)
+        val hour = clamped / 60
+        _bedtimeMinutes.value = clamped
+        _bedtimeHour.value = hour
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putInt(KEY_BEDTIME_MINUTES, clamped)
+                .putInt(KEY_BEDTIME_HOUR, hour)
+                .apply()
+        }
+    }
+
+    fun setWakeupTime(hour24: Int, minute: Int) {
+        val h = hour24.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        setWakeupMinutes(h * 60 + m)
+    }
+
+    fun setWakeupMinutes(minuteOfDay: Int) {
+        val clamped = minuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY)
+        _wakeupMinutes.value = clamped
+        if (::prefs.isInitialized) {
+            prefs.edit().putInt(KEY_WAKEUP_MINUTES, clamped).apply()
+        }
     }
 
     fun toggleAlternativeActivity(activity: String) {
@@ -331,6 +382,8 @@ object AppPrefs {
         _contentInterests.value = emptySet()
         _typicalScrollTimes.value = emptySet()
         _bedtimeHour.value = 23
+        _bedtimeMinutes.value = DEFAULT_BEDTIME_MINUTES
+        _wakeupMinutes.value = DEFAULT_WAKEUP_MINUTES
         _alternativeActivities.value = emptySet()
         _reminderPersonality.value = "Supportive"
         _reminderFrequency.value = "Balanced"

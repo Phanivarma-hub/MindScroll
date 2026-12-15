@@ -399,7 +399,8 @@ class Repository private constructor(context: Context) {
                 val cutoff = now - 24L * 60L * 60L * 1000L
                 val deleted = dao.rollupAndPurgeOlderThan(
                     cutoff = cutoff,
-                    bedtimeHour = AppPrefs.bedtimeHour.value,
+                    bedtimeMinutes = AppPrefs.bedtimeMinutes.value,
+                    wakeupMinutes = AppPrefs.wakeupMinutes.value,
                     nowMs = now
                 )
                 if (deleted > 0) {

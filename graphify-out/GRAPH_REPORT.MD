@@ -3031,3 +3031,126 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 12:35
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Replaced the fixed 6:00 AM wake-up cutoff and preset-only bedtime selector with a fully customizable bedtime and wake-up sleep schedule across preferences, late-night window calculations, daily rollups, widgets, onboarding, and consumer screens:
+
+- **Preferences & Legacy Migration (`util/AppPrefs.kt`)**: Added `bedtime_minutes` (default `23 * 60` = 11:00 PM) and `wakeup_minutes` (default `6 * 60` = 6:00 AM) `StateFlow`s and setters (`setBedtimeMinutes`, `setBedtimeTime`, `setWakeupMinutes`, `setWakeupTime`), migrating existing `bedtime_hour` preferences on `init` and keeping `bedtimeHour` synchronized for backwards compatibility.
+- **Sleep Window & Rollup Logic (`data/DashboardModels.kt`, `data/MindScrollReadRepository.kt`, `data/DailySummaryRollup.kt`, `data/MindScrollDao.kt`, `data/Repository.kt`)**: Added `bedtimeMinutes` and `wakeupMinutes` to `LateNightSummary`; generalized `lateNightWindow` using `java.time.LocalTime` / `ZoneId` to support any minute-level overnight or same-day sleep schedule (`bed != wake`, with an empty safe fallback when equal); extracted shared `isMinuteInSleepWindow` and `isEpochInSleepWindow` helpers; updated `observeLateNightSummary()`, `DailySummaryRollup.aggregateExpiredRows`, `MindScrollDao.rollupAndPurgeOlderThan`, and `Repository.runRetentionIfDue` to use both customized boundaries.
+- **ViewModel & Widgets (`ui/MindScrollViewModel.kt`, `widget/MssScoreWidgetProvider.kt`, `widget/DailyOverviewWidgetProvider.kt`)**: Exposed `bedtimeMinutes` / `wakeupMinutes` and `setBedtimeMinutes` / `setWakeupMinutes` (refreshing widgets on change), and updated both widget providers to evaluate the customized sleep window.
+- **Shared Sleep Schedule Picker & UI Screens (`ui/designsystem/SleepSchedulePicker.kt`, `ui/screens/GoalsScreen.kt`, `ui/screens/OnboardingScreen.kt`, `ui/screens/HomeScreen.kt`, `ui/screens/TrendsScreen.kt`, `ui/screens/SessionDetailScreen.kt`)**: Created shared `SleepScheduleEditor`, `SleepTimePickerDialog` (hour, 5m/1m minute steppers, AM/PM toggle, quick picks, and identical-boundary guard), and `formatScheduleClock` / `formatScheduleCompact` / `sleepWindowDurationLabel` helpers; replaced the fixed `"– 6 AM"` bedtime cutoff in `GoalsScreen` and `OnboardingScreen` with customizable Bedtime and Wake-up tiles and summary display; updated `HomeScreen`, `TrendsScreen`, and `SessionDetailScreen` to format minute-accurate bedtime badges and classify sessions via `isEpochInSleepWindow`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/DashboardModels.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/DailySummaryRollup.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollDao.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/Repository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/MssScoreWidgetProvider.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/widget/DailyOverviewWidgetProvider.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/SleepSchedulePicker.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/SessionDetailScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed. No Gradle build, lint, type-check, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual UI/widget verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `AppPrefs` SharedPreferences keys/clamping (`0..1439` minute bounds, `coerceIn`), `MindScrollReadRepository.lateNightWindow` / `isMinuteInSleepWindow` boundary handling, `MindScrollDao.rollupAndPurgeOlderThan` transaction parameters, `SleepTimePickerDialog` validation preventing identical bedtime/wake-up boundaries, and widget providers (`MssScoreWidgetProvider`, `DailyOverviewWidgetProvider`).
+- Mitigations applied: Inputs are clamped to valid minute-of-day bounds (`0..1439`) in both `AppPrefs` and repository helpers; personal sleep schedule preferences are stored locally in `MODE_PRIVATE` SharedPreferences and are never logged to `DebugLog` or exported with PII; no new permissions, Room schema changes, or network surfaces were added.
+- Remaining risks: Kotlin compilation, Compose dialog layout across screen densities/font scales, DST boundary behavior, and live widget refresh behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 13:08
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Simplified the MindScroll Score presentation and gave the Trends curve graph a clear purpose, readable scale, and calculation info dialogs:
+
+- **MindScroll Score Clarity (`ui/screens/HomeScreen.kt`)**: Removed the `S`/`L`/`R` percentage factor pills, `· Est` badge suffix, and `Base X/3d` pill from `HomeVisualHeroCard`; added a `MINDSCROLL SCORE` header and a single-line plain-English explanation (`"Tracks autopilot scrolling (0–100) — lower is calmer."`); upgraded the `'i'` button into `MindScrollScoreInfoDialog` explaining the 0–100 scale, bands, 35%/35%/30% signal weights, baseline calibration status, and disclaimer.
+- **Trends Graph Purpose, Scale & Info (`ui/screens/TrendsScreen.kt`)**:
+  - Updated `TrendsCurveHeroCard` with explicit purpose subtitles for Daily (`"Spot which 3-hour window pulls you in most today"`), Weekly (`"Compare daily scroll time against your ... goal"`), and Monthly (`"Track long-term scroll volume across the past month"`).
+  - Fixed the sub-minute peak contradiction where a `< 1m` peak drew a curve spike while `MindyReactions.trendsPeakLine` reported `"No peak window logged yet."`; updated `ThreeHourLabels` to explicit 3-hour ranges (`"12a–3a"` .. `"9p–12a"`), added a `"Peak scale: ..."` header label, and drew a dashed daily-goal reference line on Weekly/Monthly curves when in range.
+  - Added an `'i'` info button in `TrendsCurveHeroCard` opening `TrendsGraphInfoDialog` to explain how Daily 3-hour blocks and Weekly/Monthly rollup curves are calculated.
+  - Updated `MindlessScoreMeterCard` in `TrendsScreen.kt` to replace `"S"`/`"L"`/`"R"` codes and `w=0.xx` / `E`/`N` debug lines with plain-English labels (`"Scroll pace"`, `"Late-night"`, `"Repeat visits"`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation and static review completed. No Gradle build, lint, type-check, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification on device).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `HomeScreen.kt` (`MindScrollScoreInfoDialog`, `HomeVisualHeroCard`) and `TrendsScreen.kt` (`TrendsCurveHeroCard`, `TrendsGraphInfoDialog`, `InteractiveTrendCanvas`, `MindlessScoreMeterCard`).
+- Mitigations applied: UI-only changes reading existing `StateFlow` state; no new permissions, exports, Room queries, network endpoints, or PII/caption logging were added; info dialogs explain score/graph formulas using aggregate labels only.
+- Remaining risks: Kotlin compilation, layout wrapping across font scales, and visual curve alignment remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 13:18
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Moved the **Tracked apps** package management section out of `GoalsScreen.kt` and placed it in `ProfileScreen.kt` collapsed behind a button:
+
+- **`GoalsScreen.kt`**: Removed `TrackedAppsCard`, its `LazyColumn` item, and the unused `watchedEnabled` / `customPackages` flow collections and imports; updated `GoalMilestoneCard` stagger index from `4` to `3`.
+- **`ProfileScreen.kt`**:
+  - Added `ProfileTrackedAppsButtonCard` under **App behavior**, collapsed by default behind a clickable `"Tracked apps"` / `"Manage"`–`"Hide"` button row (`Role.Button`) that reveals the default + custom package switches, today's per-app usage, custom package removal (`Icons.Filled.Close`), and the `"+ Package"` custom package input (`viewModel.toggleWatched`, `viewModel.addCustomPackage`, `viewModel.removeCustomPackage`).
+  - Updated the Goals shortcut card under **Mindy style** from `"Daily target & tracked apps"` to `"Daily target & bedtime"` with a limit/sleep/swaps subtitle so it no longer directs users to Goals for tracked apps.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, type-check, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and manual UI verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `GoalsScreen.kt` and `ProfileScreen.kt` (`ProfileTrackedAppsButtonCard` input handling, `WatchedApps.isValidPackageName` / self-package rejection in `MindScrollViewModel.addCustomPackage`, and removal/toggle wiring).
+- Mitigations applied: No new permissions, exports, Room queries, or network surfaces were added; custom package validation remains enforced in `MindScrollViewModel.addCustomPackage` (syntax check + `app.packageName` exclusion).
+- Remaining risks: Kotlin compilation, Compose layout/keyboard behavior when expanding `Tracked apps` and adding a package, and visual spacing remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
