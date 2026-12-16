@@ -112,7 +112,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.PackageLabels
 import com.dynobyte.mindscroll.util.Permissions
 
-private const val TOTAL_ONBOARDING_STEPS = 11
+private const val TOTAL_ONBOARDING_STEPS = 10
 
 private val DailyHabitOptions = listOf(
     Triple("Under 1 hr", "Light", MindScrollLime),
@@ -137,15 +137,6 @@ private val ScrollTimeOptions = listOf(
     "Afternoon",
     "Evening",
     "Late night"
-)
-
-private val AlternativeOptions = listOf(
-    "5-min walk",
-    "Water & stretch",
-    "Read a few pages",
-    "Listen to music",
-    "Quick journal",
-    "Message a friend"
 )
 
 private val PersonalityOptions = listOf(
@@ -181,7 +172,6 @@ fun OnboardingScreen(
     val scrollTimes by viewModel.typicalScrollTimes.collectAsStateWithLifecycle()
     val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
     val wakeupMinutes by viewModel.wakeupMinutes.collectAsStateWithLifecycle()
-    val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val frequency by viewModel.reminderFrequency.collectAsStateWithLifecycle()
     val language by viewModel.preferredLanguage.collectAsStateWithLifecycle()
@@ -209,9 +199,9 @@ fun OnboardingScreen(
     }
 
     val reducedMotion = rememberReducedMotion()
-    val isOptionalStep = step in setOf(1, 2, 4, 5, 6, 8)
+    val isOptionalStep = step in setOf(1, 2, 4, 5, 7)
     val canAdvance = when (step) {
-        9 -> understoodPrivacy
+        8 -> understoodPrivacy
         else -> true
     }
 
@@ -301,21 +291,17 @@ fun OnboardingScreen(
                         onUpdateBedtime = viewModel::setBedtimeMinutes,
                         onUpdateWakeup = viewModel::setWakeupMinutes
                     )
-                    6 -> AlternativesStep(
-                        selected = alternatives,
-                        onToggle = viewModel::toggleAlternativeActivity
-                    )
-                    7 -> PersonalityStep(
+                    6 -> PersonalityStep(
                         personality = personality,
                         frequency = frequency,
                         onSelectPersonality = viewModel::setReminderPersonality,
                         onSelectFrequency = viewModel::setReminderFrequency
                     )
-                    8 -> LanguageStep(
+                    7 -> LanguageStep(
                         selected = language,
                         onSelect = viewModel::setPreferredLanguage
                     )
-                    9 -> PrivacyAndPermissionsStep(
+                    8 -> PrivacyAndPermissionsStep(
                         accessibilityOk = accessibilityOk,
                         usageOk = usageOk,
                         understood = understoodPrivacy,
@@ -343,8 +329,8 @@ fun OnboardingScreen(
 
         val primaryLabel = when (step) {
             0 -> "Meet Mindy  →"
-            9 -> "Continue  →"
-            10 -> "Enter MindScroll  →"
+            8 -> "Continue  →"
+            9 -> "Enter MindScroll  →"
             else -> "Next  →"
         }
         MindScrollPrimaryButton(
@@ -454,7 +440,7 @@ private fun OnboardingTopBar(
                     color = MindScrollSurfaceElevated
                 ) {
                     Text(
-                        text = "${step + 1}/$totalSteps",
+                        text = "${step.coerceIn(0, (totalSteps - 1).coerceAtLeast(0)) + 1}/$totalSteps",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MindScrollAmber,
@@ -1014,40 +1000,6 @@ private fun ScrollTimesAndBedtimeStep(
         pillContainerColor = MindScrollLimeContainer,
         pillContentColor = MindScrollOnLimeContainer
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AlternativesStep(
-    selected: Set<String>,
-    onToggle: (String) -> Unit
-) {
-    var tick by remember { mutableIntStateOf(0) }
-    val mood = if (selected.isEmpty()) MindyExpression.CURIOUS else MindyExpression.PROUD
-    val message = if (selected.isEmpty()) {
-        "Pick a few offline resets you actually enjoy."
-    } else {
-        "${selected.size} swap(s) queued for future break nudges!"
-    }
-
-    StepHeader("Pick your offline resets")
-    OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
-    ) {
-        AlternativeOptions.forEach { item ->
-            MindScrollChip(
-                label = item,
-                selected = selected.contains(item),
-                accentColor = MindScrollLime,
-                onClick = {
-                    onToggle(item)
-                    tick++
-                }
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

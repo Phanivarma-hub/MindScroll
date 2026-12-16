@@ -1,13 +1,14 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -18,8 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,19 +28,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,26 +55,28 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dynobyte.mindscroll.overlay.BreakCardHelper
+import com.dynobyte.mindscroll.intelligence.HabitBaselineUiState
+import com.dynobyte.mindscroll.intelligence.MeasurementBaselineSummary
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.ConfettiBurstOverlay
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
-import com.dynobyte.mindscroll.ui.designsystem.MindScrollChip
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
-import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
 import com.dynobyte.mindscroll.ui.designsystem.MindyStrings
-import com.dynobyte.mindscroll.ui.designsystem.MindyVectorFallback
 import com.dynobyte.mindscroll.ui.designsystem.SleepScheduleEditor
 import com.dynobyte.mindscroll.ui.designsystem.UiCheckPopFallback
 import com.dynobyte.mindscroll.ui.designsystem.drawSparkFourPoint
@@ -89,6 +90,9 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollBackground
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
+import com.dynobyte.mindscroll.ui.theme.MindScrollCoralContainer
+import com.dynobyte.mindscroll.ui.theme.MindScrollError
+import com.dynobyte.mindscroll.ui.theme.MindScrollErrorContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmberContainer
@@ -100,26 +104,22 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.TimeFormat
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val PresetRedirections = listOf(
-    "5-min walk",
-    "Water & stretch",
-    "Read a few pages",
-    "Listen to music",
-    "Quick journal",
-    "Message a friend"
-)
-
 @Composable
-fun GoalsScreen(viewModel: MindScrollViewModel) {
+fun GoalsScreen(
+    viewModel: MindScrollViewModel,
+    onOpenBaselineDetail: () -> Unit = {}
+) {
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
     val lateNight by viewModel.lateNightSummary.collectAsStateWithLifecycle()
     val multiDayTrends by viewModel.multiDayTrends.collectAsStateWithLifecycle()
+    val habitBaseline by viewModel.habitBaseline.collectAsStateWithLifecycle()
     val targetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
     val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
     val wakeupMinutes by viewModel.wakeupMinutes.collectAsStateWithLifecycle()
-    val alternatives by viewModel.alternativeActivities.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
 
@@ -129,6 +129,25 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
     var showStreakSheet by remember { mutableStateOf(false) }
 
     val reducedMotion = rememberReducedMotion()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        while (isActive) {
+            viewModel.refreshLiveUsageTotals()
+            delay(1_000L)
+        }
+    }
+
     val targetMs = targetMinutes.coerceAtLeast(15) * 60_000L
     val progress = (dashboard.effectiveTotalDurationMs.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
     val overTarget = dashboard.effectiveTotalDurationMs > targetMs
@@ -219,12 +238,11 @@ fun GoalsScreen(viewModel: MindScrollViewModel) {
             )
         }
 
-        // 3. Offline Break Swaps (Tactile chips + collapsible custom entry)
+        // 3. Interactive Personal Baseline ("Your starting point") Card
         item {
-            OfflineSwapsCard(
-                selectedAlternatives = alternatives,
-                onToggleAlternative = viewModel::toggleAlternativeActivity,
-                onAddAlternative = viewModel::addAlternativeActivity,
+            HabitBaselineCard(
+                state = habitBaseline,
+                onClick = onOpenBaselineDetail,
                 modifier = Modifier.mindScrollStaggerEnter(2, reducedMotion)
             )
         }
@@ -349,7 +367,7 @@ private fun GoalLimitsHeroCard(
                 }
                 Text(
                     text = if (todayDurationMs > 0L) {
-                        "${TimeFormat.formatDuration(todayDurationMs)} today"
+                        "${TimeFormat.formatHoursMinutes(todayDurationMs)} today"
                     } else {
                         "No watched time yet today"
                     },
@@ -405,15 +423,84 @@ private fun GoalLimitsHeroCard(
 
         Spacer(Modifier.height(MindScrollSpacing.sm))
 
+        val targetMs = targetMinutes.coerceAtLeast(15) * 60_000L
+        val remainingMs = (targetMs - todayDurationMs).coerceAtLeast(0L)
+        val overMs = (todayDurationMs - targetMs).coerceAtLeast(0L)
+        val remainingProgress = (1f - progress).coerceIn(0f, 1f)
+        val warningColor = when {
+            overTarget || remainingProgress <= 0.25f -> MindScrollError
+            remainingProgress <= 0.60f -> MindScrollCoral
+            else -> MindScrollAmber
+        }
+        val warningTrackColor = when {
+            overTarget || remainingProgress <= 0.25f -> MindScrollErrorContainer.copy(alpha = 0.55f)
+            remainingProgress <= 0.60f -> MindScrollCoralContainer.copy(alpha = 0.40f)
+            else -> MindScrollAmberContainer.copy(alpha = 0.38f)
+        }
+
+        val liveDotAlpha = if (!reducedMotion) {
+            val pulseTransition = rememberInfiniteTransition(label = "liveCounterDot")
+            val alpha by pulseTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 0.35f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 950),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "liveCounterDotAlpha"
+            )
+            alpha
+        } else {
+            1f
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .graphicsLayer { alpha = liveDotAlpha }
+                        .clip(CircleShape)
+                        .background(warningColor)
+                )
+                Text(
+                    text = if (overTarget) "Daily limit reached" else "Time left today",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = warningColor
+                )
+            }
+            Text(
+                text = if (overTarget) {
+                    "${TimeFormat.formatCountdownDuration(overMs)} over"
+                } else {
+                    val displayRemainingMs = if (remainingMs > 0L) {
+                        ((remainingMs + 59_999L) / 60_000L) * 60_000L
+                    } else {
+                        0L
+                    }
+                    "${TimeFormat.formatCountdownDuration(displayRemainingMs)} left"
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = warningColor
+            )
+        }
+
+        Spacer(Modifier.height(MindScrollSpacing.xs))
+
         MindScrollProgressBar(
-            progress = progress,
-            accentColor = when {
-                overTarget -> MindScrollCoral
-                progress >= 0.85f -> MindScrollAmber
-                else -> MindScrollLime
-            },
-            trackColor = MindScrollBackground,
-            height = 8.dp
+            progress = remainingProgress,
+            accentColor = warningColor,
+            trackColor = warningTrackColor,
+            height = 10.dp
         )
 
         Spacer(Modifier.height(MindScrollSpacing.xs))
@@ -439,32 +526,6 @@ private fun GoalLimitsHeroCard(
             )
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
-        ) {
-            MindScrollSecondaryButton(
-                text = "-15m",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onChangeMinutes(targetMinutes - 15)
-                    reactionTick++
-                },
-                enabled = targetMinutes > 15,
-                modifier = Modifier.weight(1f)
-            )
-            MindScrollSecondaryButton(
-                text = "+15m",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onChangeMinutes(targetMinutes + 15)
-                    reactionTick++
-                },
-                enabled = targetMinutes < 480,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
         Spacer(Modifier.height(MindScrollSpacing.md))
         HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
         Spacer(Modifier.height(MindScrollSpacing.sm))
@@ -478,27 +539,21 @@ private fun GoalLimitsHeroCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OfflineSwapsCard(
-    selectedAlternatives: Set<String>,
-    onToggleAlternative: (String) -> Unit,
-    onAddAlternative: (String) -> String?,
+private fun HabitBaselineCard(
+    state: HabitBaselineUiState,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val allRedirections = remember(selectedAlternatives) {
-        (PresetRedirections + selectedAlternatives).distinct()
-    }
-    var showAddDrawer by remember { mutableStateOf(false) }
-    var customInput by remember { mutableStateOf("") }
-    var customError by remember { mutableStateOf<String?>(null) }
-    var previewPropIndex by remember { mutableIntStateOf(0) }
-    var propReplayKey by remember { mutableIntStateOf(0) }
-    val reducedMotion = rememberReducedMotion()
+    val (statusLabel, pillBg, pillText) = baselineStatusPill(state)
+    val mascotExpression = state.mascotState.toMindyExpression()
+    val accent = mascotExpression.accentColor()
 
     MindScrollCard(
         modifier = modifier,
-        shape = RoundedCornerShape(MindScrollRadii.xxl),
+        shape = RoundedCornerShape(MindScrollRadii.xl),
+        borderColor = accent.copy(alpha = 0.48f),
+        onClick = onClick,
         contentPadding = PaddingValues(MindScrollSpacing.lg)
     ) {
         Row(
@@ -506,121 +561,270 @@ private fun OfflineSwapsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = MindScrollSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs)
             ) {
-                MindScrollRiveAsset(
-                    rawResName = "mindy_break",
-                    artboardName = MindScrollRiveArtboards.BREAK_MINDY,
-                    viewModelName = "BreakMindyVM",
-                    playing = !reducedMotion,
-                    replayKey = propReplayKey,
-                    modifier = Modifier.size(38.dp),
-                    bindContent = { vmi ->
-                        LaunchedEffect(vmi, previewPropIndex, propReplayKey, reducedMotion) {
-                            vmi.setNumber("prop", previewPropIndex.toFloat())
-                            vmi.setBoolean("reducedMotion", reducedMotion)
-                            vmi.fireTrigger("enter")
-                        }
-                    },
-                    fallbackContent = {
-                        MindyVectorFallback(
-                            mood = 10f,
-                            size = 36.dp,
-                            showPropIndex = previewPropIndex,
-                            bobPulse = propReplayKey,
-                            reducedMotion = reducedMotion
-                        )
-                    }
-                )
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.pill),
+                    color = pillBg
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = pillText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    text = "Offline swap ideas",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Your starting point",
+                    style = MaterialTheme.typography.titleLarge,
                     color = MindScrollTextPrimary
                 )
-            }
-            Surface(
-                shape = RoundedCornerShape(MindScrollRadii.pill),
-                color = MindScrollAmberContainer,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MindScrollRadii.pill))
-                    .clickable(role = Role.Button) { showAddDrawer = !showAddDrawer }
-            ) {
                 Text(
-                    text = if (showAddDrawer) "Close" else "+ Custom",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MindScrollOnAmberContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    text = baselineCardCopy(state),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MindScrollTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            MindyMascot(
+                expression = mascotExpression,
+                size = 64.dp,
+                showAccentRing = true,
+                ambientFloat = true
+            )
+        }
+
+        Spacer(Modifier.height(MindScrollSpacing.md))
+
+        if (!state.isEstablished) {
+            val totalSteps = state.requiredCalendarDays.coerceAtLeast(1)
+            val filledSteps = state.calendarDaysElapsed.coerceIn(0, totalSteps)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(totalSteps) { step ->
+                    val active = step < filledSteps
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(MindScrollRadii.pill))
+                            .background(if (active) MindScrollAmber else MindScrollBorder)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(MindScrollSpacing.xs))
+
+            val requirementHint = buildString {
+                append("${state.calendarDaysElapsed}/${state.requiredCalendarDays} days")
+                append(" · ${state.validDaysCount}/${state.requiredValidDays} active days")
+                if (state.hasWeekendValidDay) {
+                    append(" · Weekend ok")
+                } else {
+                    append(" · Needs 1 weekend day")
+                }
+            }
+            Text(
+                text = requirementHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MindScrollTextSecondary
+            )
+
+            Spacer(Modifier.height(MindScrollSpacing.sm))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                CollectingMetricTile(
+                    title = "App usage",
+                    value = if (state.provisionalReady) {
+                        "${formatBaselineDuration(state.appUsage.provisionalDailyMs ?: 0L)}/day"
+                    } else {
+                        "Collecting..."
+                    },
+                    subtitle = if (state.provisionalReady) {
+                        "Early estimate"
+                    } else {
+                        "Shows after 3 active days"
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                CollectingMetricTile(
+                    title = "Short-form",
+                    value = if (state.provisionalReady) {
+                        "${formatBaselineDuration(state.shortForm.provisionalDailyMs ?: 0L)}/day"
+                    } else {
+                        "Collecting..."
+                    },
+                    subtitle = if (state.provisionalReady) {
+                        val clips = state.shortForm.provisionalDailyCount ?: 0f
+                        if (clips > 0f) "Early · ${formatClipsPerDay(clips)}" else "Early estimate"
+                    } else {
+                        "Reels & Shorts"
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+            ) {
+                EstablishedMetricTile(
+                    title = "App usage",
+                    summary = state.appUsage,
+                    modifier = Modifier.weight(1f)
+                )
+                EstablishedMetricTile(
+                    title = "Short-form",
+                    summary = state.shortForm,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
         Spacer(Modifier.height(MindScrollSpacing.sm))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            allRedirections.forEach { item ->
-                MindScrollChip(
-                    label = item,
-                    selected = selectedAlternatives.contains(item),
-                    accentColor = MindScrollAmber,
-                    onClick = {
-                        previewPropIndex = BreakCardHelper.mapActivityToBreakProp(item)
-                        propReplayKey++
-                        onToggleAlternative(item)
-                    }
+            Text(
+                text = if (state.isEstablished &&
+                    (state.appUsage.selectedReductionPct == null || state.shortForm.selectedReductionPct == null)
+                ) {
+                    "Set your goals →"
+                } else {
+                    "See your progress →"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollectingMetricTile(
+    title: String,
+    value: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(MindScrollRadii.md),
+        color = MindScrollSurfaceElevated,
+        border = BorderStroke(1.dp, MindScrollBorderSubtle)
+    ) {
+        Column(
+            modifier = Modifier.padding(MindScrollSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MindScrollTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MindScrollTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MindScrollAmber,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun EstablishedMetricTile(
+    title: String,
+    summary: MeasurementBaselineSummary,
+    modifier: Modifier = Modifier
+) {
+    val (trendLabel, trendColor) = measurementFeedbackText(summary)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(MindScrollRadii.md),
+        color = MindScrollSurfaceElevated,
+        border = BorderStroke(1.dp, MindScrollBorderSubtle)
+    ) {
+        Column(
+            modifier = Modifier.padding(MindScrollSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MindScrollTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = trendLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = trendColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = showAddDrawer,
-            enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
-            exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
-        ) {
-            Column(modifier = Modifier.padding(top = MindScrollSpacing.sm)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = customInput,
-                        onValueChange = {
-                            customInput = it.take(40)
-                            customError = null
-                        },
-                        singleLine = true,
-                        placeholder = { Text("Add a quick break idea") },
-                        colors = goalTextFieldColors(),
-                        modifier = Modifier.weight(1f)
-                    )
-                    MindScrollSecondaryButton(
-                        text = "Save",
-                        onClick = {
-                            val error = onAddAlternative(customInput)
-                            if (error == null) {
-                                customInput = ""
-                                showAddDrawer = false
-                            } else {
-                                customError = error
-                            }
-                        }
-                    )
-                }
-                if (customError != null) {
-                    Spacer(Modifier.height(MindScrollSpacing.xxs))
-                    Text(
-                        text = customError.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MindScrollCoral
-                    )
-                }
-            }
+            Text(
+                text = "${formatBaselineDuration(summary.originalDailyMs)}/day",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MindScrollTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = summary.recentRollingAvgMs?.let {
+                    "Recent: ${formatBaselineDuration(it)}/day"
+                } ?: "Recent: waiting",
+                style = MaterialTheme.typography.labelSmall,
+                color = MindScrollTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = summary.dailyTargetMs?.let {
+                    "Goal: ${formatBaselineDuration(it)} (${summary.selectedReductionPct}% less)"
+                } ?: "Goal: not set yet",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (summary.dailyTargetMs != null) MindScrollAmber else MindScrollTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -732,13 +936,3 @@ private fun formatTargetHoursMinutes(totalMinutes: Int): String {
     val m = totalMinutes % 60
     return if (h > 0) "${h}h ${m.toString().padStart(2, '0')}m" else "${m}m"
 }
-
-@Composable
-private fun goalTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MindScrollAmber,
-    unfocusedBorderColor = MindScrollBorder,
-    focusedLabelColor = MindScrollAmber,
-    unfocusedLabelColor = MindScrollTextSecondary,
-    focusedTextColor = MindScrollTextPrimary,
-    unfocusedTextColor = MindScrollTextPrimary
-)

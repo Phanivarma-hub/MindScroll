@@ -1,10 +1,8 @@
 package com.dynobyte.mindscroll.ui.screens
 
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,9 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,43 +30,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.debug.DatasetReplay
-import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.ReplaySummary
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.ScreenScaffold
 import com.dynobyte.mindscroll.ui.SectionCard
 import com.dynobyte.mindscroll.ui.theme.StatusAmber
 import com.dynobyte.mindscroll.ui.theme.StatusRed
-import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
 fun LogsExportScreen(viewModel: MindScrollViewModel) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val discoveryEnabled by viewModel.discoveryMode.collectAsStateWithLifecycle()
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
 
-    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    fun shareFiles(files: List<File>, mime: String, title: String) {
-        try {
-            val intent = Exporter.shareIntent(context, files, mime)
-            context.startActivity(Intent.createChooser(intent, title))
-        } catch (t: Throwable) {
-            message = "Share failed: ${t.message}"
-        }
-    }
-
-    ScreenScaffold(title = "Export & Data", tracking = collectionEnabled) {
+    ScreenScaffold(title = "Data & Replay", tracking = collectionEnabled) {
         LazyColumn(
             modifier = Modifier
                 .padding(it)
@@ -79,60 +61,9 @@ fun LogsExportScreen(viewModel: MindScrollViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                SectionCard("Export") {
-                    Text(
-                        "Exports are written to the app cache, then handed to the Android " +
-                            "share sheet through FileProvider. Nothing is uploaded by MindScroll.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    busy = true
-                                    message = null
-                                    try {
-                                        val file = viewModel.exportJson()
-                                        shareFiles(
-                                            listOf(file),
-                                            "application/json",
-                                            "Share JSON export"
-                                        )
-                                        message = "Wrote ${file.name}"
-                                    } catch (t: Throwable) {
-                                        message = "JSON export failed: ${t.message}"
-                                    }
-                                    busy = false
-                                }
-                            },
-                            enabled = !busy
-                        ) {
-                            Text("Export JSON")
-                        }
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    busy = true
-                                    message = null
-                                    try {
-                                        val files = viewModel.exportCsv()
-                                        shareFiles(files, "text/csv", "Share CSV export")
-                                        message = "Wrote ${files.size} CSV files"
-                                    } catch (t: Throwable) {
-                                        message = "CSV export failed: ${t.message}"
-                                    }
-                                    busy = false
-                                }
-                            },
-                            enabled = !busy
-                        ) {
-                            Text("Export CSV")
-                        }
+                SectionCard("Maintenance") {
+                    OutlinedButton(onClick = { showClearDialog = true }) {
+                        Text("Clear all data")
                     }
                     if (message != null) {
                         Spacer(Modifier.height(6.dp))
@@ -141,14 +72,6 @@ fun LogsExportScreen(viewModel: MindScrollViewModel) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                    }
-                }
-            }
-
-            item {
-                SectionCard("Maintenance") {
-                    OutlinedButton(onClick = { showClearDialog = true }) {
-                        Text("Clear all data")
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(

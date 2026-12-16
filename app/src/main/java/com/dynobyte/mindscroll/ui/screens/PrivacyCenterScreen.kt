@@ -1,6 +1,5 @@
 package com.dynobyte.mindscroll.ui.screens
 
-import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollConfirmDialog
@@ -57,7 +54,6 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
-import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
@@ -72,12 +68,10 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollBorder
 import com.dynobyte.mindscroll.ui.theme.MindScrollBorderSubtle
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoral
 import com.dynobyte.mindscroll.ui.theme.MindScrollCoralLip
-import com.dynobyte.mindscroll.ui.theme.MindScrollErrorContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollLime
 import com.dynobyte.mindscroll.ui.theme.MindScrollLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnAmberContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnCoral
-import com.dynobyte.mindscroll.ui.theme.MindScrollOnErrorContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollOnLimeContainer
 import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
 import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
@@ -86,9 +80,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.Permissions
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -97,7 +89,6 @@ fun PrivacyCenterScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val reducedMotion = rememberReducedMotion()
 
     val readiness by viewModel.captureReadiness.collectAsStateWithLifecycle()
@@ -114,9 +105,7 @@ fun PrivacyCenterScreen(
         value = formatStorageSize(totalBytes)
     }
 
-    var busyExportKind by remember { mutableStateOf<String?>(null) }
-    var exportToast by remember { mutableStateOf<String?>(null) }
-    var exportIsError by remember { mutableStateOf(false) }
+    var statusToast by remember { mutableStateOf<String?>(null) }
     var showDeleteDataDialog by remember { mutableStateOf(false) }
 
     if (showDeleteDataDialog) {
@@ -128,16 +117,10 @@ fun PrivacyCenterScreen(
             onConfirm = {
                 showDeleteDataDialog = false
                 viewModel.deleteBaselineAndUsageData()
-                exportIsError = false
-                exportToast = "All local usage tables cleared from on-device storage."
+                statusToast = "All local usage tables cleared from on-device storage."
             },
             onDismiss = { showDeleteDataDialog = false }
         )
-    }
-
-    fun launchShare(files: List<java.io.File>, mimeType: String, title: String) {
-        val intent = Exporter.shareIntent(context, files, mimeType)
-        context.startActivity(Intent.createChooser(intent, title))
     }
 
     val backInteraction = remember { MutableInteractionSource() }
@@ -382,77 +365,23 @@ fun PrivacyCenterScreen(
             }
         }
 
-        // 5. Tactile 3D Export & Delete Pair
+        // 5. Delete All Usage Data
         item {
             Column(
                 modifier = Modifier.mindScrollStaggerEnter(4, reducedMotion),
                 verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
             ) {
-                val busy = busyExportKind != null
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
-                ) {
-                    MindScrollPrimaryButton(
-                        text = "Export JSON",
-                        onClick = {
-                            scope.launch {
-                                busyExportKind = "json"
-                                exportToast = null
-                                exportIsError = false
-                                try {
-                                    val file = viewModel.exportJson()
-                                    launchShare(listOf(file), "application/json", "Share MindScroll JSON")
-                                    exportToast = "Prepared ${file.name} locally on your device."
-                                } catch (t: Throwable) {
-                                    if (t is CancellationException) throw t
-                                    exportIsError = true
-                                    exportToast = "JSON export failed: ${t.message ?: "unknown error"}"
-                                } finally {
-                                    busyExportKind = null
-                                }
-                            }
-                        },
-                        enabled = !busy,
-                        loading = busyExportKind == "json",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MindScrollSecondaryButton(
-                        text = if (busyExportKind == "csv") "Exporting..." else "Export CSV",
-                        onClick = {
-                            scope.launch {
-                                busyExportKind = "csv"
-                                exportToast = null
-                                exportIsError = false
-                                try {
-                                    val files = viewModel.exportCsv()
-                                    launchShare(files, "text/csv", "Share MindScroll CSV")
-                                    exportToast = "Prepared ${files.size} CSV file(s) locally on your device."
-                                } catch (t: Throwable) {
-                                    if (t is CancellationException) throw t
-                                    exportIsError = true
-                                    exportToast = "CSV export failed: ${t.message ?: "unknown error"}"
-                                } finally {
-                                    busyExportKind = null
-                                }
-                            }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (exportToast != null) {
+                if (statusToast != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(MindScrollRadii.xl),
-                        color = if (exportIsError) MindScrollErrorContainer else MindScrollLimeContainer,
+                        color = MindScrollLimeContainer,
                         border = BorderStroke(1.dp, MindScrollBorder)
                     ) {
                         Text(
-                            text = exportToast.orEmpty(),
+                            text = statusToast.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (exportIsError) MindScrollOnErrorContainer else MindScrollOnLimeContainer,
+                            color = MindScrollOnLimeContainer,
                             modifier = Modifier.padding(
                                 horizontal = MindScrollSpacing.lg,
                                 vertical = MindScrollSpacing.sm

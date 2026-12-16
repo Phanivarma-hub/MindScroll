@@ -3412,3 +3412,505 @@ Dedicated security reasoning pass completed:
 - Identified risks: none introduced by conflict resolution; `local.properties`, keystores, and `app/build/` remain untracked/gitignored; unit tests and physical-device runtime checks remain unexecuted.
 - Mitigations applied: verified zero conflict markers, preserved all `TYPE_ACCESSIBILITY_OVERLAY` / `Settings.canDrawOverlays` gating, `Intent`/Room bind-parameter protections, and widget consent/Usage-Access masking.
 - Remaining risks: runtime behavior of merged PR #6 + PR #7 + PR #8 + daily-counter/draggable-sheet overlays remains unverified on device until tested by the user.
+
+
+---
+
+## Execution — 2026-12-16 11:59
+
+### Type
+REMOVAL / UPDATE
+
+### Change
+Removed the Mindy quote speech bubble box (`Surface` + `AnimatedContent`) from `HomeVisualHeroCard` in `HomeScreen.kt`:
+
+- **Home Hero Card (`ui/screens/HomeScreen.kt`)**: Removed the `activeBubbleLine` speech bubble container that showed `MindyReactions.homeLine(...)` on load and swapped to `MindyReactions.pokeCaption(...)` when tapping Mindy (`MindyCoreView`), along with the now-unused `mindyMood`, `usedMinutes`, `lateNightMinutes`, `mindyHeadline`, `humorEnabled` collection, and unused `AnimatedContent` / `MindyReactions` / `pickMascotExpressionForState` imports in `HomeScreen.kt`.
+- **Preserved Tap Animation (`HomeVisualHeroCard`)**: Retained `pokeCount` and `confettiTick` on `MindyCoreView.onTap` so tapping Mindy still triggers the giggle/tap animation (`giggleTick = pokeCount`) and calm-band confetti burst (`ConfettiBurstOverlay`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification on device).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `HomeScreen.kt` (`HomeScreen` and `HomeVisualHeroCard` diff).
+- Identified risks: none introduced; UI-only removal of local reaction copy on the Home hero card.
+- Mitigations applied: no permissions, exports, Room queries, collectors, or network surfaces changed.
+- Remaining risks: Kotlin compilation and visual layout spacing on device remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `MindyReactions.homeLine` in `MindyReactions.kt` now has no remaining callers; left untouched per scope discipline.
+- `TrendsScreen.kt` (`TrendsCurveHeroCard`) still has its own `MindyReactions.pokeCaption` bubble; left untouched per user selection.
+
+
+---
+
+## Execution — 2026-12-16 12:05
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Removed the `"Setup"` / `"Live"` / `"Paused"` pill button from the Home screen header and replaced it with a conditional missing-permissions card on `HomeScreen.kt`:
+
+- **Removed Setup/Live Header Pill (`ui/screens/HomeScreen.kt`)**: Simplified `HomeHeroHeader` to display only the greeting title, removing the right-side `"Setup"` / `"Live"` / `"Paused"` status pill button.
+- **Added Conditional Missing-Permissions Card (`HomeMissingPermissionsCard` in `ui/screens/HomeScreen.kt`)**:
+  - Checks all 4 Android permissions from `CaptureReadiness` (`Usage Access`, `Accessibility Service`, `Display Over Apps`, and `Battery Unrestricted`).
+  - Renders an amber-bordered card with `MindyExpression.CURIOUS`, an `approvedCount/4` progress pill, and tappable rows showing only the unapproved permissions (with `"Allow"` pills launching the respective Android Settings screen via `Permissions.safeStart`).
+  - Completely omitted from the `LazyColumn` when all 4 permissions are granted (`missingPermissions.isEmpty()`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and on-device permission-toggle verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `HomeScreen.kt` (`missingPermissions` construction, `Permissions.safeStart` intent launches, `HomeHeroHeader`, and `HomeMissingPermissionsCard`).
+- Identified risks: none introduced; settings intents reuse existing `Permissions` package-scoped helpers (`usageAccessSettingsIntent`, `accessibilitySettingsIntent`, `overlaySettingsIntent`, `batteryOptimizationSettingsIntent`) wrapped in `Permissions.safeStart` (`ActivityNotFoundException` / `Throwable` safe handling).
+- Mitigations applied: no new permissions, exports, Room queries, or network surfaces added; only permission approval booleans from `CaptureReadiness` are surfaced.
+- Remaining risks: Kotlin compilation and visual/Settings-return behavior across Android API levels remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `HomeSetupPathCard` and `HomeAppsSection` continue to respect `setupComplete` (`collectionEnabled && accessibilityEnabled && usageAccessEnabled`) so local collection pause/setup states down the page remain intact.
+
+
+---
+
+## Execution — 2026-12-16 12:15
+
+### Type
+REMOVAL
+
+### Change
+Removed four unwanted UI sections across the four consumer tabs while preserving all shared ViewModel flows, repositories, preferences, diagnostic screens, and overlay/break behavior:
+
+1. **Home Screen (`ui/screens/HomeScreen.kt`, `ui/MindScrollRoot.kt`)**: Removed `HomeActionStripCard` (`"Tune goal"` / `"Trends"` / `"Next offline swap"`), its `LazyColumn` branch when `setupComplete` is true, unused `alternatives` state collection, unused `onOpenGoals` callback parameter (updated `MindScrollRoot.kt`), and unused `MindScrollPrimaryButton` / `MindScrollCoralLip` / `MindScrollOnCoral` imports.
+2. **Trends Screen (`ui/screens/TrendsScreen.kt`, `ui/MindScrollRoot.kt`)**: Removed `ExportEntryCard` (`"Data export"` JSON/CSV buttons and `"Open Export & Data Tools"`), its `LazyColumn` item, export UI state (`busyExportKind`, `exportStatus`, `exportError`, `launchShare`), unused `onOpenLogsExportDiagnostics` parameter (updated `MindScrollRoot.kt`), and unused export/coroutine imports.
+3. **Goals Screen (`ui/screens/GoalsScreen.kt`)**: Removed `OfflineSwapsCard` (`"Offline swap ideas"` chip grid and custom idea input drawer), `PresetRedirections`, `goalTextFieldColors()`, unused `alternatives` collection, and unused imports (`AnimatedVisibility`, `FlowRow`, `OutlinedTextField*`, `BreakCardHelper`, `MindScrollChip`, `MindyVectorFallback`), updating `GoalMilestoneCard` stagger index from `3` to `2`.
+4. **Profile Screen (`ui/screens/ProfileScreen.kt`)**: Removed `ProfileTrackedAppsButtonCard` (`"Tracked apps"` expandable card and custom package input), `watchedEnabled`, `customPackages`, `trackedPreview`, and unused imports (`Close`, `IconButton`, `AppUsageSummary`, `WatchedApps`, `PackageLabels`, `TimeFormat`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual device verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: all five modified UI files (`HomeScreen.kt`, `TrendsScreen.kt`, `GoalsScreen.kt`, `ProfileScreen.kt`, `MindScrollRoot.kt`) and verified zero leftover broken references.
+- Identified risks: none introduced; removing UI entry points for data export on Trends and tracked-apps management on Profile reduces surface area on main tabs while leaving underlying ViewModel validation (`WatchedApps.isValidPackageName`, `Exporter` FileProvider containment) intact for `StatusScreen` / `PrivacyCenterScreen` / `LogsExportScreen`.
+- Remaining risks: Kotlin compilation and on-device UI layout/navigation behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Potential UX side effect: users can no longer manage watched/custom app packages from Profile (still available in Developer Diagnostics → `StatusScreen`) or export JSON/CSV directly from Trends (still available in `PrivacyCenterScreen` and `LogsExportScreen`), and `ProfileScreen`'s Goals shortcut card subtitle still mentions `"swaps"` / `"Offline"` copy on other cards untouched per strict scope.
+
+
+---
+
+## Execution — 2026-12-16 12:18
+
+### Type
+REMOVAL
+
+### Change
+Removed the offline swap ideas step (`AlternativesStep`) from `OnboardingScreen.kt`:
+
+- **Onboarding Flow (`ui/screens/OnboardingScreen.kt`)**:
+  - Removed `AlternativesStep`, `AlternativeOptions`, and the `alternatives` collection (`viewModel.alternativeActivities`).
+  - Reduced `TOTAL_ONBOARDING_STEPS` from `11` to `10` (steps `0..9`), shifting `PersonalityStep` (`7 -> 6`), `LanguageStep` (`8 -> 7`), `PrivacyAndPermissionsStep` (`9 -> 8`), and `CompletionStep` (`10 -> 9`).
+  - Updated `isOptionalStep` (`setOf(1, 2, 4, 5, 7)`), `canAdvance` (`8 -> understoodPrivacy`), `primaryLabel` (`8 -> "Continue  →"`, `9 -> "Enter MindScroll  →"`), and clamped the `OnboardingTopBar` pill badge (`step.coerceIn(0, (totalSteps - 1).coerceAtLeast(0)) + 1`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and onboarding flow verification on device).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `OnboardingScreen.kt` diff, `MindScrollViewModel.giveConsent()` (`setOnboardingStep(10)`), and `AppPrefs.setOnboardingStep` (`MAX_STEP = 10` clamp).
+- Identified risks: none introduced; removing `AlternativesStep` leaves consent gating (`understoodPrivacy` on the Privacy & Permissions step) and `AppPrefs` clamping intact, and `CompletionStep` (`else`) + `OnboardingTopBar` handle `step >= 9` safely even if a persisted `step == 10` exists.
+- Remaining risks: Kotlin compilation and full 10-step onboarding traversal on device remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `AppPrefs.alternativeActivities` and `MindScrollViewModel.toggleAlternativeActivity` remain preserved for break recommendations (`GuidanceCardController`).
+
+
+---
+
+## Execution — 2026-12-16 12:19
+
+### Type
+BUG FIX
+
+### Change
+Fixed the `Unresolved reference 'MindScrollCoralLip'` Kotlin compilation error in `HomeScreen.kt` by restoring `import com.dynobyte.mindscroll.ui.theme.MindScrollCoralLip` (still referenced in `HomeTelemetryPair`). Also verified via static search that all other removed imports across `HomeScreen.kt`, `TrendsScreen.kt`, `GoalsScreen.kt`, and `ProfileScreen.kt` have zero remaining references.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fix applied statically. No Gradle build, lint, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain`).
+
+### Security
+No behavior, permissions, queries, or security controls changed; single import restoration only.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-16 12:25
+
+### Type
+REMOVAL
+
+### Change
+Removed data-export functionality and all remaining export UI across the application:
+
+- **Profile Screen (`ui/screens/ProfileScreen.kt`)**: Removed the `"Export JSON"` and `"Export CSV"` buttons (`3D Tactile Export Pair`), `exportToast` banner, `busyExportKind` / `exportToast` / `exportIsError` state, `launchShare(...)`, and unused export/coroutine/context imports; updated `DevDiagnosticEntries` `"dev/logs"` label/description to `"Data & Replay"` / `"Discovery Mode, replay & clear local data"`.
+- **Privacy Center Screen (`ui/screens/PrivacyCenterScreen.kt`)**: Removed `"Export JSON"` and `"Export CSV"` buttons, `busyExportKind`, `exportIsError`, `launchShare(...)`, and unused export/coroutine imports, preserving `statusToast` for local usage-data deletion feedback and the `"Delete all usage data"` button.
+- **Diagnostics Screen (`ui/screens/LogsExportScreen.kt`)**: Removed `SectionCard("Export")` (`"Export JSON"`, `"Export CSV"`), `shareFiles(...)`, and unused export imports; renamed title to `"Data & Replay"` and moved the `message` display into `Maintenance` while preserving `Clear all data`, `Discovery Mode`, and `Calibration & Replay`.
+- **ViewModel, Exporter & Manifest (`ui/MindScrollViewModel.kt`, `AndroidManifest.xml`)**: Removed `exportJson()`, `exportCsv()`, `Exporter.clearExports(app)`, and `Exporter`/`File` imports from `MindScrollViewModel.kt`; removed the `androidx.core.content.FileProvider` `<provider>` entry from `AndroidManifest.xml`; deleted `app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt` and `app/src/main/res/xml/file_paths.xml`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/LogsExportScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/debug/Exporter.kt` (deleted)
+- `app/src/main/res/xml/file_paths.xml` (deleted)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual UI verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: removed `FileProvider` manifest declaration, `file_paths.xml`, `Exporter.kt`, `MindScrollViewModel`, and all three UI screens (`ProfileScreen`, `PrivacyCenterScreen`, `LogsExportScreen`).
+- Identified risks: none introduced; removing `Exporter` and `FileProvider` eliminates external cache-file sharing of local usage/OCR/session data altogether.
+- Mitigations applied: verified via static search that zero references to `Exporter`, `exportJson`, `exportCsv`, `FileProvider`, or `file_paths` remain in `app/src`.
+- Remaining risks: Kotlin compilation and Android manifest merge remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `Repository.export*` / DAO read helpers and `JsonCodec` remain intact (still used internally by `DigestBuilder`, `ContentTopicClassifier`, `ActivityRecommender`, `ScrollWatcherService`, `OcrCheckpointScheduler`, and `TextInspectorScreen`).
+
+
+---
+
+## Execution — 2026-12-16 12:32
+
+### Type
+BUG FIX / UI POLISH
+
+### Change
+Fixed the squished Late-Night card header on the Home screen and replaced compact `a`/`p` time suffixes with `AM`/`PM` across the app:
+
+- **Home & Trends Late-Night Card Header (`ui/screens/HomeScreen.kt`, `ui/screens/TrendsScreen.kt`)**:
+  - In `HomeTelemetryPair` (`HomeScreen.kt`), stacked the `"After $bedtimeShort"` pill cleanly below the Moon icon + `"Late night"` header row with `maxLines = 1` / `softWrap = false` so the bedtime pill no longer squeezes into a vertical column beside `"Late night"`, and added ellipsis/single-line protection on the adjacent `"7-Day Pulse"` / `"vs Last Week"` header row.
+  - Updated `TrendsRhythmPair` (`TrendsScreen.kt`) similarly to stack `"After $bedtimeCompact"` cleanly below `"Late night"` with `maxLines = 1` / `softWrap = false`.
+- **AM/PM Timeline & Compact Clock Formatting (`ui/designsystem/SleepSchedulePicker.kt`, `ui/screens/TrendsScreen.kt`)**:
+  - Updated `formatScheduleCompact` (`SleepSchedulePicker.kt`) to output `"AM"` / `"PM"` (e.g., `"11 PM"`, `"11:30 PM"`, `"6 AM"`, `"6:15 AM"`) instead of `"a"` / `"p"`.
+  - Updated `ThreeHourLabels`, Daily timeline `axisLabels` (`"12 AM"`, `"9 PM–12 AM"`), and `TrendsGraphInfoDialog` description in `TrendsScreen.kt` from `"12a–3a"`..`"9p–12a"` to `"12 AM–3 AM"`..`"9 PM–12 AM"`, adding single-line / ellipsis handling on the axis label row.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/SleepSchedulePicker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification on device).
+
+### Security
+No permissions, queries, exports, or data paths changed; UI layout and 12-hour `AM`/`PM` label formatting updates only.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-16 12:40
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Replaced technical jargon and diagnostic metrics in the MindScroll Score breakdown and score-info dialog with plain-English one-line definitions:
+
+- **Trends Score Breakdown (`ui/screens/TrendsScreen.kt`):** Updated the expanded section of `MindlessScoreMeterCard` to remove `"35% weight"` / `"30% weight"`, `"median gap ... ms vs ... ms ref"`, `"overlap with bedtime window"`, and `"session(s) today (... short <=5m)"`, replacing them with color-matched one-line definitions for **Scroll pace**, **Late-night**, and **Repeat visits**.
+- **Home Score Info Dialog (`ui/screens/HomeScreen.kt`):** Simplified the three factor bullets and habit-learning status line in `MindScrollScoreInfoDialog` to match the same plain-English definitions without percentage weights, `≤5m`, or baseline-threshold phrasing.
+- **Score Disclaimer (`intelligence/MssModels.kt`):** Simplified `MssResult.disclaimer` from `"Experimental habit heuristic from measurable signals only — not a clinical or medical diagnosis."` to `"Estimated from your daily scroll activity — for personal insight only, not medical advice."`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/MssModels.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification of the expanded Score breakdown card and Home `'i'` dialog).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `TrendsScreen.kt` (`MindlessScoreMeterCard`), `HomeScreen.kt` (`MindScrollScoreInfoDialog`), and `MssModels.kt` (`MssResult.disclaimer`).
+- Identified risks: none introduced; copy-only UI and model-default string updates.
+- Mitigations applied: no permissions, Room queries, exports, collectors, or scoring calculations changed; non-medical disclaimer intent preserved in plain language.
+- Remaining risks: Kotlin compilation and line wrapping across font scales remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Internal `MssFactor.detail` telemetry strings in `MindlessnessDetector.kt` were left unchanged; the consumer UI now displays plain-English definitions directly.
+
+
+---
+
+## Execution — 2026-12-16 12:48
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Updated the Daily Target card (`GoalLimitsHeroCard`) in `GoalsScreen.kt` to remove the `-15m` / `+15m` stepper buttons and convert the green usage bar into a warning-themed remaining-time progress bar:
+
+- **Removed `-15m` / `+15m` buttons (`ui/screens/GoalsScreen.kt`):** Removed the `Row` of `MindScrollSecondaryButton` controls below the target `Slider` and dropped the now-unused `MindScrollSecondaryButton` import.
+- **Warning-themed time-left bar (`ui/screens/GoalsScreen.kt`):** Replaced the green (`MindScrollLime`) used-time progress bar with a draining remaining-time bar (`remainingProgress = (1f - progress).coerceIn(0f, 1f)`) paired with a `"Time left today"` / `"Daily limit reached"` header row (`"${TimeFormat.formatDuration(remainingMs)} left"` or `"${TimeFormat.formatDuration(overMs)} over"`). Colors escalate across the warning palette as remaining budget shrinks (`MindScrollAmber` above 60% left, `MindScrollCoral` at 25%–60% left, and `MindScrollError` at <=25% left or over limit, over matching tinted warning tracks).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification of the Goals screen across under-limit, near-limit, and over-limit states).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `GoalsScreen.kt` (`GoalLimitsHeroCard` remaining-time math, `coerceAtLeast(0L)` / `coerceIn(0f, 1f)` bounds, warning color imports, and slider interaction).
+- Identified risks: none introduced; UI-only presentation change using existing clamped `targetMinutes` (`30..300` on slider, `coerceAtLeast(15)` for target ms) and `dashboard.effectiveTotalDurationMs`.
+- Mitigations applied: `remainingMs`, `overMs`, and `remainingProgress` are clamped non-negative so negative durations or overflowed progress fractions cannot render; no permissions, storage, queries, or exports changed.
+- Remaining risks: Kotlin compilation and visual legibility of warning colors on device remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Home screen's `HomeVisualHeroCard` progress bar was left untouched per scope discipline.
+
+
+---
+
+## Execution — 2026-12-16 12:51
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Converted the Goals screen's remaining daily screen-time readout into an accurate, lifecycle-aware live counter:
+
+- **Countdown Formatter (`util/TimeFormat.kt`):** Added `TimeFormat.formatCountdownDuration(durationMs)` to always include seconds even for durations of 1 hour or more (`"1h 39m 54s"`, `"53m 56s"`, `"8s"`).
+- **Live Active-Session Totals (`collectors/UsageCollector.kt`, `data/MindScrollReadRepository.kt`, `ui/MindScrollViewModel.kt`):**
+  - Added `UsageCollector.activeSessionTotals(dayStartMs, nowMs)` (synchronized with `syncLock`) to report elapsed milliseconds for any currently active watched-app session without waiting for `ACTIVITY_PAUSED`.
+  - Added `activeSessionTotals` flow and `refreshLiveUsageTotals()` to `MindScrollReadRepository` / `LocalMindScrollReadRepository`, combining active elapsed time into `buildTodayDashboardSnapshot(..., activeTotals = ...)` (with `emptyMap()` default preserving existing widget callers) and sharing `refreshDayStart()` / `syncUsageTotalsLocked()` with `refreshSnapshotSignals()`.
+  - Exposed `suspend fun refreshLiveUsageTotals()` on `MindScrollViewModel`.
+- **Live UI Counter (`ui/screens/GoalsScreen.kt`):**
+  - Added a `LocalLifecycleOwner` resume-aware `LaunchedEffect` polling `viewModel.refreshLiveUsageTotals()` once per second while `GoalsScreen` is resumed (pausing naturally when no tracked app is active and when the screen is backgrounded).
+  - Updated the warning counter row in `GoalLimitsHeroCard` to render `TimeFormat.formatCountdownDuration(...)` with tabular numerals (`fontFeatureSettings = "tnum"`) and a subtle pulsing live status dot (respecting `rememberReducedMotion()`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/TimeFormat.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/UsageCollector.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and physical-device/split-screen verification of live second-by-second updates).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `UsageCollector.activeSessionTotals` (`syncLock`, consent/collection gating, non-negative elapsed clamping), `LocalMindScrollReadRepository.refreshLiveUsageTotals` (`Dispatchers.IO`, `Permissions.usageAccessGranted` gating inside `UsageCollector`), `GoalsScreen` lifecycle polling (`LaunchedEffect(isResumed)` cancellation on pause/dispose), and `TimeFormat.formatCountdownDuration`.
+- Identified risks: `syncRecentEvents` + `todayForegroundTotals` now run every 1 second while `GoalsScreen` is foreground/resumed; `UsageStatsManager` IPC is offloaded to `Dispatchers.IO` and stops immediately when `GoalsScreen` leaves `RESUMED`.
+- Mitigations applied: Active session elapsed time remains gated by `AppPrefs.consentGiven` and `AppPrefs.collectionEnabled`, clamped `>= 0L`, and combined via `maxOf(closed + active, osDuration)` to prevent double-counting.
+- Remaining risks: Kotlin compilation, OEM `UsageStatsManager` query overhead at 1 Hz, and split-screen/resume behavior on device remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-16 13:20
+
+### Type
+NEW FEATURE (Act 3 — 7-Day Personal Baseline in Goals)
+
+### Change
+Transformed Personal Baseline from a passive 3-day card on Trends into an interactive 7-day habit baseline, percentage-based reduction target, and rolling 7-day improvement feature inside Goals while keeping the existing 3-day `PersonalBaseline` intact for `MindlessnessDetector` (MSS), `HomeScreen`, `ProfileScreen`, and home screen widgets:
+
+- **7-Day Habit Baseline Models & Engine (`intelligence/HabitBaselineModels.kt`, `intelligence/HabitBaselineEngine.kt`)**:
+  - Maintains two independent measurements without double-counting: **Total App Usage** (across tracked apps) and **Short-form Consumption** (`ReelView` / `DailySummary` dwell time and clip counts, a subset of app usage).
+  - Enforces a 7-consecutive-calendar-day initial collection window requiring at least 5 valid tracking days (`appUsageMs > 0` or `shortFormDwellMs > 0` or `shortFormCount > 0`), including at least 1 weekend day, extending automatically until satisfied and never treating missing tracking days as zero.
+  - Exposes provisional averages once at least 3 valid days exist, clearly distinguished from an established starting point, then freezes the original baseline upon establishment.
+  - Supports independent percentage reduction targets (`10%`, `20%`, `30%`, `40%`), rolling 7-day valid-day averages, improvement percentage calculation `((Original - Current) / Original) * 100`, non-punitive feedback states (`IMPROVING`, `INCREASED`, `NO_CHANGE`, `NO_RECENT_DATA`), and 5-state mascot reactions mapped to MindScroll's existing PNG assets (`normal`, `excited`, `overexcited`, `sad`, `depressed`).
+  - Supports `"Start fresh"` archiving (`HabitBaselineHistoryEntry`, capped at 20) without silently overwriting prior baselines.
+- **Persistence & Read Facade (`util/AppPrefs.kt`, `data/MindScrollReadRepository.kt`, `ui/MindScrollViewModel.kt`)**:
+  - Persists `HabitBaselinePersistedState` in `AppPrefs` (`habit_baseline_state_json`) via Gson without Room schema changes.
+  - Exposes `habitBaseline`, `selectAppReductionPercentage`, `selectShortFormReductionPercentage`, and `startFreshHabitBaseline` on `MindScrollViewModel`; syncs Total App Usage % target changes into `AppPrefs.dailyUsageTargetMinutes` so the Goals daily target slider, Home progress bar, streaks, and widgets stay synchronized.
+- **Trends Removal & Goals Integration (`ui/screens/TrendsScreen.kt`, `ui/screens/GoalsScreen.kt`, `ui/screens/HabitBaselineShared.kt`)**:
+  - Removed the Personal Baseline card from `TrendsScreen` (`TrendsRhythmPair` replaced with full-width `TrendsLateNightCard` across Daily, Weekly, and Monthly windows).
+  - Added the interactive, tappable `HabitBaselineCard` directly below `GoalLimitsHeroCard` in `GoalsScreen`, displaying collection progress / provisional estimates or established two-measurement summaries and prominent `MindyMascot` state.
+- **Personal Baseline Detail Screen & Navigation (`ui/screens/PersonalBaselineDetailScreen.kt`, `ui/MindScrollRoot.kt`)**:
+  - Added full-focus `"baseline_detail"` route in `MindScrollRoot` with `← Goals` navigation, prominent Mindy mascot hero, segmented switch between **App usage** and **Short-form**, separated baseline-progress vs daily-target displays, per-app usage breakdown, 7-day history bars/list, inline `10%–40%` target selectors, and a **Manage your starting point** section (Change targets, View tracked apps, View past starting points, and Start fresh confirmation).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/HabitBaselineModels.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/intelligence/HabitBaselineEngine.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HabitBaselineShared.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PersonalBaselineDetailScreen.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual verification on an Android device).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `AppPrefs.habitBaselineStateJson` (`MODE_PRIVATE` SharedPreferences), `HabitBaselineEngine` input validation (`ALLOWED_REDUCTION_PERCENTAGES`, zero-denominator guards in `computeImprovement` and `evaluateCollecting`, `resetAtMs` post-reset isolation), `LocalMindScrollReadRepository` Gson `runCatching` deserialization and write-throttling, `MindScrollViewModel` actions, and `PersonalBaselineDetailScreen` dialogs/copy.
+- Identified risks: SharedPreferences JSON deserialization relies on `HabitBaselinePersistedState` defaults if schema evolves; mid-day `"Start fresh"` relies on post-reset closed `AppSession`/`ReelView` rows until midnight rollover so pre-reset OS `UsageStats` totals do not leak into the new collection.
+- Mitigations applied: Reduction percentages are allow-listed (`10, 20, 30, 40`), targets are clamped (`15..480` minutes when syncing to `AppPrefs.dailyUsageTargetMinutes`), history list is bounded (`MAX_HISTORY_ENTRIES = 20`), Gson deserialization is wrapped in `runCatching` with safe empty fallback, and no captions, OCR lines, or network calls are exposed.
+- Remaining risks: Kotlin compilation, Compose layout/wrapping across screen sizes and font scales, and live 7-day rollover/reset behavior on device remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-16 13:28
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Removed seconds (`s`) from duration displays in Goals and Personal Baseline so only hours (`h`) and minutes (`m`) are shown:
+
+- **`util/TimeFormat.kt`**: Added `TimeFormat.formatHoursMinutes(durationMs)` returning `"Xh YYm"` or `"Ym"` (no seconds), and updated `TimeFormat.formatCountdownDuration(durationMs)` to delegate to `formatHoursMinutes(durationMs)`.
+- **`ui/screens/HabitBaselineShared.kt`**: Updated `formatBaselineDuration(durationMs)` to delegate to `TimeFormat.formatHoursMinutes(durationMs)`, removing the `< 1m` seconds fallback across both the Goals Personal Baseline card and `PersonalBaselineDetailScreen`.
+- **`ui/screens/GoalsScreen.kt`**: Updated `GoalLimitsHeroCard`'s `"today"` readout to `TimeFormat.formatHoursMinutes(todayDurationMs)` and rounded positive remaining time up to whole minutes (`((remainingMs + 59_999L) / 60_000L) * 60_000L`) for `TimeFormat.formatCountdownDuration(...)` so used + remaining time stays consistent without displaying seconds.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/TimeFormat.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HabitBaselineShared.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual UI verification on device).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `TimeFormat.formatHoursMinutes`, `TimeFormat.formatCountdownDuration`, `HabitBaselineShared.formatBaselineDuration`, and `GoalsScreen.GoalLimitsHeroCard` remaining-time ceiling arithmetic (`coerceAtLeast(0L)`).
+- Identified risks: none introduced; pure duration string formatting with non-negative clamping.
+- Mitigations applied: negative durations clamp to `0m`, no permissions, queries, storage, or network surfaces changed.
+- Remaining risks: Kotlin compilation and live minute-rollover UI behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- `TimeFormat.formatDuration` (used by `HomeScreen`, `TrendsScreen`, `SessionDetailScreen`, and diagnostic screens where per-reel dwell times like `4s` appear) was left untouched per scope discipline.
+
+
+---
+
+## Execution — 2026-12-16 13:42
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Redesigned the 7-day chart (`BaselineTimelineChartCard`, replacing `HistorySeriesCard`) on `PersonalBaselineDetailScreen.kt` for both **App usage** and **Short-form** tabs so the chart stays well-proportioned on Day 1, explains its purpose visually, and supports interactive inspection:
+
+- **Fixed 7-Column Learning & Progress Timeline**: Always renders 7 equal-width slots (anchoring at `collectionStartDayMs` during the 7-day learning week, shifting to the trailing 7 days when extended or established) with bars capped at `28.dp` max width so a single active day no longer stretches across the full card width.
+- **Visual Reference Lines & Scale**: Added explicit `"Scale: 0m – ..."` header, dashed **Start** / **Est** (early estimate after 3+ days) and **Goal** reference lines with matching labels, top-arch highlights, staggered bar reveal (`rememberReducedMotion()`-aware), and amber weekend dots under Saturday/Sunday columns.
+- **Interactive Tap-to-Inspect & Legend**: Tapping any of the 7 days selects that column and updates the top pill badge and inspected-day card (date, Today/Weekend tag, % comparison vs starting point or missing/upcoming status, and exact `h`/`m` + clip count on Short-form), paired with a color legend and a collapsible `"Show all 7 days"` breakdown list.
+- **Missing vs Zero Distinction**: Missing tracking days and upcoming days render as hollow outlined capsules (`"No data"` / `"Upcoming"`), whereas an active tracking day with `0m` short-form renders a green calm-day indicator (`"0m · 0 clips"`).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PersonalBaselineDetailScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and visual verification on device across both **App usage** and **Short-form** tabs).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `PersonalBaselineDetailScreen.kt` (`BaselineTimelineChartCard`, `TimelineDaySlot`, `LegendDotItem`, array indexing via `coerceIn(0, slots.lastIndex)`, non-negative `maxChartMs` floor `60_000L`).
+- Identified risks: none introduced; UI-only chart rendering from local `HabitBaselineUiState` with no new permissions, storage, queries, or network surfaces.
+- Mitigations applied: `safeIndex` clamped to `0..slots.lastIndex`, `maxChartMs` guarded `>= 60_000L` to avoid division by zero, `baselineRefMs` checked `> 0L` before percentage division.
+- Remaining risks: Kotlin compilation, Compose layout/wrapping across screen widths and font scales, and interactive tap behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.

@@ -28,7 +28,6 @@ import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.Counters
 import com.dynobyte.mindscroll.debug.DatasetReplay
 import com.dynobyte.mindscroll.debug.DebugLog
-import com.dynobyte.mindscroll.debug.Exporter
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.debug.ReplaySummary
 import com.dynobyte.mindscroll.decide.ActionLauncher
@@ -41,6 +40,7 @@ import com.dynobyte.mindscroll.decide.RecommendationContext
 import com.dynobyte.mindscroll.decide.SessionReelSample
 import com.dynobyte.mindscroll.decide.daypartForHour
 import com.dynobyte.mindscroll.intelligence.BaselineStatus
+import com.dynobyte.mindscroll.intelligence.HabitBaselineUiState
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
 import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
@@ -51,7 +51,6 @@ import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
 import com.dynobyte.mindscroll.widget.WidgetUpdateDispatcher
-import java.io.File
 import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +152,13 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             PersonalBaseline()
+        )
+
+    val habitBaseline: StateFlow<HabitBaselineUiState> =
+        readRepository.observeHabitBaseline().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            HabitBaselineUiState()
         )
 
     val mindlessScore: StateFlow<MssResult> =
@@ -365,6 +371,10 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 _rewardQueue.update { it + pending }
             }
         }
+    }
+
+    suspend fun refreshLiveUsageTotals() {
+        readRepository.refreshLiveUsageTotals()
     }
 
     val consentGiven: StateFlow<Boolean> = AppPrefs.consentGiven
@@ -792,10 +802,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         UsageCollector.todayForegroundTotals(app)
     }
 
-    suspend fun exportJson(): File = Exporter.exportJson(app, repository)
-
-    suspend fun exportCsv(): List<File> = Exporter.exportCsv(app, repository)
-
     /**
      * Runs the local dataset replay against a user-picked `reels.jsonl`. The SAF grant
      * is read-only and temporary; the file is not copied into the app's storage.
@@ -814,8 +820,25 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun selectAppReductionPercentage(pct: Int) {
+        readRepository.updateHabitReductionPercentage(isShortForm = false, pct = pct)
+        WidgetUpdateDispatcher.refreshAll(app)
+        DebugLog.i("MS_UI", "Habit baseline app-usage reduction set to $pct%")
+    }
+
+    fun selectShortFormReductionPercentage(pct: Int) {
+        readRepository.updateHabitReductionPercentage(isShortForm = true, pct = pct)
+        DebugLog.i("MS_UI", "Habit baseline short-form reduction set to $pct%")
+    }
+
+    fun startFreshHabitBaseline() {
+        readRepository.startFreshHabitBaseline()
+        DebugLog.i("MS_UI", "Started fresh 7-day habit baseline collection")
+    }
+
     fun resetPersonalBaseline() {
         AppPrefs.resetBaseline()
+        readRepository.startFreshHabitBaseline()
         DebugLog.i("MS_UI", "Personal baseline reset by user")
     }
 
@@ -823,6 +846,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             wipeLocalStoreAndLogs()
             AppPrefs.resetBaseline()
+            AppPrefs.clearHabitBaseline()
             readRepository.refreshSnapshotSignals()
             WidgetUpdateDispatcher.refreshAll(app)
             DebugLog.i("MS_DB", "Personal baseline and usage data deleted by user")
@@ -830,7 +854,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /**
-     * Stops active capture, deletes all local Room tables, cached exports, counters,
+     * Stops active capture, deletes all local Room tables, counters,
      * logs, and resets preferences and watched apps back to Onboarding.
      */
     fun logoutAndClearLocalData() {
@@ -857,7 +881,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     private suspend fun wipeLocalStoreAndLogs() {
         _rewardQueue.value = emptyList()
         repository.clearAll()
-        Exporter.clearExports(app)
         Counters.reset()
     }
 
