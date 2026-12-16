@@ -1979,8 +1979,8 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     companion object {
-        const val NUDGE_WAIT_SECONDS = 5
-        const val NUDGE_WAIT_DURATION_MS = 5_000L
+        const val NUDGE_WAIT_SECONDS = 10
+        const val NUDGE_WAIT_DURATION_MS = 10_000L
         private const val COUNTDOWN_FRAME_MS = 16L
         const val ACTIVITY_AUTO_DISMISS_MS = 15_000L  // 15 seconds for activity
         const val TOAST_AUTO_DISMISS_MS = 5_000L

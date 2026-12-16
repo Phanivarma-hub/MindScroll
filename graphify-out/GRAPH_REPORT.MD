@@ -5855,3 +5855,33 @@ Not performed. Testing is the user's responsibility.
 
 ### Notes
 The 2026-12-16 debug-visibility entry above is kept unchanged; this entry records its removal. No other behavior changed.
+
+---
+
+## Execution — 2026-12-16
+
+### Type
+UPDATE
+
+### Change
+The nudge wait timer has been increased from 5 seconds to 10 seconds.
+
+- `overlay/GuidanceCardController.kt`: changed `NUDGE_WAIT_SECONDS` from 5 to 10 and `NUDGE_WAIT_DURATION_MS` from `5_000L` to `10_000L`.
+- `decide/FastScrollNudgeDetector.kt`: changed `CARD_MESSAGE` from "Stop. Wait 5 seconds. Breathe." to "Stop. Wait 10 seconds. Breathe." so the card text matches the timer.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/FastScrollNudgeDetector.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No build, lint, type-check, or on-device run was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No permissions, network calls, data storage, or user input handling changed. This change only adjusts a local countdown duration and its display text.
+
+### Notes
+The countdown ring, numeric seconds display, and accessibility text derive from `NUDGE_WAIT_SECONDS` and `NUDGE_WAIT_DURATION_MS`, so they follow the new 10-second value. Prior `GRAPH_REPORT.MD` entries were preserved unchanged.

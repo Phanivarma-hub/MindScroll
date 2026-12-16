@@ -189,7 +189,7 @@ class FastScrollNudgeDetector {
         const val MODEL_VERSION = 1
 
         /** The whole card. An interruption carries no recommendation and no action button. */
-        const val CARD_MESSAGE = "Stop. Wait 5 seconds. Breathe."
+        const val CARD_MESSAGE = "Stop. Wait 10 seconds. Breathe."
 
         /** A reel shorter than this is a flick, not a watch. Matches `NudgeDetector.SKIP_MS`. */
         const val QUICK_SKIP_MS = 2_000L
