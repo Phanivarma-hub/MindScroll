@@ -47,7 +47,9 @@ import com.dynobyte.mindscroll.intelligence.SparkStreakCalculator
 import com.dynobyte.mindscroll.intelligence.SparkStreakSummary
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
 import com.dynobyte.mindscroll.intelligence.WeeklyRecapData
+import com.dynobyte.mindscroll.logo.DynamicIconManager
 import com.dynobyte.mindscroll.reels.ReelTracker
+import com.dynobyte.mindscroll.ui.designsystem.MindyMoodBand
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.TimeFormat
 import com.dynobyte.mindscroll.widget.WidgetUpdateDispatcher
@@ -396,6 +398,8 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
     val takeHomeOnBreakStart: StateFlow<Boolean> = AppPrefs.takeHomeOnBreakStart
     val soundEffectsEnabled: StateFlow<Boolean> = AppPrefs.soundEffectsEnabled
+    val dynamicIconEnabled: StateFlow<Boolean> = DynamicIconManager.enabled
+    val dynamicIconBand: StateFlow<MindyMoodBand> = DynamicIconManager.displayBand
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
@@ -770,6 +774,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         DebugLog.i("MS_UI", "Sound effects ${if (enabled) "enabled" else "disabled"}")
     }
 
+    fun setDynamicIconEnabled(enabled: Boolean) {
+        DynamicIconManager.setEnabled(enabled)
+        DebugLog.i("MS_UI", "Dynamic app icon ${if (enabled) "enabled" else "disabled"}")
+    }
+
     fun toggleWatched(packageName: String) {
         WatchedApps.toggle(packageName)
         WidgetUpdateDispatcher.refreshAll(app)
@@ -855,6 +864,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                 wipeLocalStoreAndLogs()
                 WatchedApps.resetToDefaults()
                 AppPrefs.resetAll()
+                DynamicIconManager.resetAll()
                 readRepository.refreshSnapshotSignals()
                 WidgetUpdateDispatcher.refreshAll(app)
             } finally {
