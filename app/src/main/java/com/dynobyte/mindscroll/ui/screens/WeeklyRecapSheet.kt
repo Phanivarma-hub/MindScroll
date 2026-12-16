@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollRadii
 import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlinx.coroutines.launch
 
 /**
@@ -68,6 +71,10 @@ fun WeeklyRecapSheet(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     val personaCode = personaCodeFor(personality)
+
+    LaunchedEffect(Unit) {
+        SoundEffects.play(SoundCue.SHEET_OPEN)
+    }
 
     Box(
         modifier = modifier
@@ -118,7 +125,10 @@ fun WeeklyRecapSheet(
                     color = MindScrollTextSecondary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(MindScrollRadii.pill))
-                        .clickable { onDismiss() }
+                        .clickable {
+                            SoundEffects.play(SoundCue.BACK)
+                            onDismiss()
+                        }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
@@ -255,12 +265,14 @@ fun WeeklyRecapSheet(
                 if (pagerState.currentPage > 0) {
                     MindScrollSecondaryButton(
                         text = "Back",
+                        soundCue = SoundCue.BACK,
                         onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 MindScrollPrimaryButton(
                     text = if (pagerState.currentPage < 2) "Next" else MindyStrings.rewardContinue(language),
+                    soundCue = if (pagerState.currentPage < 2) SoundCue.TAB_SELECT else SoundCue.CONFIRM,
                     onClick = {
                         if (pagerState.currentPage < 2) {
                             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }

@@ -62,6 +62,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlinx.coroutines.launch
 
 enum class MindyExpression {
@@ -177,6 +179,7 @@ fun MindyMascot(
                 indication = null,
                 role = Role.Button
             ) {
+                SoundEffects.play(SoundCue.MINDY_POKE)
                 localPokeTick++
                 onTap?.invoke()
             }
@@ -387,6 +390,7 @@ fun MindyCoreView(
             .clip(CircleShape)
             .clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                SoundEffects.play(SoundCue.MINDY_POKE)
                 localGiggle++
                 localTap++
                 onTap()

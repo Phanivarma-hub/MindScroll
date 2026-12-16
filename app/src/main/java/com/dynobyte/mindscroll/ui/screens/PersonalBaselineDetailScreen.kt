@@ -92,6 +92,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceHighest
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import com.dynobyte.mindscroll.util.TimeFormat
 import java.time.DayOfWeek
 import java.time.Instant
@@ -138,6 +140,7 @@ fun PersonalBaselineDetailScreen(
                     label = "← Goals",
                     selected = false,
                     accentColor = MindScrollAmber,
+                    soundCue = SoundCue.BACK,
                     onClick = onBack
                 )
                 Text(
@@ -688,7 +691,10 @@ internal fun ReductionOptionGrid(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(MindScrollRadii.md))
-                            .clickable(role = Role.RadioButton) { onSelect(option.percentage) },
+                            .clickable(role = Role.RadioButton) {
+                                SoundEffects.play(SoundCue.CHIP_SELECT)
+                                onSelect(option.percentage)
+                            },
                         shape = RoundedCornerShape(MindScrollRadii.md),
                         color = if (selected) MindScrollAmber.copy(alpha = 0.16f) else MindScrollSurfaceElevated,
                         border = BorderStroke(
@@ -1147,7 +1153,10 @@ private fun BaselineTimelineChartCard(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(MindScrollRadii.md))
-                            .clickable(role = Role.Tab) { selectedIndex = index },
+                            .clickable(role = Role.Tab) {
+                                if (selectedIndex != index) SoundEffects.play(SoundCue.TICK)
+                                selectedIndex = index
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom
                     ) {
@@ -1327,7 +1336,10 @@ private fun BaselineTimelineChartCard(
                 color = MindScrollAmber,
                 modifier = Modifier
                     .clip(RoundedCornerShape(MindScrollRadii.pill))
-                    .clickable(role = Role.Button) { showDailyList = !showDailyList }
+                    .clickable(role = Role.Button) {
+                        SoundEffects.play(if (showDailyList) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON)
+                        showDailyList = !showDailyList
+                    }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
@@ -1427,6 +1439,7 @@ private fun ManageBaselineSection(
         Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
             MindScrollSecondaryButton(
                 text = "Change how much you want to reduce",
+                soundCue = SoundCue.SHEET_OPEN,
                 onClick = onChangeTargets,
                 enabled = isEstablished,
                 borderColor = if (isEstablished) MindScrollAmber.copy(alpha = 0.55f) else MindScrollBorder,
@@ -1435,16 +1448,19 @@ private fun ManageBaselineSection(
             )
             MindScrollSecondaryButton(
                 text = "View tracked apps",
+                soundCue = SoundCue.SHEET_OPEN,
                 onClick = onViewTrackedApps,
                 modifier = Modifier.fillMaxWidth()
             )
             MindScrollSecondaryButton(
                 text = if (historyCount > 0) "View past starting points ($historyCount)" else "View past starting points",
+                soundCue = SoundCue.SHEET_OPEN,
                 onClick = onViewHistory,
                 modifier = Modifier.fillMaxWidth()
             )
             MindScrollSecondaryButton(
                 text = "Start fresh",
+                soundCue = SoundCue.ALERT_SOFT,
                 onClick = onStartFresh,
                 borderColor = MindScrollCoral.copy(alpha = 0.55f),
                 contentColor = MindScrollCoral,
@@ -1462,7 +1478,10 @@ private fun ChangeTargetsDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -1502,7 +1521,12 @@ private fun ChangeTargetsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.CONFIRM)
+                    onDismiss()
+                }
+            ) {
                 Text("Done", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -1517,7 +1541,10 @@ private fun TrackedAppsDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -1591,7 +1618,12 @@ private fun TrackedAppsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text("Close", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -1604,7 +1636,10 @@ private fun BaselineHistoryDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -1662,7 +1697,12 @@ private fun BaselineHistoryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text("Close", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
             }
         }

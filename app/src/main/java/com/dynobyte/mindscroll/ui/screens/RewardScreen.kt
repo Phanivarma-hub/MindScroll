@@ -69,6 +69,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.AppPrefs
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -104,12 +106,14 @@ fun RewardScreen(
             skippable = true
             confettiProgress = 1f
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            SoundEffects.play(SoundCue.CELEBRATE)
             return@LaunchedEffect
         }
         beat = 0 // 0-200ms: dim + amber glow
         delay(200L)
         beat = 1 // 200-600ms: Mindy burst + confetti + light haptic
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        SoundEffects.play(SoundCue.CELEBRATE)
         confettiAnim.animateTo(1f, tween(900, easing = MindScrollEasings.Standard))
         confettiProgress = confettiAnim.value
     }
@@ -164,6 +168,7 @@ fun RewardScreen(
                 indication = null,
                 enabled = skippable
             ) {
+                SoundEffects.play(SoundCue.TAP_SOFT)
                 onDismiss()
             }
             .safeDrawingPadding()
@@ -348,7 +353,8 @@ fun RewardScreen(
                         selected = true,
                         onClick = {},
                         accentColor = MindScrollLime,
-                        popOnSelect = !calmMode
+                        popOnSelect = !calmMode,
+                        soundCue = null
                     )
                     AnimatedVisibility(
                         visible = showSecondChip,
@@ -360,7 +366,8 @@ fun RewardScreen(
                             selected = true,
                             onClick = {},
                             accentColor = MindScrollAmber,
-                            popOnSelect = !calmMode
+                            popOnSelect = !calmMode,
+                            soundCue = null
                         )
                     }
                 }
@@ -375,6 +382,7 @@ fun RewardScreen(
             ) {
                 MindScrollPrimaryButton(
                     text = MindyStrings.rewardContinue(language),
+                    soundCue = SoundCue.CONFIRM,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDismiss()

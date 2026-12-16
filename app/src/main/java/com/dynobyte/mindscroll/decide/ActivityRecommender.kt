@@ -83,6 +83,7 @@ class ActivityRecommender(
     private var showsThisSession = 0
     private var lastSessionId = 0L
     private var lastDismissEpoch: Long? = null
+    private var nextThresholdReels: Int? = null
     private val history = ArrayList<ActivityHistoryEntry>()
 
     val modelVersion: Int get() = MODEL_VERSION
@@ -93,12 +94,18 @@ class ActivityRecommender(
      * Consumes one closed reel. Only real watches (`dwellMs >= WATCH_MS`) increment the
      * cadence counter; quick flicks never accumulate toward an activity card.
      */
-    fun ingest(facts: NudgeFacts, dwellMs: Long, endEpoch: Long): ActivityUpdate = synchronized(lock) {
+    fun ingest(
+        facts: NudgeFacts,
+        dwellMs: Long,
+        endEpoch: Long,
+        reelsPerActivity: Int = REELS_PER_ACTIVITY
+    ): ActivityUpdate = synchronized(lock) {
         if (facts.sessionId != lastSessionId) {
             lastSessionId = facts.sessionId
             reelsSinceLast = 0
             showsThisSession = 0
             lastDismissEpoch = null
+            nextThresholdReels = null
         }
 
         val watched = dwellMs >= WATCH_MS
@@ -106,9 +113,10 @@ class ActivityRecommender(
             reelsSinceLast++
         }
 
-        val activityDue = reelsSinceLast >= REELS_PER_ACTIVITY &&
+        val threshold = (nextThresholdReels ?: reelsPerActivity).coerceAtLeast(1)
+        val activityDue = reelsSinceLast >= threshold &&
             guardsPass(facts, endEpoch)
-        val reason = decisionReason(facts, dwellMs, endEpoch, activityDue)
+        val reason = decisionReason(facts, dwellMs, endEpoch, activityDue, threshold)
 
         ActivityUpdate(
             activityDue = activityDue,
@@ -122,15 +130,16 @@ class ActivityRecommender(
         facts: NudgeFacts,
         dwellMs: Long,
         endEpoch: Long,
-        activityDue: Boolean
+        activityDue: Boolean,
+        threshold: Int = REELS_PER_ACTIVITY
     ): String {
         if (activityDue) return "due"
         if (!facts.watchedApp) return "unwatched-app"
-        if (reelsSinceLast < REELS_PER_ACTIVITY) {
+        if (reelsSinceLast < threshold) {
             return if (dwellMs < WATCH_MS) {
-                "dwell=${dwellMs}ms<${WATCH_MS}ms ($reelsSinceLast/$REELS_PER_ACTIVITY)"
+                "dwell=${dwellMs}ms<${WATCH_MS}ms ($reelsSinceLast/$threshold)"
             } else {
-                "counting ($reelsSinceLast/$REELS_PER_ACTIVITY)"
+                "counting ($reelsSinceLast/$threshold)"
             }
         }
         if (facts.commentsOpen) return "comments-open"
@@ -340,14 +349,16 @@ class ActivityRecommender(
             showsThisSession++
             reelsSinceLast = 0
             lastDismissEpoch = endEpoch
+            nextThresholdReels = null
         }
     }
 
     /** Called when the user dismisses the card, taps Do it, or it auto-dismisses. */
-    fun resolveCard(endEpoch: Long) {
+    fun resolveCard(endEpoch: Long, backoffReels: Int? = null) {
         synchronized(lock) {
             lastDismissEpoch = endEpoch
             reelsSinceLast = 0
+            nextThresholdReels = backoffReels?.coerceAtLeast(1)
         }
     }
 
@@ -357,6 +368,7 @@ class ActivityRecommender(
             showsThisSession = showsThisSession,
             lastSessionId = lastSessionId,
             lastDismissEpoch = lastDismissEpoch,
+            nextThresholdReels = nextThresholdReels,
             history = history.toList()
         )
     }
@@ -410,6 +422,7 @@ class ActivityRecommender(
             showsThisSession = snapshot.showsThisSession.coerceAtLeast(0)
             lastSessionId = snapshot.lastSessionId
             lastDismissEpoch = snapshot.lastDismissEpoch
+            nextThresholdReels = snapshot.nextThresholdReels?.coerceAtLeast(1)
             history.clear()
             history.addAll(restoredHistory)
         }
@@ -445,6 +458,7 @@ class ActivityRecommender(
         val showsThisSession: Int = 0,
         val lastSessionId: Long = 0L,
         val lastDismissEpoch: Long? = null,
+        val nextThresholdReels: Int? = null,
         val history: List<ActivityHistoryEntry> = emptyList()
     )
 

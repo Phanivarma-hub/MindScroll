@@ -294,7 +294,7 @@ class LocalMindScrollReadRepository(
                     rawSessions = sessions,
                     rawReels = reels,
                     todaySnapshot = todaySnapshot,
-                    watchedPackages = enabledPkgs + WatchedApps.allKnownPackages()
+                    watchedPackages = enabledPkgs + WatchedApps.DEFAULT_PACKAGES
                 )
             }
 
@@ -531,7 +531,7 @@ internal fun isMinuteInSleepWindow(
     }
 }
 
-internal fun isEpochInSleepWindow(
+fun isEpochInSleepWindow(
     epochMs: Long,
     bedtimeMinutes: Int,
     wakeupMinutes: Int,

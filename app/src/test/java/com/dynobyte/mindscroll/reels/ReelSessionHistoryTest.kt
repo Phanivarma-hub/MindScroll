@@ -228,6 +228,9 @@ class ReelSessionHistoryTest {
         // Scrolling back to skipped index 6 or 7 is recognized as a revisit
         assertTrue(history.isRevisit("carol|300", "carol", "300", 7, ReelDirection.BACK))
         assertTrue(history.isRevisit("carol|300", "carol", "300", 7, ReelDirection.FORWARD))
+
+        // Unseen author/key after an adapter reset below frontier (not skipped) still counts as new
+        assertFalse(history.isRevisit("erin|500", "erin", "500", 2, ReelDirection.FORWARD))
     }
 
     @Test

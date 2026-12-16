@@ -1,14 +1,11 @@
 package com.dynobyte.mindscroll.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -111,6 +108,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.PackageLabels
 import com.dynobyte.mindscroll.util.Permissions
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 
 private const val TOTAL_ONBOARDING_STEPS = 10
 
@@ -151,8 +150,7 @@ private val LanguageOptions = listOf(
     "English",
     "English + Hinglish",
     "Hindi",
-    "Telugu",
-    "Tamil"
+    "Telugu"
 )
 
 @Composable
@@ -167,7 +165,6 @@ fun OnboardingScreen(
     val displayName by viewModel.userDisplayName.collectAsStateWithLifecycle()
     val dailyHabit by viewModel.selfReportedDailyHabit.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
-    val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
     val interests by viewModel.contentInterests.collectAsStateWithLifecycle()
     val scrollTimes by viewModel.typicalScrollTimes.collectAsStateWithLifecycle()
     val bedtimeMinutes by viewModel.bedtimeMinutes.collectAsStateWithLifecycle()
@@ -275,9 +272,7 @@ fun OnboardingScreen(
                     )
                     3 -> WatchedAppsStep(
                         watchedEnabled = watchedEnabled,
-                        customPackages = customPackages,
-                        onToggle = viewModel::toggleWatched,
-                        onAddCustom = viewModel::addCustomPackage
+                        onToggle = viewModel::toggleWatched
                     )
                     4 -> InterestsStep(
                         selected = interests,
@@ -336,6 +331,7 @@ fun OnboardingScreen(
         MindScrollPrimaryButton(
             text = primaryLabel,
             enabled = canAdvance,
+            soundCue = if (step >= TOTAL_ONBOARDING_STEPS - 1) SoundCue.CONFIRM else SoundCue.TAP_PRIMARY,
             onClick = {
                 if (step >= TOTAL_ONBOARDING_STEPS - 1) {
                     viewModel.setUserDisplayName(nameDraft)
@@ -352,7 +348,10 @@ fun OnboardingScreen(
         if (step == 0) {
             Spacer(Modifier.height(MindScrollSpacing.xs))
             TextButton(
-                onClick = { showPrivacyDialog = true },
+                onClick = {
+                    SoundEffects.play(SoundCue.SHEET_OPEN)
+                    showPrivacyDialog = true
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
@@ -408,7 +407,10 @@ private fun OnboardingTopBar(
                 }
             } else {
                 TextButton(
-                    onClick = onBack,
+                    onClick = {
+                        SoundEffects.play(SoundCue.BACK)
+                        onBack()
+                    },
                     contentPadding = PaddingValues(horizontal = MindScrollSpacing.xs)
                 ) {
                     Text(
@@ -425,7 +427,10 @@ private fun OnboardingTopBar(
             ) {
                 if (isOptional) {
                     TextButton(
-                        onClick = onSkip,
+                        onClick = {
+                            SoundEffects.play(SoundCue.TAP_SOFT)
+                            onSkip()
+                        },
                         contentPadding = PaddingValues(horizontal = MindScrollSpacing.xs)
                     ) {
                         Text(
@@ -635,7 +640,7 @@ private fun StitchWelcomeStep() {
             verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
         ) {
             PromisePill(label = "Mindless Scroll Score", dotColor = MindScrollAmber)
-            PromisePill(label = "EN · Hinglish · HI · TE · TA", dotColor = MindScrollCoral)
+            PromisePill(label = "EN · Hinglish · HI · TE", dotColor = MindScrollCoral)
             PromisePill(label = "JSON & CSV Export", dotColor = MindScrollLime)
         }
     }
@@ -674,7 +679,10 @@ private fun PromisePill(label: String, dotColor: Color) {
 @Composable
 private fun LocalPrivacyDialog(onDismiss: () -> Unit) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -690,7 +698,12 @@ private fun LocalPrivacyDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text(
                     text = "Got it",
                     color = MindScrollAmber,
@@ -763,15 +776,9 @@ private fun DailyHabitStep(
 @Composable
 private fun WatchedAppsStep(
     watchedEnabled: Set<String>,
-    customPackages: Set<String>,
-    onToggle: (String) -> Unit,
-    onAddCustom: (String) -> String?
+    onToggle: (String) -> Unit
 ) {
-    var customInput by remember { mutableStateOf("") }
-    var customError by remember { mutableStateOf<String?>(null) }
-    var showCustom by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
-    val reducedMotion = rememberReducedMotion()
 
     val mood = if (watchedEnabled.isEmpty()) MindyExpression.UNIMPRESSED else MindyExpression.EXCITED
     val message = if (watchedEnabled.isEmpty()) {
@@ -783,7 +790,7 @@ private fun WatchedAppsStep(
     StepHeader("Which apps should I watch?")
     OnboardingMindyStage(expression = mood, caption = message, reactionTick = tick)
 
-    val allApps = (WatchedApps.DEFAULT_PACKAGES + customPackages).toList()
+    val allApps = WatchedApps.DEFAULT_PACKAGES.toList()
     allApps.forEach { pkg ->
         val selected = watchedEnabled.contains(pkg)
         val label = PackageLabels.label(pkg)
@@ -791,6 +798,7 @@ private fun WatchedAppsStep(
         MindScrollCard(
             elevated = selected,
             borderColor = if (selected) MindScrollAmber else MindScrollBorder,
+            soundCue = SoundCue.CHIP_SELECT,
             onClick = {
                 onToggle(pkg)
                 tick++
@@ -850,58 +858,6 @@ private fun WatchedAppsStep(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-            }
-        }
-    }
-
-    MindScrollSecondaryButton(
-        text = if (showCustom) "Hide custom package" else "+ Add custom package",
-        onClick = { showCustom = !showCustom },
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    AnimatedVisibility(
-        visible = showCustom,
-        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
-        exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
-    ) {
-        MindScrollCard(contentPadding = PaddingValues(MindScrollSpacing.md)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = customInput,
-                    onValueChange = {
-                        customInput = it
-                        customError = null
-                    },
-                    singleLine = true,
-                    placeholder = { Text("com.example.app") },
-                    colors = onboardingTextFieldColors(),
-                    modifier = Modifier.weight(1f)
-                )
-                MindScrollSecondaryButton(
-                    text = "Add",
-                    onClick = {
-                        val error = onAddCustom(customInput)
-                        if (error == null) {
-                            customInput = ""
-                            showCustom = false
-                        } else {
-                            customError = error
-                        }
-                    }
-                )
-            }
-            if (customError != null) {
-                Spacer(Modifier.height(MindScrollSpacing.xxs))
-                Text(
-                    text = customError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MindScrollCoral
-                )
             }
         }
     }
@@ -1153,13 +1109,20 @@ private fun PrivacyAndPermissionsStep(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MindScrollRadii.md))
-                .clickable { onUnderstoodChange(!understood) }
+                .clickable {
+                    val next = !understood
+                    SoundEffects.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                    onUnderstoodChange(next)
+                }
                 .padding(MindScrollSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
                 checked = understood,
-                onCheckedChange = onUnderstoodChange,
+                onCheckedChange = { next ->
+                    SoundEffects.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                    onUnderstoodChange(next)
+                },
                 colors = CheckboxDefaults.colors(
                     checkedColor = MindScrollAmber,
                     checkmarkColor = MindScrollOnAmber,
@@ -1185,7 +1148,10 @@ private fun CompletionStep(
 ) {
     val greeting = if (displayName.isNotBlank()) "You're in, $displayName!" else "You're all set!"
     var celebrateTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { celebrateTick = 1 }
+    LaunchedEffect(Unit) {
+        celebrateTick = 1
+        SoundEffects.play(SoundCue.CELEBRATE)
+    }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -1240,6 +1206,7 @@ private fun VisualOptionCard(
     MindScrollCard(
         elevated = selected,
         borderColor = if (selected) accentColor else MindScrollBorder,
+        soundCue = SoundCue.CHIP_SELECT,
         onClick = onClick,
         contentPadding = PaddingValues(MindScrollSpacing.md)
     ) {

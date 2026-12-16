@@ -42,7 +42,9 @@ object AppPrefs {
     private const val KEY_PILL_HIDDEN_DAY = "pill_hidden_day_key"
     private const val KEY_DAILY_REEL_DATE = "daily_reel_date"
     private const val KEY_DAILY_REEL_COUNT = "daily_reel_count"
+    private const val KEY_DAILY_BREAK_BASELINE = "daily_break_baseline"
     private const val KEY_TAKE_HOME_ON_BREAK = "take_home_on_break_start"
+    private const val KEY_SOUND_EFFECTS = "sound_effects_enabled"
     private const val KEY_PENDING_REWARDS = "pending_rewards_queue"
     private const val KEY_LAST_RECAP_WEEK = "last_recap_week_key"
     private const val KEY_RECLAIMED_MINUTES = "total_reclaimed_minutes"
@@ -143,8 +145,14 @@ object AppPrefs {
     private val _takeHomeOnBreakStart = MutableStateFlow(false)
     val takeHomeOnBreakStart: StateFlow<Boolean> = _takeHomeOnBreakStart.asStateFlow()
 
+    private val _soundEffectsEnabled = MutableStateFlow(true)
+    val soundEffectsEnabled: StateFlow<Boolean> = _soundEffectsEnabled.asStateFlow()
+
     private val _dailyReelCount = MutableStateFlow(0)
     val dailyReelCount: StateFlow<Int> = _dailyReelCount.asStateFlow()
+
+    private val _dailyBreakBaseline = MutableStateFlow(0)
+    val dailyBreakBaseline: StateFlow<Int> = _dailyBreakBaseline.asStateFlow()
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
@@ -178,7 +186,13 @@ object AppPrefs {
         _alternativeActivities.value = prefs.getStringSet(KEY_ALTERNATIVES, emptySet())?.toSet() ?: emptySet()
         _reminderPersonality.value = prefs.getString(KEY_REMINDER_TONE, "Supportive") ?: "Supportive"
         _reminderFrequency.value = prefs.getString(KEY_REMINDER_FREQ, "Balanced") ?: "Balanced"
-        _preferredLanguage.value = prefs.getString(KEY_LANGUAGE, "English") ?: "English"
+        val storedLanguage = prefs.getString(KEY_LANGUAGE, "English") ?: "English"
+        _preferredLanguage.value = if (storedLanguage.equals("Tamil", ignoreCase = true)) {
+            prefs.edit().putString(KEY_LANGUAGE, "English").apply()
+            "English"
+        } else {
+            storedLanguage
+        }
         _dailyUsageTargetMinutes.value =
             prefs.getInt(KEY_DAILY_TARGET_MINUTES, 90).coerceIn(MIN_TARGET_MINUTES, MAX_TARGET_MINUTES)
         _humorEnabled.value = prefs.getBoolean(KEY_HUMOR_ENABLED, true)
@@ -188,6 +202,7 @@ object AppPrefs {
         _pillSnoozeUntilMs.value = prefs.getLong(KEY_PILL_SNOOZE_UNTIL, 0L).coerceAtLeast(0L)
         _pillHiddenDayKey.value = prefs.getString(KEY_PILL_HIDDEN_DAY, "") ?: ""
         _takeHomeOnBreakStart.value = prefs.getBoolean(KEY_TAKE_HOME_ON_BREAK, false)
+        _soundEffectsEnabled.value = prefs.getBoolean(KEY_SOUND_EFFECTS, true)
         syncDailyReelDate()
     }
 
@@ -285,12 +300,18 @@ object AppPrefs {
             if (_dailyReelCount.value != saved) {
                 _dailyReelCount.value = saved
             }
+            val savedBaseline = prefs.getInt(KEY_DAILY_BREAK_BASELINE, 0).coerceAtLeast(0)
+            if (_dailyBreakBaseline.value != savedBaseline) {
+                _dailyBreakBaseline.value = savedBaseline
+            }
             return saved
         }
         _dailyReelCount.value = 0
+        _dailyBreakBaseline.value = 0
         prefs.edit()
             .putString(KEY_DAILY_REEL_DATE, todayKey)
             .putInt(KEY_DAILY_REEL_COUNT, 0)
+            .putInt(KEY_DAILY_BREAK_BASELINE, 0)
             .apply()
         return 0
     }
@@ -309,9 +330,27 @@ object AppPrefs {
         return next
     }
 
+    @Synchronized
+    fun setDailyBreakBaseline(baselineCount: Int, todayKey: String = LocalDate.now().toString()) {
+        syncDailyReelDate(todayKey)
+        val clamped = baselineCount.coerceAtLeast(0)
+        _dailyBreakBaseline.value = clamped
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putString(KEY_DAILY_REEL_DATE, todayKey)
+                .putInt(KEY_DAILY_BREAK_BASELINE, clamped)
+                .apply()
+        }
+    }
+
     fun setTakeHomeOnBreakStart(enabled: Boolean) {
         _takeHomeOnBreakStart.value = enabled
         if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_TAKE_HOME_ON_BREAK, enabled).apply()
+    }
+
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        _soundEffectsEnabled.value = enabled
+        if (::prefs.isInitialized) prefs.edit().putBoolean(KEY_SOUND_EFFECTS, enabled).apply()
     }
 
     data class PendingRewardEntry(val kind: Int, val value: Int, val tier: Int, val epochMs: Long)
@@ -560,7 +599,9 @@ object AppPrefs {
         _pillSnoozeUntilMs.value = 0L
         _pillHiddenDayKey.value = ""
         _dailyReelCount.value = 0
+        _dailyBreakBaseline.value = 0
         _takeHomeOnBreakStart.value = false
+        _soundEffectsEnabled.value = true
         _consentGiven.value = false
     }
 }

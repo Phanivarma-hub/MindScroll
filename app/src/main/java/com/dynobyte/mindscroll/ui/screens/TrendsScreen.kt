@@ -116,6 +116,8 @@ import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.pickMascotExpressionForState
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlinx.coroutines.delay
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
@@ -626,7 +628,10 @@ private fun TrendsCurveHeroCard(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button) { showGraphInfoDialog = true },
+                            .clickable(role = Role.Button) {
+                                SoundEffects.play(SoundCue.SHEET_OPEN)
+                                showGraphInfoDialog = true
+                            },
                         shape = CircleShape,
                         color = MindScrollSurfaceElevated
                     ) {
@@ -738,7 +743,10 @@ private fun TrendsCurveHeroCard(
                                 color = MindScrollSurfaceElevated,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(MindScrollRadii.pill))
-                                    .clickable(role = Role.Button) { scrubIndex = null }
+                                    .clickable(role = Role.Button) {
+                                        SoundEffects.play(SoundCue.TAP_SOFT)
+                                        scrubIndex = null
+                                    }
                             ) {
                                 Text(
                                     text = "Clear",
@@ -753,7 +761,12 @@ private fun TrendsCurveHeroCard(
                             color = MindScrollSurfaceElevated,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(MindScrollRadii.pill))
-                                .clickable(role = Role.Button) { chartExpanded = !chartExpanded }
+                                .clickable(role = Role.Button) {
+                                    SoundEffects.play(
+                                        if (chartExpanded) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON
+                                    )
+                                    chartExpanded = !chartExpanded
+                                }
                         ) {
                             Text(
                                 text = if (chartExpanded) "Compact" else "Expand",
@@ -797,7 +810,12 @@ private fun TrendsCurveHeroCard(
                         scrubIndex = scrubIndex,
                         goalRatio = model.goalRatio,
                         revealProgress = drawProgress,
-                        onScrubIndex = { scrubIndex = it },
+                        onScrubIndex = { idx ->
+                            if (idx != null && idx != scrubIndex) {
+                                SoundEffects.play(SoundCue.TICK)
+                            }
+                            scrubIndex = idx
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -919,7 +937,10 @@ private fun TrendsGraphInfoDialog(
 ) {
     val targetText = TimeFormat.formatDuration(dailyTargetMinutes.coerceAtLeast(15) * 60_000L)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -963,7 +984,12 @@ private fun TrendsGraphInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -1901,7 +1927,10 @@ private fun SessionVisitChipCard(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    SoundEffects.play(SoundCue.TAP_SOFT)
+                    onClick()
+                }
             ),
         shape = RoundedCornerShape(MindScrollRadii.lg),
         color = MindScrollSurfaceElevated,
@@ -2084,7 +2113,10 @@ private fun MultiDayTrendsSection(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(MindScrollRadii.sm))
-                                .clickable(role = Role.Button) { selectedIdx = idx },
+                                .clickable(role = Role.Button) {
+                                    if (selectedIdx != idx) SoundEffects.play(SoundCue.TICK)
+                                    selectedIdx = idx
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Bottom
                         ) {

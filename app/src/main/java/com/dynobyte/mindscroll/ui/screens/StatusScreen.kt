@@ -13,16 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,7 +57,6 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     val collectionEnabled by viewModel.collectionEnabled.collectAsStateWithLifecycle()
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
     val watchedEnabled by viewModel.watchedEnabled.collectAsStateWithLifecycle()
-    val customPackages by viewModel.customPackages.collectAsStateWithLifecycle()
     val counters by viewModel.counters.collectAsStateWithLifecycle()
     val foreground by viewModel.foreground.collectAsStateWithLifecycle()
     val accessibilityConnected by viewModel.accessibilityConnected.collectAsStateWithLifecycle()
@@ -109,12 +102,10 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
     }
 
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var customInput by remember { mutableStateOf("") }
-    var customError by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val watchedPackages = remember(watchedEnabled, customPackages) {
-        WatchedApps.allKnownPackages().sortedBy { PackageLabels.label(it) }
+    val watchedPackages = remember {
+        WatchedApps.DEFAULT_PACKAGES.sortedBy { PackageLabels.label(it) }
     }
 
     ScreenScaffold(title = "Status", tracking = collectionEnabled) {
@@ -315,57 +306,11 @@ fun StatusScreen(viewModel: MindScrollViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (customPackages.contains(packageName)) {
-                            IconButton(onClick = {
-                                viewModel.removeCustomPackage(packageName)
-                                statusMessage = "Removed $packageName"
-                            }) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Remove custom package"
-                                )
-                            }
-                        }
                         Switch(
                             checked = watchedEnabled.contains(packageName),
                             onCheckedChange = { viewModel.toggleWatched(packageName) }
                         )
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = customInput,
-                        onValueChange = {
-                            customInput = it
-                            customError = null
-                        },
-                        label = { Text("Custom package") },
-                        placeholder = { Text("com.example.app") },
-                        singleLine = true,
-                        isError = customError != null,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = {
-                        val error = viewModel.addCustomPackage(customInput)
-                        if (error == null) {
-                            customInput = ""
-                            customError = null
-                            statusMessage = "Custom package added and watched."
-                        } else {
-                            customError = error
-                        }
-                    }) {
-                        Text("Add")
-                    }
-                }
-                if (customError != null) {
-                    Text(
-                        customError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
                 }
             }
 

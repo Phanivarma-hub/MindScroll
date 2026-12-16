@@ -49,6 +49,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 
 private const val MINUTES_PER_DAY = 24 * 60
 
@@ -185,14 +187,20 @@ fun SleepScheduleEditor(
                 label = "BEDTIME",
                 formattedTime = formatScheduleClock(bedtimeMinutes),
                 accentColor = bedtimeAccent,
-                onClick = { editingTarget = SleepPickerTarget.BEDTIME },
+                onClick = {
+                    SoundEffects.play(SoundCue.SHEET_OPEN)
+                    editingTarget = SleepPickerTarget.BEDTIME
+                },
                 modifier = Modifier.weight(1f)
             )
             ScheduleTimeTile(
                 label = "WAKE UP",
                 formattedTime = formatScheduleClock(wakeupMinutes),
                 accentColor = wakeupAccent,
-                onClick = { editingTarget = SleepPickerTarget.WAKEUP },
+                onClick = {
+                    SoundEffects.play(SoundCue.SHEET_OPEN)
+                    editingTarget = SleepPickerTarget.WAKEUP
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -320,7 +328,10 @@ private fun SleepTimePickerDialog(
     val previewWake = if (isBedtime) otherBoundaryMinutes else selectedMinutes
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -465,7 +476,10 @@ private fun SleepTimePickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(selectedMinutes) },
+                onClick = {
+                    SoundEffects.play(SoundCue.CONFIRM)
+                    onConfirm(selectedMinutes)
+                },
                 enabled = !matchesOtherBoundary
             ) {
                 Text(
@@ -476,7 +490,12 @@ private fun SleepTimePickerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text(
                     text = "Cancel",
                     color = MindScrollTextSecondary,
@@ -568,7 +587,10 @@ private fun StepperButton(
         modifier = Modifier
             .heightIn(min = 40.dp)
             .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                SoundEffects.play(SoundCue.TICK)
+                onClick()
+            }
             .semantics { contentDescription = a11yLabel },
         shape = shape,
         color = MindScrollSurfaceElevated,

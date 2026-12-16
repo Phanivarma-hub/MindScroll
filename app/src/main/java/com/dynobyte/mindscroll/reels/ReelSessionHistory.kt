@@ -109,6 +109,7 @@ internal class VisitedReelHistory {
     private val seenKeys = HashSet<String>()
     private val seenEntries = ArrayList<SeenEntry>()
     private val authorsByIndex = HashMap<Int, MutableSet<String>>()
+    private val skippedIndices = HashSet<Int>()
     var maxIndexReached: Int? = null
         private set
 
@@ -116,6 +117,7 @@ internal class VisitedReelHistory {
         seenKeys.clear()
         seenEntries.clear()
         authorsByIndex.clear()
+        skippedIndices.clear()
         maxIndexReached = null
     }
 
@@ -139,6 +141,7 @@ internal class VisitedReelHistory {
 
     /** Advances `maxIndexReached` across an intermediate adapter index passed during a fast fling. */
     fun recordSkippedIndex(index: Int) {
+        skippedIndices.add(index)
         val currentMax = maxIndexReached
         if (currentMax == null || index > currentMax) {
             maxIndexReached = index
@@ -178,7 +181,16 @@ internal class VisitedReelHistory {
                 return false
             }
             if (index < frontier) {
-                return true
+                // Only treat sub-frontier forward positions as revisits if that index was skipped
+                // earlier or this reel/author was actually observed before, so adapter resets do
+                // not suppress brand-new reels for the rest of the session.
+                if (index in skippedIndices) return true
+                if (key in seenKeys) return true
+                if (author.isBlank()) return true
+                if (authorsByIndex[index]?.contains(author) == true) return true
+                return seenEntries.any {
+                    isLikeCountWithinJitter(it.author, it.likeCountText, author, likeCountText)
+                }
             }
             // index == frontier: revisit only if this reel (key, like-jitter, or author at frontier)
             // was seen before; a stuck constant adapter index with an unseen author stays new.

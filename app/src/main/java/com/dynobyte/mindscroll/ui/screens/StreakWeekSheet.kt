@@ -59,6 +59,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,7 +83,10 @@ fun StreakWeekSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.SHEET_CLOSE)
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MindScrollSurface,
         contentColor = MindScrollTextPrimary,
@@ -235,6 +240,7 @@ fun StreakWeekSheet(
                         selected = reached,
                         accentColor = MindScrollAmber,
                         onClick = {},
+                        soundCue = null,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -262,6 +268,7 @@ fun StreakWeekSheet(
 
             MindScrollPrimaryButton(
                 text = MindyStrings.rewardContinue(language),
+                soundCue = SoundCue.SHEET_CLOSE,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )

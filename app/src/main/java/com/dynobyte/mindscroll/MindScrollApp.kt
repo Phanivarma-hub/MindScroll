@@ -8,11 +8,13 @@ import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.util.AppPrefs
 import com.dynobyte.mindscroll.util.PackageLabels
 import com.dynobyte.mindscroll.util.Permissions
+import com.dynobyte.mindscroll.util.SoundEffects
 
 class MindScrollApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppPrefs.init(this)
+        SoundEffects.init(this)
         WatchedApps.init(this)
         PackageLabels.init(this)
         try {

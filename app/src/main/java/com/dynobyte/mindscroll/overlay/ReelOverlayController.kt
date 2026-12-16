@@ -14,7 +14,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -46,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,11 +77,12 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
 import com.dynobyte.mindscroll.ui.designsystem.MindyVectorFallback
 import com.dynobyte.mindscroll.ui.designsystem.computeContinuousMood
-import com.dynobyte.mindscroll.ui.designsystem.formatPillDuration
 import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
 import com.dynobyte.mindscroll.ui.designsystem.moodBandFor
 import com.dynobyte.mindscroll.util.AppPrefs
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -103,16 +102,14 @@ private val PillInk = Color(0xFF5A3A1E)
 private val PillMuted = Color(0xFF8A6A4A)
 private val PillAmber = Color(0xFFE8B26A)
 
-private const val IDLE_DIM_DELAY_MS = 3_000L
-private const val EXPANDED_DURATION_MS = 3_000L
 private const val SNOOZE_15_MIN_MS = 15L * 60_000L
 
 /**
  * Floating reel counter pill hosted inside `ScrollWatcherService` via a `ComposeView` with an
  * explicit [OverlayLifecycleOwner]. Displays Mindy's continuous mood, a persistent daily reel
  * counter (resetting at midnight), 140ms odometer count rolls, every-5 sparkles, fast-skip dizzy
- * bursts, 3s idle dim, 3s tap expansion, long-press snooze options, and left/center/right-snapping
- * drag persistence (centered horizontally by default).
+ * bursts, long-press snooze options, and left/center/right-snapping drag persistence (centered
+ * horizontally by default).
  */
 class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
@@ -134,8 +131,6 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         val dailyCount: Int = 0,
         val effectiveMoodCount: Int = 0,
         val mood: Float = 0f,
-        val elapsedMs: Long = 0L,
-        val skipCount: Int = 0,
         val burstTick: Int = 0,
         val minimalTone: Boolean = false,
         val systemReducedMotion: Boolean = false
@@ -154,7 +149,7 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         }
         val busFlow = combine(
             MindyOverlayBus.fastSkipBurstCount,
-            MindyOverlayBus.breakMoodResetCount,
+            AppPrefs.dailyBreakBaseline,
             AppPrefs.reminderPersonality,
             AppPrefs.dailyReelCount
         ) { burstCount, breakBaseline, personality, dailyCount ->
@@ -236,8 +231,8 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         }
 
         val dailyCount = AppPrefs.syncDailyReelDate(today).coerceAtLeast(0)
+        val effectiveCount = (dailyCount - bus.breakBaseline).coerceAtLeast(0)
         val sessionRawCount = stats.sessionCount.coerceAtLeast(0)
-        val effectiveCount = (sessionRawCount - bus.breakBaseline).coerceAtLeast(0)
         val skipRate = if (sessionRawCount > 0) {
             (stats.sessionSkipCount.toFloat() / sessionRawCount).coerceIn(0f, 1f)
         } else {
@@ -248,8 +243,6 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             dailyCount = dailyCount,
             effectiveMoodCount = effectiveCount,
             mood = mood,
-            elapsedMs = stats.sessionElapsedMs,
-            skipCount = stats.sessionSkipCount,
             burstTick = bus.burstCount,
             minimalTone = isMinimalTone(bus.personality),
             systemReducedMotion = isSystemReducedMotion(context)
@@ -273,9 +266,9 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         if (attached) return
         val density = context.resources.displayMetrics.density
         val metrics = context.resources.displayMetrics
-        val maxSafeOffsetX = (metrics.widthPixels / 2 - (72 * density).roundToInt()).coerceAtLeast(0)
+        val maxSafeOffsetX = (metrics.widthPixels / 2 - (76 * density).roundToInt()).coerceAtLeast(0)
         val initialX = AppPrefs.overlayCenterOffsetX().coerceIn(-maxSafeOffsetX, maxSafeOffsetX)
-        val savedY = AppPrefs.overlayY().coerceAtLeast((8 * density).roundToInt())
+        val savedY = AppPrefs.overlayY().coerceAtLeast(0)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -377,17 +370,15 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
         val params = windowParams ?: return
         val metrics = context.resources.displayMetrics
         val density = metrics.density
-        val margin = (12 * density).roundToInt()
-        val topSafe = (8 * density).roundToInt()
-        val maxOffsetX = ((metrics.widthPixels - view.width) / 2 - margin).coerceAtLeast(0)
-        val maxY = (metrics.heightPixels - view.height - (28 * density).roundToInt()).coerceAtLeast(topSafe)
+        val maxOffsetX = ((metrics.widthPixels - view.width) / 2).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - view.height - (16 * density).roundToInt()).coerceAtLeast(0)
         val centerSnapThreshold = (metrics.widthPixels / 6).coerceAtLeast((48 * density).roundToInt())
         val targetX = when {
             params.x < -centerSnapThreshold -> -maxOffsetX
             params.x > centerSnapThreshold -> maxOffsetX
             else -> 0
         }
-        val targetY = params.y.coerceIn(topSafe, maxY)
+        val targetY = params.y.coerceIn(0, maxY)
         params.x = targetX
         params.y = targetY
         AppPrefs.setOverlayCenterPosition(targetX, targetY)
@@ -421,10 +412,7 @@ private fun ReelPillOverlayContent(
     val reducedMotion = state.systemReducedMotion || state.minimalTone
     val haptic = LocalHapticFeedback.current
 
-    var expanded by remember { mutableStateOf(false) }
     var showSnoozeMenu by remember { mutableStateOf(false) }
-    var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var idleDimmed by remember { mutableStateOf(false) }
 
     var prevCount by remember { mutableIntStateOf(state.dailyCount) }
     var tickPulse by remember { mutableIntStateOf(0) }
@@ -438,10 +426,19 @@ private fun ReelPillOverlayContent(
         if (state.dailyCount != prevCount) {
             val increased = state.dailyCount > prevCount
             prevCount = state.dailyCount
-            lastActivityMs = System.currentTimeMillis()
-            idleDimmed = false
             if (increased) {
                 tickPulse++
+                when {
+                    state.dailyCount > 0 && state.dailyCount % 10 == 0 -> {
+                        SoundEffects.play(SoundCue.NUDGE_APPEAR, volumeScale = 0.70f)
+                    }
+                    state.dailyCount > 0 && state.dailyCount % 5 == 0 -> {
+                        SoundEffects.play(SoundCue.CHIP_SELECT, volumeScale = 0.75f)
+                    }
+                    else -> {
+                        SoundEffects.play(SoundCue.TICK, volumeScale = 0.55f)
+                    }
+                }
                 if (state.dailyCount > 0 && state.dailyCount % 5 == 0) {
                     milestonePulse++
                 }
@@ -452,9 +449,8 @@ private fun ReelPillOverlayContent(
     LaunchedEffect(state.burstTick) {
         if (state.burstTick > lastBurstSeen) {
             lastBurstSeen = state.burstTick
-            lastActivityMs = System.currentTimeMillis()
-            idleDimmed = false
             burstActive = true
+            SoundEffects.play(SoundCue.ALERT_SOFT)
             if (!reducedMotion) {
                 shakeX.snapTo(-6f)
                 shakeX.animateTo(6f, tween(55))
@@ -466,31 +462,6 @@ private fun ReelPillOverlayContent(
             burstActive = false
         }
     }
-
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            lastActivityMs = System.currentTimeMillis()
-            idleDimmed = false
-            delay(EXPANDED_DURATION_MS)
-            expanded = false
-        }
-    }
-
-    LaunchedEffect(lastActivityMs, expanded, showSnoozeMenu) {
-        if (expanded || showSnoozeMenu) {
-            idleDimmed = false
-            return@LaunchedEffect
-        }
-        delay(IDLE_DIM_DELAY_MS)
-        idleDimmed = true
-    }
-
-    val targetAlpha = if (idleDimmed) 0.70f else 1f
-    val pillAlpha by animateFloatAsState(
-        targetValue = targetAlpha,
-        animationSpec = tween(if (reducedMotion) 0 else MindScrollDurations.STANDARD_MS),
-        label = "pillDim"
-    )
 
     val atTenMilestone = state.effectiveMoodCount >= 10 && state.effectiveMoodCount % 10 == 0
     val pulseScale = if (atTenMilestone && !reducedMotion) {
@@ -514,168 +485,162 @@ private fun ReelPillOverlayContent(
     val moodWord = moodBandFor(state.mood).name.lowercase()
     val summaryA11y = "$accessibleBucket reels brushed, Mindy feels $moodWord"
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .graphicsLayer {
-                alpha = pillAlpha
-                translationX = shakeX.value * density
-                scaleX = pulseScale
-                scaleY = pulseScale
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = { onDragEnd() },
-                    onDragCancel = { onDragEnd() },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        onDragDelta(dragAmount.x, dragAmount.y)
-                    }
-                )
-            }
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = PillCream.copy(alpha = 0.96f),
-            shadowElevation = 6.dp,
+    // Outer padding gives the WRAP_CONTENT overlay window room for pulseScale, shakeX, and shadow
+    // so the pill's sides are not clipped by the WindowManager surface bounds.
+    Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .defaultMinSize(minWidth = 120.dp, minHeight = 56.dp)
-                .clip(CircleShape)
-                .semantics { contentDescription = summaryA11y }
-                .combinedClickable(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (showSnoozeMenu) {
-                            showSnoozeMenu = false
-                        } else {
-                            expanded = !expanded
+                .graphicsLayer {
+                    translationX = shakeX.value * density
+                    scaleX = pulseScale
+                    scaleY = pulseScale
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { onDragEnd() },
+                        onDragCancel = { onDragEnd() },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            onDragDelta(dragAmount.x, dragAmount.y)
                         }
-                    },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        expanded = false
-                        showSnoozeMenu = true
-                    }
-                )
+                    )
+                }
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp)
-            ) {
-                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    MindScrollRiveAsset(
-                        rawResName = "mindy_pill",
-                        artboardName = MindScrollRiveArtboards.PILL,
-                        viewModelName = "PillVM",
-                        playing = !idleDimmed && (!reducedMotion || burstActive),
-                        modifier = Modifier.size(44.dp),
-                        bindContent = { vmi ->
-                            LaunchedEffect(vmi, state.dailyCount, state.mood, idleDimmed, reducedMotion) {
-                                vmi.setNumber("count", state.dailyCount.toFloat())
-                                vmi.setNumber("mood", state.mood)
-                                vmi.setNumber("progress", 0f)
-                                vmi.setBoolean("dim", idleDimmed)
-                                vmi.setBoolean("reducedMotion", reducedMotion)
-                            }
-                            LaunchedEffect(vmi, tickPulse) { if (tickPulse > 0) vmi.fireTrigger("tick") }
-                            LaunchedEffect(vmi, milestonePulse) { if (milestonePulse > 0) vmi.fireTrigger("milestone") }
-                            LaunchedEffect(vmi, lastBurstSeen) { if (lastBurstSeen > 0) vmi.fireTrigger("burst") }
-                        },
-                        fallbackContent = {
-                            MindyVectorFallback(
-                                mood = state.mood,
-                                size = 42.dp,
-                                dizzyOverride = burstActive,
-                                bobPulse = tickPulse,
-                                sparklePulse = milestonePulse,
-                                reducedMotion = reducedMotion
-                            )
-                        }
-                    )
-                }
-
-                // Odometer roll per reel (~140ms)
-                AnimatedContent(
-                    targetState = state.dailyCount,
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                        } else {
-                            (slideInVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { it / 2 } +
-                                fadeIn(tween(MindScrollDurations.ODOMETER_ROLL_MS)))
-                                .togetherWith(
-                                    slideOutVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { -it / 2 } +
-                                        fadeOut(tween(MindScrollDurations.ODOMETER_ROLL_MS))
-                                )
-                        }
-                    },
-                    label = "pillCountOdometer"
-                ) { count ->
-                    Text(
-                        text = count.toString(),
-                        color = PillInk,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                        maxLines = 1
-                    )
-                }
-
-                AnimatedVisibility(visible = expanded) {
-                    Text(
-                        text = "${state.dailyCount} today · ${formatPillDuration(state.elapsedMs)} · ${state.skipCount} skips",
-                        color = PillMuted,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = showSnoozeMenu) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 color = PillCream,
-                border = BorderStroke(1.dp, PillAmber),
-                shadowElevation = 6.dp
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 120.dp, minHeight = 56.dp)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = summaryA11y }
+                    .combinedClickable(
+                        onClick = {
+                            if (showSnoozeMenu) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                SoundEffects.play(SoundCue.TAP_SOFT)
+                                showSnoozeMenu = false
+                            }
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            SoundEffects.play(SoundCue.SHEET_OPEN)
+                            showSnoozeMenu = true
+                        }
+                    )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp)
                 ) {
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showSnoozeMenu = false
-                            onSnooze15Min()
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(
-                            text = "Snooze 15m",
-                            color = PillInk,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
+                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        MindScrollRiveAsset(
+                            rawResName = "mindy_pill",
+                            artboardName = MindScrollRiveArtboards.PILL,
+                            viewModelName = "PillVM",
+                            playing = !reducedMotion || burstActive,
+                            modifier = Modifier.size(44.dp),
+                            bindContent = { vmi ->
+                                LaunchedEffect(vmi, state.dailyCount, state.mood, reducedMotion) {
+                                    vmi.setNumber("count", state.dailyCount.toFloat())
+                                    vmi.setNumber("mood", state.mood)
+                                    vmi.setNumber("progress", 0f)
+                                    vmi.setBoolean("dim", false)
+                                    vmi.setBoolean("reducedMotion", reducedMotion)
+                                }
+                                LaunchedEffect(vmi, tickPulse) { if (tickPulse > 0) vmi.fireTrigger("tick") }
+                                LaunchedEffect(vmi, milestonePulse) { if (milestonePulse > 0) vmi.fireTrigger("milestone") }
+                                LaunchedEffect(vmi, lastBurstSeen) { if (lastBurstSeen > 0) vmi.fireTrigger("burst") }
+                            },
+                            fallbackContent = {
+                                MindyVectorFallback(
+                                    mood = state.mood,
+                                    size = 42.dp,
+                                    dizzyOverride = burstActive,
+                                    bobPulse = tickPulse,
+                                    sparklePulse = milestonePulse,
+                                    reducedMotion = reducedMotion
+                                )
+                            }
                         )
                     }
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showSnoozeMenu = false
-                            onHideToday()
+
+                    // Odometer roll per reel (~140ms)
+                    AnimatedContent(
+                        targetState = state.dailyCount,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                (slideInVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { it / 2 } +
+                                    fadeIn(tween(MindScrollDurations.ODOMETER_ROLL_MS)))
+                                    .togetherWith(
+                                        slideOutVertically(tween(MindScrollDurations.ODOMETER_ROLL_MS)) { -it / 2 } +
+                                            fadeOut(tween(MindScrollDurations.ODOMETER_ROLL_MS))
+                                    )
+                            }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
+                        label = "pillCountOdometer"
+                    ) { count ->
                         Text(
-                            text = "Hide today",
-                            color = PillMuted,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            text = count.toString(),
+                            color = PillInk,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1
                         )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showSnoozeMenu) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PillCream,
+                    border = BorderStroke(1.dp, PillAmber),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                SoundEffects.play(SoundCue.CONFIRM)
+                                showSnoozeMenu = false
+                                onSnooze15Min()
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(
+                                text = "Snooze 15m",
+                                color = PillInk,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                SoundEffects.play(SoundCue.BACK)
+                                showSnoozeMenu = false
+                                onHideToday()
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(
+                                text = "Hide today",
+                                color = PillMuted,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

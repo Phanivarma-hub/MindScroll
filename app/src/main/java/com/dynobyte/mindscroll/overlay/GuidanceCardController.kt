@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,6 +115,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dynobyte.mindscroll.R
 import com.dynobyte.mindscroll.debug.DebugLog
+import com.dynobyte.mindscroll.decide.MindyCopyCatalog
+import com.dynobyte.mindscroll.decide.NudgeMoment
 import com.dynobyte.mindscroll.decide.Recommendation
 import com.dynobyte.mindscroll.decide.UrlSafety
 import com.dynobyte.mindscroll.reels.ReelTracker
@@ -128,6 +131,8 @@ import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
 import com.dynobyte.mindscroll.ui.designsystem.isSystemReducedMotion
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollChunkyPress
 import com.dynobyte.mindscroll.util.AppPrefs
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import com.dynobyte.mindscroll.util.TimeFormat
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -189,9 +194,42 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     @Volatile
     private var currentType: CardType = CardType.ACTIVITY
 
+    @Volatile
+    private var toastView: View? = null
+    private var toastLifecycleOwner: OverlayLifecycleOwner? = null
+    private var toastAutoDismiss: Runnable? = null
+
     val isShowing: Boolean get() = rootView != null
     val isNudgeShowing: Boolean get() = rootView != null && currentType == CardType.NUDGE
+    val isToastShowing: Boolean get() = toastView != null
     val showingType: CardType? get() = if (rootView != null) currentType else null
+
+    /**
+     * Shows a compact non-blocking Mindy toast pill over Reels for contextual check-ins
+     * (moments 1, 4–10) without stealing touch focus or pausing scroll tracking.
+     */
+    fun showToastNudge(
+        message: String,
+        durationMs: Long = TOAST_AUTO_DISMISS_MS
+    ): Boolean {
+        if (message.isBlank()) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return showToastNudgeNow(message, durationMs)
+        }
+        return runBlocking {
+            withContext(Dispatchers.Main.immediate) {
+                showToastNudgeNow(message, durationMs)
+            }
+        }
+    }
+
+    fun hideToast(reason: String = "hide") {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hideToastNow(reason)
+        } else {
+            handler.post { hideToastNow(reason) }
+        }
+    }
 
     /**
      * Shows a full-screen nudge screen (10-second circular countdown before Dismiss appears).
@@ -267,11 +305,126 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         handler.removeCallbacksAndMessages(null)
         autoDismiss = null
         nudgeTicker = null
+        toastAutoDismiss = null
         pendingDismiss = null
         pendingNotNow = null
         pendingTimeout = null
         abandonNudgeAudioFocus()
+        removeToastView()
         removeView()
+    }
+
+    private fun showToastNudgeNow(
+        message: String,
+        durationMs: Long
+    ): Boolean {
+        if (isShowing) return false
+        hideToastNow("replace")
+
+        val owner = OverlayLifecycleOwner()
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                ToastNudgeOverlayContent(
+                    message = message,
+                    onDismiss = {
+                        SoundEffects.play(SoundCue.TAP_SOFT)
+                        hideToastNow("tap")
+                    }
+                )
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(84)
+        }
+
+        return try {
+            owner.onAttach()
+            windowManager.addView(composeView, params)
+            toastView = composeView
+            toastLifecycleOwner = owner
+            SoundEffects.play(SoundCue.NUDGE_APPEAR, volumeScale = 0.65f)
+            val runnable = Runnable {
+                toastAutoDismiss = null
+                hideToastNow("timeout")
+            }
+            toastAutoDismiss = runnable
+            handler.postDelayed(runnable, durationMs.coerceIn(2_500L, 10_000L))
+            DebugLog.i(TAG, "TOAST_NUDGE_SHOWN")
+            true
+        } catch (t: Throwable) {
+            owner.onDetach()
+            toastView = null
+            toastLifecycleOwner = null
+            DebugLog.e(TAG, "TOAST_NUDGE_FAILED", t)
+            false
+        }
+    }
+
+    @Composable
+    private fun ToastNudgeOverlayContent(
+        message: String,
+        onDismiss: () -> Unit
+    ) {
+        val bg = androidx.compose.ui.graphics.Color(0xFF191A17)
+        val border = androidx.compose.ui.graphics.Color(0xFFF2B56B)
+        val ink = androidx.compose.ui.graphics.Color(0xFFF3F0E7)
+        val chipBg = androidx.compose.ui.graphics.Color(0xFF24251F)
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .widthIn(max = 360.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = bg.copy(alpha = 0.96f),
+                border = BorderStroke(1.5.dp, border.copy(alpha = 0.72f)),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(role = Role.Button, onClick = onDismiss)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(chipBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MindyVectorFallback(
+                            mood = 14f,
+                            size = 28.dp,
+                            reducedMotion = isSystemReducedMotion(context)
+                        )
+                    }
+                    Text(
+                        text = message,
+                        color = ink,
+                        fontSize = 13.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 
     private fun showNudgeNow(
@@ -283,6 +436,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         currentType = CardType.NUDGE
 
         val ui = buildNudgeView(message) {
+            SoundEffects.play(SoundCue.BACK)
             val dismiss = pendingDismiss
             hideNow("dismiss")
             dismiss?.invoke()
@@ -294,6 +448,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             rootView = ui.root
             ui.root.requestFocus()
             requestNudgeAudioFocus()
+            SoundEffects.play(SoundCue.NUDGE_APPEAR)
             startNudgeCountdown(ui)
             DebugLog.i(TAG, "NUDGE_CARD_SHOWN")
             true
@@ -348,6 +503,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
     private fun unlockNudgeDismiss(ui: NudgeUiRefs) {
         ui.root.dismissUnlocked = true
+        SoundEffects.play(SoundCue.NUDGE_READY)
         ui.hintView.text = "Ready when you are"
         ui.mascotView.setImageResource(R.drawable.mascot_excited)
         ui.dismissButton.visibility = View.VISIBLE
@@ -411,12 +567,18 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             setContent {
                 val activeLanguage by AppPrefs.preferredLanguage.collectAsStateWithLifecycle()
                 val activeTone by AppPrefs.reminderPersonality.collectAsStateWithLifecycle()
+                val activePace by AppPrefs.reminderFrequency.collectAsStateWithLifecycle()
+                val activeHumor by AppPrefs.humorEnabled.collectAsStateWithLifecycle()
+                val activeName by AppPrefs.userDisplayName.collectAsStateWithLifecycle()
                 BreakSuggestionSheetOverlay(
                     recommendation = recommendation,
                     sessionReels = sessionReels,
                     sessionElapsedMs = sessionElapsedMs,
                     language = activeLanguage,
                     tone = activeTone,
+                    pace = activePace,
+                    humorEnabled = activeHumor,
+                    displayName = activeName,
                     reducedMotion = reducedMotion || isMinimalTone(activeTone),
                     registerBackHandler = { handlerFn -> sheetHost.onBackRequested = handlerFn },
                     onUserInteracted = { cancelActivityAutoDismiss() },
@@ -439,7 +601,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                         cb?.invoke()
                     },
                     onBreakFinished = { minutes ->
-                        MindyOverlayBus.emitBreakCompletedAt(ReelTracker.stats.value.sessionCount)
+                        MindyOverlayBus.emitBreakCompletedAt(AppPrefs.syncDailyReelDate())
                         onBreakCompleted(minutes)
                         hideNow("break-completed")
                     }
@@ -461,6 +623,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             windowManager.addView(sheetHost, params)
             rootView = sheetHost
             activityLifecycleOwner = owner
+            SoundEffects.play(SoundCue.RECOMMENDATION_APPEAR)
             val runnable = Runnable {
                 autoDismiss = null
                 val timeout = pendingTimeout
@@ -525,9 +688,33 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         pendingNotNow = null
         pendingTimeout = null
         abandonNudgeAudioFocus()
+        hideToastNow(reason)
         if (removeView()) {
             DebugLog.i(TAG, "CARD_HIDDEN type=${currentType.name} reason=$reason")
         }
+    }
+
+    private fun hideToastNow(reason: String) {
+        toastAutoDismiss?.let { handler.removeCallbacks(it) }
+        toastAutoDismiss = null
+        if (removeToastView()) {
+            DebugLog.d(TAG, "TOAST_HIDDEN reason=$reason")
+        }
+    }
+
+    private fun removeToastView(): Boolean {
+        val view = toastView ?: return false
+        val owner = toastLifecycleOwner
+        toastView = null
+        toastLifecycleOwner = null
+        try {
+            windowManager.removeView(view)
+        } catch (_: Throwable) {
+            // Already detached by the system.
+        } finally {
+            owner?.onDetach()
+        }
+        return true
     }
 
     private fun removeView(): Boolean {
@@ -770,6 +957,9 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         sessionElapsedMs: Long,
         language: String,
         tone: String,
+        pace: String,
+        humorEnabled: Boolean,
+        displayName: String,
         reducedMotion: Boolean,
         registerBackHandler: ((() -> Boolean) -> Unit),
         onUserInteracted: () -> Unit,
@@ -789,6 +979,17 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
 
         val propIndex = remember(recommendation.activity) {
             BreakCardHelper.mapActivityToBreakProp(recommendation.activity)
+        }
+        val openerText = remember(language, tone, pace, humorEnabled, sessionReels, displayName) {
+            MindyCopyCatalog.nudgeLine(
+                moment = NudgeMoment.BREAK_OFFER,
+                language = language,
+                personality = tone,
+                pace = pace,
+                humorEnabled = humorEnabled,
+                reelCount = sessionReels,
+                displayName = displayName
+            )
         }
         val titleText = remember(recommendation) {
             BreakCardHelper.titleForRecommendation(recommendation)
@@ -822,6 +1023,13 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         val mindyScale = remember { Animatable(if (reducedMotion) 1f else 0.65f) }
 
         fun animateSheetTo(target: Float, durationOverrideMs: Int? = null) {
+            val wasExpanded = sheetFraction.value > halfFraction + 0.08f
+            val willExpand = target > halfFraction + 0.08f
+            if (willExpand && !wasExpanded) {
+                SoundEffects.play(SoundCue.SHEET_OPEN)
+            } else if (!willExpand && wasExpanded) {
+                SoundEffects.play(SoundCue.SHEET_CLOSE)
+            }
             scope.launch {
                 val spec = when {
                     reducedMotion -> tween<Float>(120, easing = MindScrollEasings.Standard)
@@ -838,6 +1046,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         fun declineAndClose() {
             if (dismissed) return
             dismissed = true
+            SoundEffects.play(SoundCue.BACK)
             onUserInteracted()
             declinePulse++
             scope.launch {
@@ -854,6 +1063,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             if (dismissed) return
             dismissed = true
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            SoundEffects.play(SoundCue.CELEBRATE)
             scope.launch {
                 sheetFraction.animateTo(
                     targetValue = 0f,
@@ -934,6 +1144,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 when {
                     velocityY < -650f -> {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        SoundEffects.play(SoundCue.SHEET_OPEN)
                         sheetFraction.animateTo(
                             fullFraction,
                             if (reducedMotion) tween(0)
@@ -943,6 +1154,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                     velocityY > 650f -> {
                         if (dragStartExpanded && cur > 0.50f) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            SoundEffects.play(SoundCue.SHEET_CLOSE)
                             sheetFraction.animateTo(
                                 halfFraction,
                                 if (reducedMotion) tween(0)
@@ -953,6 +1165,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                         }
                     }
                     cur >= 0.80f -> {
+                        if (!dragStartExpanded) SoundEffects.play(SoundCue.SHEET_OPEN)
                         sheetFraction.animateTo(
                             fullFraction,
                             if (reducedMotion) tween(0)
@@ -960,6 +1173,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                         )
                     }
                     cur >= dismissThreshold -> {
+                        if (dragStartExpanded) SoundEffects.play(SoundCue.SHEET_CLOSE)
                         sheetFraction.animateTo(
                             halfFraction,
                             if (reducedMotion) tween(0)
@@ -1176,6 +1390,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                 ) {
                                     onUserInteracted()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    SoundEffects.play(SoundCue.MINDY_POKE)
                                     tapPulse++
                                 }
                                 .padding(8.dp)
@@ -1243,6 +1458,17 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    Text(
+                                        text = openerText,
+                                        color = sheetMuted,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = if (isExpanded) 4 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
                                     Text(
                                         text = titleText,
                                         color = sheetInk,
@@ -1446,6 +1672,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    SoundEffects.play(SoundCue.CONFIRM)
                                     acceptPulse++
                                     timerActive = true
                                     onAcceptStarted()
@@ -1752,9 +1979,10 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     }
 
     companion object {
-        const val NUDGE_WAIT_SECONDS = 10
-        const val NUDGE_WAIT_DURATION_MS = 10_000L
+        const val NUDGE_WAIT_SECONDS = 5
+        const val NUDGE_WAIT_DURATION_MS = 5_000L
         private const val COUNTDOWN_FRAME_MS = 16L
         const val ACTIVITY_AUTO_DISMISS_MS = 15_000L  // 15 seconds for activity
+        const val TOAST_AUTO_DISMISS_MS = 5_000L
     }
 }

@@ -118,6 +118,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevatedLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 
 private data class MainDestination(
     val route: String,
@@ -539,7 +541,10 @@ private fun MainNavigationBar(
                                             interactionSource = interactionSource,
                                             indication = null,
                                             role = Role.Tab,
-                                            onClick = { onSelectRoute(destination.route) }
+                                            onClick = {
+                                                if (!selected) SoundEffects.play(SoundCue.TAB_SELECT)
+                                                onSelectRoute(destination.route)
+                                            }
                                         )
                                         .padding(horizontal = MindScrollSpacing.xs),
                                     horizontalArrangement = Arrangement.spacedBy(
@@ -625,6 +630,7 @@ private fun DevDiagnosticsBar(
                     label = "← Profile",
                     selected = false,
                     accentColor = MindScrollLime,
+                    soundCue = SoundCue.BACK,
                     onClick = onBackToProfile
                 )
                 DevDiagnosticEntries.forEach { entry ->

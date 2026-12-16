@@ -9,7 +9,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.ReelView
 import com.dynobyte.mindscroll.debug.DebugLog
-import com.dynobyte.mindscroll.overlay.MindyOverlayBus
 import com.dynobyte.mindscroll.reels.ReelLifecycleObserver
 import com.dynobyte.mindscroll.util.AppPrefs
 import kotlin.math.abs
@@ -26,7 +25,8 @@ private const val WATCH_MAX_MS = 15_000L
 private const val ENGAGED_MAX_MS = 60_000L
 
 private const val QUICK_SKIP_MAX_MS = 3_000L
-private const val SCROLL_SETTLE_CHECK_MS = 100L
+private const val SCROLL_SETTLE_CHECK_MS = 120L
+private const val SCROLL_SETTLE_FOLLOWUP_MS = 240L
 private const val WINDOW_CHECK_DELAY_MS = 80L
 private const val WINDOW_SETTLED_THROTTLE_MS = 350L
 private const val RECENT_SCROLL_WINDOW_MS = 600L
@@ -231,15 +231,24 @@ object ReelTracker {
             pendingWindowCheck = null
             val evalElapsed = SystemClock.elapsedRealtime()
             lastWindowEvalElapsedByPackage[packageName] = evalElapsed
-            evaluate(
+            val activePendingSeq = lastSeqByPackage[packageName]?.takeIf { seq ->
+                _inReelsMode.value &&
+                    _reelsPackage.value == packageName &&
+                    seq != lastCreditedSeqByPackage[packageName]
+            } ?: pendingSeq
+            val result = evaluate(
                 packageName = packageName,
                 toIndex = lastIndexByPackage[packageName],
-                rawScrollSeq = pendingSeq,
+                rawScrollSeq = activePendingSeq,
                 nowElapsed = evalElapsed,
                 nowEpoch = System.currentTimeMillis(),
                 trigger = "window-change",
                 fromIndex = lastFromIndexByPackage[packageName]
             )
+            if (result.transitioned) {
+                pendingScrollCheck?.let { handler.removeCallbacks(it) }
+                pendingScrollCheck = null
+            }
         }
         pendingWindowCheck = runnable
         handler.postDelayed(runnable, WINDOW_CHECK_DELAY_MS)
@@ -293,7 +302,6 @@ object ReelTracker {
         lastDwellClass = null
         quickSkipStreak = 0
         sessionSkipCount = 0
-        MindyOverlayBus.resetSessionBaseline()
         clearSessionTrackingMaps(clearLatestScrollSignals = true)
         DebugLog.i(TAG, "SESSION_START id=$sessionId reason=manual-reset")
         if (!_inReelsMode.value) {
@@ -355,12 +363,14 @@ object ReelTracker {
 
     private fun scheduleScrollRecheck(
         packageName: String,
-        rawScrollSeq: Long
+        rawScrollSeq: Long,
+        attempt: Int = 1
     ) {
         pendingScrollCheck?.let { handler.removeCallbacks(it) }
+        val delayMs = if (attempt <= 1) SCROLL_SETTLE_CHECK_MS else SCROLL_SETTLE_FOLLOWUP_MS
         val runnable = Runnable {
             pendingScrollCheck = null
-            evaluate(
+            val result = evaluate(
                 packageName = packageName,
                 toIndex = lastIndexByPackage[packageName],
                 rawScrollSeq = rawScrollSeq,
@@ -370,9 +380,17 @@ object ReelTracker {
                 fromIndex = lastFromIndexByPackage[packageName],
                 scrollDeltaY = null
             )
+            if (!result.transitioned &&
+                attempt == 1 &&
+                _inReelsMode.value &&
+                _reelsPackage.value == packageName &&
+                current?.commentsOpen != true
+            ) {
+                scheduleScrollRecheck(packageName, rawScrollSeq, attempt = 2)
+            }
         }
         pendingScrollCheck = runnable
-        handler.postDelayed(runnable, SCROLL_SETTLE_CHECK_MS)
+        handler.postDelayed(runnable, delayMs)
     }
 
     private data class EvalResult(
@@ -570,7 +588,6 @@ object ReelTracker {
         lastDwellClass = null
         quickSkipStreak = 0
         sessionSkipCount = 0
-        MindyOverlayBus.resetSessionBaseline()
         clearSessionTrackingMaps(clearLatestScrollSignals = false)
         DebugLog.i(TAG, "SESSION_START id=$sessionId")
     }
@@ -1161,7 +1178,9 @@ object ReelTracker {
                 try {
                     val author = findFirstVisibleText(container, fingerprint.authorId)
                     if (author != null) {
-                        val likeText = findFirstVisibleText(container, fingerprint.likeCountId).orEmpty()
+                        val likeText = findFirstVisibleText(container, fingerprint.likeCountId)
+                            ?: findFirstVisibleText(root, fingerprint.likeCountId)
+                            ?: ""
                         return CenteredReelSnapshot(author = author, likeCountText = likeText)
                     }
                 } finally {

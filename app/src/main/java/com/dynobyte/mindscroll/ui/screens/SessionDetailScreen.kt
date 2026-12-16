@@ -59,6 +59,7 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSpacing
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
 import com.dynobyte.mindscroll.util.TimeFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -107,6 +108,7 @@ fun SessionDetailScreen(
                     label = "← Trends",
                     selected = false,
                     accentColor = MindScrollLime,
+                    soundCue = SoundCue.BACK,
                     onClick = onBack
                 )
                 Text(

@@ -1,6 +1,9 @@
 package com.dynobyte.mindscroll.ui.designsystem
 
+import com.dynobyte.mindscroll.decide.HomeCopyState
+import com.dynobyte.mindscroll.decide.MindyCopyCatalog
 import com.dynobyte.mindscroll.intelligence.MssBand
+import java.time.LocalTime
 
 /**
  * Short on-screen text reactions and captions for Mindy across consumer screens.
@@ -15,74 +18,41 @@ object MindyReactions {
         personality.equals("Minimal", ignoreCase = true)
 
     fun homeLine(
+        language: String,
         personality: String,
         humorEnabled: Boolean,
-        mssScore: Int?,
-        mssBand: MssBand,
-        usedMinutes: Int,
-        targetMinutes: Int,
-        lateNightMinutes: Int,
-        quickSkipCount: Int,
-        collectionEnabled: Boolean,
         setupComplete: Boolean,
-        hasAnyTodayData: Boolean
+        hasAnyTodayData: Boolean,
+        usedMs: Long,
+        targetMs: Long,
+        lateNightHasData: Boolean,
+        streakDays: Int,
+        yesterdayMs: Long,
+        reelCount: Int,
+        displayName: String,
+        currentHour: Int = LocalTime.now().hour,
+        nowEpochMs: Long = System.currentTimeMillis()
     ): String {
-        if (!collectionEnabled) {
-            return when {
-                isMinimal(personality) -> "Tracking paused."
-                isSarcastic(personality, humorEnabled) -> "Off the clock. Wake me when you're brave."
-                else -> "Tracking paused — flip it on anytime."
-            }
-        }
-        if (!setupComplete) {
-            return when {
-                isMinimal(personality) -> "Permissions needed."
-                isSarcastic(personality, humorEnabled) -> "I'm blindfolded here — finish setup so I can roast properly."
-                else -> "Finish setup so I can read today's sessions."
-            }
-        }
-        if (!hasAnyTodayData) {
-            return when {
-                isMinimal(personality) -> "No sessions yet today."
-                isSarcastic(personality, humorEnabled) -> "Zero scrolls today. Who are you and where's my human?"
-                else -> "Clean slate today. Open a watched app to start."
-            }
-        }
-        if (lateNightMinutes >= 30) {
-            return when {
-                isMinimal(personality) -> "${lateNightMinutes}m past bedtime."
-                isSarcastic(personality, humorEnabled) -> "${lateNightMinutes}m past bedtime. Your pillow filed a missing-person report."
-                else -> "${lateNightMinutes}m past bedtime — good time to wind down."
-            }
-        }
-        if (quickSkipCount >= 20) {
-            return when {
-                isMinimal(personality) -> "$quickSkipCount quick-skips."
-                isSarcastic(personality, humorEnabled) -> "$quickSkipCount rapid skips. Thumb cardio isn't a sport."
-                else -> "$quickSkipCount quick-skips spotted — feed isn't hitting."
-            }
-        }
-        if (usedMinutes > targetMinutes) {
-            val over = usedMinutes - targetMinutes
-            return when {
-                isMinimal(personality) -> "+${over}m over goal."
-                isSarcastic(personality, humorEnabled) -> "+${over}m over budget. The algorithm owes you rent."
-                else -> "${over}m over cap — zero guilt, pause when ready."
-            }
-        }
-        if (mssScore != null && mssBand == MssBand.CALM && usedMinutes in 1..targetMinutes) {
-            val left = (targetMinutes - usedMinutes).coerceAtLeast(0)
-            return when {
-                isMinimal(personality) -> "${left}m under goal."
-                isSarcastic(personality, humorEnabled) -> "Calm score & ${left}m left. Self-control looks weirdly good on you."
-                else -> "Cruising under cap with ${left}m left. Nice pace!"
-            }
-        }
-        return when {
-            isMinimal(personality) -> "${usedMinutes}m / ${targetMinutes}m today."
-            isSarcastic(personality, humorEnabled) -> "${usedMinutes}m in. Still intentional or drifting?"
-            else -> "${usedMinutes}m of ${targetMinutes}m used today. Steady rhythm."
-        }
+        val state = MindyCopyCatalog.resolveHomeState(
+            setupComplete = setupComplete,
+            hasAnyTodayData = hasAnyTodayData,
+            usedMs = usedMs,
+            targetMs = targetMs,
+            lateNightHasData = lateNightHasData,
+            streakDays = streakDays,
+            yesterdayMs = yesterdayMs,
+            currentHour = currentHour
+        )
+        val countValue = if (state == HomeCopyState.STREAK_3_PLUS) streakDays else reelCount
+        return MindyCopyCatalog.homeLine(
+            state = state,
+            language = language,
+            personality = personality,
+            humorEnabled = humorEnabled,
+            countValue = countValue,
+            displayName = displayName,
+            timeLabel = MindyCopyCatalog.formatClockTime(nowEpochMs)
+        )
     }
 
     fun pokeCaption(

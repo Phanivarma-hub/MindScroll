@@ -449,7 +449,13 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         if (NON_PAGER_SCROLL_CLASS_SUFFIXES.any { cls.endsWith(it) }) {
             return false
         }
-        if (fromIndex != null && toIndex != null && (toIndex - fromIndex) > 1) {
+        // Multi-item grids outside Reels mode emit wide index spans; inside Reels mode,
+        // fast flings can span >1 index and are bounded inside ReelTracker.
+        if (!ReelTracker.inReelsMode.value &&
+            fromIndex != null &&
+            toIndex != null &&
+            (toIndex - fromIndex) > MAX_OUTSIDE_REELS_INDEX_SPAN
+        ) {
             return false
         }
         val source = try {
@@ -458,6 +464,8 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
             null
         } ?: return true
         return try {
+            val rect = Rect()
+            source.getBoundsInScreen(rect)
             val actions = source.actionList
             val hasHorizontal = actions.any {
                 it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT ||
@@ -467,16 +475,22 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                 it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP ||
                     it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN
             }
-            if (hasHorizontal && !hasVertical) {
+            val hasGenericScroll = actions.any {
+                it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD
+            }
+            // Reject horizontal-only strips/carousels, but do not drop tall vertical pagers
+            // whose custom AccessibilityDelegate omits directional UP/DOWN actions.
+            val looksHorizontalStrip = rect.width() > 0 && rect.height() > 0 && rect.height() < rect.width()
+            if (hasHorizontal && !hasVertical && (looksHorizontalStrip || !hasGenericScroll)) {
                 return false
             }
             val screenHeight = resources.displayMetrics.heightPixels
-            if (screenHeight > 0) {
-                val rect = Rect()
-                source.getBoundsInScreen(rect)
-                if (rect.height() > 0 && rect.height() < (screenHeight * MIN_PAGER_HEIGHT_FRACTION).toInt()) {
-                    return false
-                }
+            if (screenHeight > 0 &&
+                rect.height() > 0 &&
+                rect.height() < (screenHeight * MIN_PAGER_HEIGHT_FRACTION).toInt()
+            ) {
+                return false
             }
             true
         } catch (_: Throwable) {
@@ -769,7 +783,9 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                         // to MindScroll; do not treat that as leaving Reels.
                         val isOwnOverlay = rootPkg == this@ScrollWatcherService.packageName &&
                             (activeWindowType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ||
-                                guidanceCardController?.isShowing == true)
+                                (activeWindowType == AccessibilityWindowInfo.TYPE_SYSTEM && HealthState.overlayAttached.value) ||
+                                guidanceCardController?.isShowing == true ||
+                                guidanceCardController?.isToastShowing == true)
                         if (!rootPkg.isNullOrBlank() &&
                             rootPkg != reelsPkg &&
                             !isOwnOverlay &&
@@ -1109,7 +1125,8 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         private const val DISCOVERY_MAX_DEPTH = 30
         private const val DISCOVERY_MAX_NODES = 250
         private const val CONTENT_PREVIEW_CHARS = 40
-        private const val MIN_PAGER_HEIGHT_FRACTION = 0.45f
+        private const val MIN_PAGER_HEIGHT_FRACTION = 0.35f
+        private const val MAX_OUTSIDE_REELS_INDEX_SPAN = 5
         private val NON_PAGER_SCROLL_CLASS_SUFFIXES = listOf(
             "SeekBar",
             "ProgressBar",

@@ -1,5 +1,6 @@
 package com.dynobyte.mindscroll.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -9,6 +10,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -103,6 +107,7 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateKind
 import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
+import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
 import com.dynobyte.mindscroll.ui.designsystem.UiLockUnlockFallback
 import com.dynobyte.mindscroll.ui.designsystem.UiMoonStarsFallback
 import com.dynobyte.mindscroll.ui.designsystem.UiRefreshMindyFallback
@@ -114,6 +119,8 @@ import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
 import com.dynobyte.mindscroll.ui.designsystem.rememberCountUpInt
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -162,6 +169,8 @@ fun HomeScreen(
     val displayName by viewModel.userDisplayName.collectAsStateWithLifecycle()
     val dailyTargetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
     val personality by viewModel.reminderPersonality.collectAsStateWithLifecycle()
+    val language by viewModel.preferredLanguage.collectAsStateWithLifecycle()
+    val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val sparkStreak by viewModel.sparkStreakSummary.collectAsStateWithLifecycle()
 
     val reducedMotion = rememberReducedMotion()
@@ -346,8 +355,15 @@ fun HomeScreen(
                 setupComplete = setupComplete,
                 hasAnyTodayData = hasAnyTodayData,
                 personality = personality,
+                language = language,
+                humorEnabled = humorEnabled,
+                displayName = displayName,
+                streakDays = sparkStreak.currentStreak,
+                yesterdayMs = yesterdayMs,
+                lateNightHasData = lateNight.hasData,
                 nightcapUnlocked = sparkStreak.clearEveningsCount >= 7,
                 deltaVsYesterdayPct = deltaVsYesterdayPct,
+                reducedMotion = reducedMotion,
                 onOpenDisclaimer = { showDisclaimerDialog = true },
                 modifier = Modifier.mindScrollStaggerEnter(1, reducedMotion)
             )
@@ -565,7 +581,10 @@ private fun HomeMissingPermissionsCard(
                                 interactionSource = rowInteraction,
                                 indication = null,
                                 role = Role.Button,
-                                onClick = item.onEnable
+                                onClick = {
+                                    SoundEffects.play(SoundCue.TAP_PRIMARY)
+                                    item.onEnable()
+                                }
                             ),
                         shape = RoundedCornerShape(MindScrollRadii.lg),
                         color = MindScrollSurfaceElevated,
@@ -643,8 +662,15 @@ private fun HomeVisualHeroCard(
     setupComplete: Boolean,
     hasAnyTodayData: Boolean,
     personality: String,
+    language: String,
+    humorEnabled: Boolean,
+    displayName: String,
+    streakDays: Int,
+    yesterdayMs: Long,
+    lateNightHasData: Boolean,
     nightcapUnlocked: Boolean,
     deltaVsYesterdayPct: Int?,
+    reducedMotion: Boolean,
     onOpenDisclaimer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -746,7 +772,10 @@ private fun HomeVisualHeroCard(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenDisclaimer),
+                    .clickable(role = Role.Button) {
+                        SoundEffects.play(SoundCue.SHEET_OPEN)
+                        onOpenDisclaimer()
+                    },
                 shape = CircleShape,
                 color = MindScrollSurfaceElevated
             ) {
@@ -849,7 +878,86 @@ private fun HomeVisualHeroCard(
             }
         }
 
+        val activeBubbleLine = remember(
+            language,
+            personality,
+            humorEnabled,
+            setupComplete,
+            hasAnyTodayData,
+            usedMs,
+            targetMs,
+            lateNightHasData,
+            streakDays,
+            yesterdayMs,
+            dashboard.reelCount,
+            displayName,
+            pokeCount,
+            mss.band
+        ) {
+            if (pokeCount > 0) {
+                val expr = when (mss.band) {
+                    MssBand.CALM -> MindyExpression.HAPPY
+                    MssBand.MODERATE -> MindyExpression.CURIOUS
+                    MssBand.HIGH -> MindyExpression.SAD
+                    MssBand.UNAVAILABLE -> MindyExpression.CURIOUS
+                }
+                MindyReactions.pokeCaption(
+                    personality = personality,
+                    humorEnabled = humorEnabled,
+                    expression = expr,
+                    tapCount = pokeCount
+                )
+            } else {
+                MindyReactions.homeLine(
+                    language = language,
+                    personality = personality,
+                    humorEnabled = humorEnabled,
+                    setupComplete = setupComplete,
+                    hasAnyTodayData = hasAnyTodayData,
+                    usedMs = usedMs,
+                    targetMs = targetMs,
+                    lateNightHasData = lateNightHasData,
+                    streakDays = streakDays,
+                    yesterdayMs = yesterdayMs,
+                    reelCount = dashboard.reelCount,
+                    displayName = displayName
+                )
+            }
+        }
+
         Spacer(Modifier.height(MindScrollSpacing.sm))
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(MindScrollRadii.lg),
+            color = MindScrollSurfaceElevated,
+            border = BorderStroke(1.dp, bandColor.copy(alpha = 0.28f))
+        ) {
+            AnimatedContent(
+                targetState = activeBubbleLine,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    }
+                },
+                label = "homeMindyBubble"
+            ) { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MindScrollTextPrimary,
+                    modifier = Modifier.padding(
+                        horizontal = MindScrollSpacing.md,
+                        vertical = MindScrollSpacing.sm
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(MindScrollSpacing.xs))
 
         Text(
             text = "Tracks autopilot scrolling (0–100) — lower is calmer.",
@@ -919,7 +1027,10 @@ private fun MindScrollScoreInfoDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -966,7 +1077,12 @@ private fun MindScrollScoreInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -1358,7 +1474,12 @@ private fun HomeSevenDayChartCard(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(MindScrollRadii.default))
-                                .clickable(role = Role.Button) { selectedDayIndex = index },
+                                .clickable(role = Role.Button) {
+                                    if (selectedDayIndex != index) {
+                                        SoundEffects.play(SoundCue.TICK)
+                                    }
+                                    selectedDayIndex = index
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Bottom
                         ) {
@@ -1446,7 +1567,10 @@ private fun HomeSevenDayChartCard(
                     color = MindScrollAmber,
                     modifier = Modifier
                         .clip(RoundedCornerShape(MindScrollRadii.pill))
-                        .clickable(role = Role.Button, onClick = onDeepDive)
+                        .clickable(role = Role.Button) {
+                            SoundEffects.play(SoundCue.TAP_SOFT)
+                            onDeepDive()
+                        }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }

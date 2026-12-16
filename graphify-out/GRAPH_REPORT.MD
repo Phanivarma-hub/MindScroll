@@ -3914,3 +3914,320 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-15 15:40
+
+### Type
+BUG FIX
+
+### Change
+Fixed post-merge regressions that prevented reel counting, fast-scroll nudges, and activity recommendations from firing reliably:
+
+1. **Over-aggressive scroll pager filtering (`ScrollWatcherService.kt`):**
+   - `isFeedPagerScroll()` previously dropped any `TYPE_VIEW_SCROLLED` event with `(toIndex - fromIndex) > 1` or `hasHorizontal && !hasVertical`, which blocked `ReelTracker.onScroll()` on fast flings, multi-item `RecyclerView` layouts, and vertical pagers lacking explicit `ACTION_SCROLL_UP`/`DOWN` actions (freezing YouTube Shorts at reel #1 and starving Instagram scroll signals).
+   - Relaxed the span guard inside Reels mode (where `ReelTracker` already handles `MAX_SKIPPED_INDEX_ADVANCE = 5` and large jumps) and outside Reels mode up to `MAX_OUTSIDE_REELS_INDEX_SPAN = 5`, kept tall vertical pagers that expose generic `ACTION_SCROLL_FORWARD`/`BACKWARD` actions, lowered `MIN_PAGER_HEIGHT_FRACTION` to `0.35f`, and included `TYPE_SYSTEM` while `HealthState.overlayAttached.value` is true in `watchdogRunnable`'s `isOwnOverlay` check.
+2. **Single-shot 100 ms scroll settle & like-count fallback (`ReelTracker.kt`):**
+   - `SCROLL_SETTLE_CHECK_MS = 100L` ran only once, missing slower ViewPager2/RecyclerView flings (> 100 ms). Added a second settle follow-up check (`SCROLL_SETTLE_FOLLOWUP_MS = 240L`) when attempt 1 sees no transition, cancelled `pendingScrollCheck` when `onWindowChanged` confirms a transition, read the latest `lastSeqByPackage` inside `onWindowChanged`'s runnable, and added a root-tree fallback for `likeCountId` when `author` is inside `clips_media_component` but `likeCountId` sits outside it.
+3. **False-positive sub-frontier revisits (`ReelSessionHistory.kt`):**
+   - `VisitedReelHistory.isRevisit()` previously returned `true` unconditionally whenever `index < maxIndexReached`, turning brand-new unseen reels after an adapter index reset/jump into `isRevisit = true` (which suppressed `sessionCount`, `dailyReelCount`, nudges, and activity recommendations).
+   - Added `skippedIndices` tracking in `VisitedReelHistory` and updated `index < frontier` on `FORWARD` direction to return `true` only for previously skipped indices, previously seen keys/authors at that index, like-jitter matches, or blank-author entries.
+4. **Fast-scroll skip nudge rejection (`GuidanceCoordinator.kt`):**
+   - `showNudge()` rejected `reason == "fast-scroll-skip"` emitted by `ReelTracker.recordSkippedReel()` and reset `FastScrollNudgeDetector`. Allowed `"fast-scroll-skip"` alongside `"new-reel"` in `showNudge()`.
+5. **Unit test (`ReelSessionHistoryTest.kt`):**
+   - Added assertion verifying an unseen reel below frontier (not skipped) is not treated as a revisit.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelSessionHistory.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/reels/ReelSessionHistoryTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, unit test, or on-device runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and on-device Instagram Reels / YouTube Shorts verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ScrollWatcherService.isFeedPagerScroll` (`AccessibilityEvent.source` bounds/actions and `recycle()` cleanup) and `watchdogRunnable` (`isOwnOverlay` check), `ReelTracker` node reads/recycling, `ReelSessionHistory` revisit state, and `GuidanceCoordinator.showNudge` gating.
+- Identified risks: none introduced; no new permissions, network calls, Room schema/query changes, exports, or unvalidated intents were added.
+- Mitigations applied: `source` continues to be recycled in `finally`; `TYPE_SYSTEM` exemption in `isOwnOverlay` requires `rootPkg == this@ScrollWatcherService.packageName` and `HealthState.overlayAttached.value`; `showNudge` still requires `ReelTracker.inReelsMode.value && ReelTracker.screenOn.value && AppPrefs.collectionEnabled.value` and rejects non-reel exits (`screen-off`, `collection-off`, `foreground-change`, `mode-ids-missing`).
+- Remaining risks: Kotlin compilation, unit test results, and real-device behavior across Instagram Reels and YouTube Shorts remain unverified because execution/testing is user-owned.
+
+---
+
+## Execution — 2026-12-15 19:20
+
+### Type
+UPDATE / MODIFICATION & BUG FIX
+
+### Change
+Modified the floating reel count pill in `ReelOverlayController.kt` to remove tap-to-expand details, keep the pill always bright, and prevent side/shadow clipping during its pulse expand animation:
+
+- **Removed click-to-expand details (`ReelOverlayController.kt`)**: Removed `expanded`, `EXPANDED_DURATION_MS`, `LaunchedEffect(expanded)`, the `AnimatedVisibility(visible = expanded)` details text (`today · duration · skips`), unused `elapsedMs`/`skipCount` fields on `PillOverlayUiState`, and the `formatPillDuration` import. Tapping the pill no longer expands details; tapping while the long-press snooze menu is open still dismisses the menu.
+- **Removed inactivity dimming (`ReelOverlayController.kt`)**: Removed `IDLE_DIM_DELAY_MS`, `lastActivityMs`, `idleDimmed`, `LaunchedEffect(lastActivityMs, ...)`, `targetAlpha`/`pillAlpha`, and `graphicsLayer.alpha` dimming; updated `Surface` color from `PillCream.copy(alpha = 0.96f)` to `PillCream` (`1f`) and passed `playing = !reducedMotion || burstActive` and `vmi.setBoolean("dim", false)` to `MindScrollRiveAsset`.
+- **Fixed side clipping during expand animation (`ReelOverlayController.kt`)**: Wrapped `Column` in an outer `Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))` so the `WRAP_CONTENT` `WindowManager` window provides transparent buffer space around the pill for `pulseScale` (`1.045f` at 10-reel intervals), `shakeX` (`±6.dp`), and `shadowElevation = 6.dp` without clipping at window bounds; adjusted `addOverlay()` and `snapToNearestAnchor()` offsets to preserve visual screen-edge margins.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and on-device floating pill verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ReelOverlayController` `WindowManager.LayoutParams` (`FLAG_NOT_FOCUSABLE`, `FLAG_NOT_TOUCH_MODAL`, `windowType()`), `addOverlay()` / `updateWindowPosition()` / `snapToNearestAnchor()` bounds clamping, and `PillOverlayUiState` exposed fields.
+- Identified risks: none introduced; no new permissions, exports, Room queries, network surfaces, or sensitive data exposures were added (in fact `elapsedMs`/`skipCount` were removed from `PillOverlayUiState`, leaving only the integer `dailyCount`).
+- Mitigations applied: screen-bounds clamping in `addOverlay()`, `updateWindowPosition()`, and `snapToNearestAnchor()` accounts for the outer `Box` padding so the overlay window remains within screen bounds.
+- Remaining risks: Kotlin compilation and on-device visual/animation behavior across display densities remain unverified because execution/testing is user-owned.
+
+---
+
+## Execution — 2026-12-15 19:45
+
+### Type
+REMOVAL
+
+### Change
+Removed custom/other-app package addition, storage, and removal support completely across the data layer, ViewModel, and UI screens so MindScroll tracks only its built-in default packages (`com.google.android.youtube` and `com.instagram.android`):
+
+- **`data/WatchedApps.kt`**: Removed `KEY_CUSTOM`, `_custom`/`custom` `StateFlow`, `packageNameRegex`, `isDefaultPackage`, `allKnownPackages`, `addCustom`, `removeCustom`, and `isValidPackageName`; updated `init()` to intersect stored enabled packages strictly with `DEFAULT_PACKAGES` and purge any legacy `"custom"` preference key or non-default packages; guarded `toggle()` against non-default packages and updated `persist()`/`resetToDefaults()` to store only `KEY_ENABLED`.
+- **`ui/MindScrollViewModel.kt`**: Removed `customPackages`, `addCustomPackage()`, and `removeCustomPackage()`.
+- **`ui/screens/ProfileScreen.kt`**: Removed the `"+ Package"` / `"Close"` toggle, package input `OutlinedTextField`, `"Add"` button, error display, custom-package remove `IconButton`, `customPackages` collection, and unused `Close` / `IconButton` imports from `ProfileTrackedAppsButtonCard` and `ProfileScreen`; updated label text from `"Select apps or add a package"` to `"Select apps to track"`.
+- **`ui/screens/OnboardingScreen.kt`**: Removed the `"+ Add custom package"` / `"Hide custom package"` toggle, package input card, `customPackages` collection, and unused `AnimatedVisibility`/`expandVertically`/`shrinkVertically` imports from `WatchedAppsStep` and `OnboardingScreen`.
+- **`ui/screens/StatusScreen.kt`**: Removed the `"Custom package"` `OutlinedTextField`, `"Add"` button, custom-package remove `IconButton`, `customPackages` collection, and unused `Icons`/`Close`/`Button`/`Icon`/`IconButton`/`OutlinedTextField` imports; switched `watchedPackages` to `WatchedApps.DEFAULT_PACKAGES`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/data/WatchedApps.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/StatusScreen.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual verification across Onboarding, Profile, and Status screens).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `WatchedApps` SharedPreferences allow-list (`DEFAULT_PACKAGES` enforcement in `init()` and `toggle()`), `MindScrollViewModel`, `ProfileScreen.kt`, `OnboardingScreen.kt`, and `StatusScreen.kt`.
+- Identified risks: none introduced; removing arbitrary user-entered package strings reduces the package allow-list strictly to `WatchedApps.DEFAULT_PACKAGES` (`com.google.android.youtube`, `com.instagram.android`).
+- Mitigations applied: `WatchedApps.init()` actively removes any legacy `"custom"` key and drops non-default packages from `KEY_ENABLED`; `WatchedApps.toggle()` ignores any package not in `DEFAULT_PACKAGES`.
+- Remaining risks: Kotlin compilation and UI layout behavior remain unverified because execution/testing is user-owned.
+
+---
+
+## Execution — 2026-12-16 13:55
+
+### Type
+OTHER (Pull Request Merge & Integration)
+
+### Change
+Merged open GitHub Pull Request #9 (`Phanivarma-hub/personalBaseline`, commit `a4ff802` — "Personal Baseline and removed unnecessary complex terms") into `main` while preserving local uncommitted work:
+
+- Stashed local uncommitted changes on `main`, merged `origin/personalBaseline` with `--no-ff`, and restored the stashed local changes.
+- Resolved merge conflicts in `ProfileScreen.kt` (retained PR #9's removal of `ProfileTrackedAppsButtonCard` and `watchedEnabled`) and `graphify-out/GRAPH_REPORT.MD` (preserved both PR #9 entries and local `2026-12-15` entries).
+- Fixed an integration compile error in `data/MindScrollReadRepository.kt` line 297 where PR #9 called the removed `WatchedApps.allKnownPackages()`, replacing it with `WatchedApps.DEFAULT_PACKAGES`.
+- Verified `:app:assembleDebug` builds cleanly with zero errors after resolving a stale Gradle daemon file lock on `R.jar`.
+
+### Scope
+- `main` merge commit from `origin/personalBaseline` (PR #9)
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt` (conflict resolution)
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt` (`WatchedApps.DEFAULT_PACKAGES`)
+- `graphify-out/GRAPH_REPORT.MD` (preserved local entries + appended this entry)
+
+### Status
+Completed. `.\gradlew.bat assembleDebug --console=plain` succeeded (`BUILD SUCCESSFUL`).
+
+### Testing
+Unit tests, lint checks, and on-device runtime testing were not performed; testing is the user's responsibility (`.\gradlew.bat testDebugUnitTest --console=plain` and on-device verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `MindScrollReadRepository.kt` (`WatchedApps.DEFAULT_PACKAGES` allow-list), `ProfileScreen.kt` conflict resolution, and `git diff --check` (zero conflict markers).
+- Identified risks: none introduced; replacing `allKnownPackages()` with `DEFAULT_PACKAGES` preserves the strict two-app allow-list (`com.google.android.youtube`, `com.instagram.android`).
+- Remaining risks: runtime behavior and unit test execution remain unverified until tested by the user.
+
+---
+
+## Execution — 2026-12-16 14:10
+
+### Type
+NEW FEATURE (Kenney UI & Interface Sound Effects Integration)
+
+### Change
+Pulled `Calinou/kenney-ui-audio` and `Calinou/kenney-interface-sounds` (CC0) into a temporary directory outside the repo, curated and imported 17 lightweight `.wav` assets (`sfx_*.wav`) into `app/src/main/res/raw/`, cleaned up the temporary clones, and wired tactile audio feedback across MindScroll's consumer UI, Mindy interactions, floating reel pill, nudges, activity recommendations, and rewards:
+
+- **Audio Engine & Preference (`util/SoundEffects.kt`, `util/AppPrefs.kt`, `MindScrollApp.kt`, `ui/MindScrollViewModel.kt`):**
+  - Added `SoundCue` (17 semantic cues with tuned base volumes, priorities, and per-cue debounce intervals) and `SoundEffects` backed by `android.media.SoundPool` (`USAGE_ASSISTANCE_SONIFICATION` / `CONTENT_TYPE_SONIFICATION`, initialized in `MindScrollApp.onCreate()`).
+  - Enforces `AppPrefs.soundEffectsEnabled` (default `true`, persisted in `AppPrefs` as `sound_effects_enabled`), checks system `AudioManager` ringer mode (`RINGER_MODE_NORMAL`), system stream mute/volume, and `NotificationManager` DND filters (`INTERRUPTION_FILTER_NONE` / `INTERRUPTION_FILTER_ALARMS`), debounces rapid triggers via `AtomicLongArray`, tracks loaded sample IDs via `OnLoadCompleteListener`, and fails silently on load/play errors.
+  - Exposed `soundEffectsEnabled` and `setSoundEffectsEnabled()` on `MindScrollViewModel`.
+- **Shared Design System & Navigation (`ui/designsystem/MindScrollComponents.kt`, `MindyMascot.kt`, `SleepSchedulePicker.kt`, `ui/MindScrollRoot.kt`):**
+  - Added optional `soundCue` parameters (with sensible defaults) to `MindScrollCard`, `MindScrollPrimaryButton`, `MindScrollSecondaryButton`, `MindScrollChip`, and `MindScrollSegmentedPill`; wired `MindScrollExpandableSection` (`TOGGLE_ON`/`TOGGLE_OFF`) and `MindScrollConfirmDialog` (`SHEET_OPEN`/`ALERT_SOFT`, `CONFIRM`, `BACK`).
+  - Wired `MindyMascot` and `MindyCoreView` taps to `SoundCue.MINDY_POKE`, `MainNavigationBar` tab switches to `SoundCue.TAB_SELECT`, and `SleepScheduleEditor` / `SleepTimePickerDialog` tiles, steppers, Save, and Cancel to `SHEET_OPEN`, `TICK`, `CONFIRM`, and `BACK`.
+- **Consumer Screens & Profile Toggle (`ui/screens/*`):**
+  - Added the `"Sound effects"` switch in `ProfileScreen.kt`'s `App behavior` card (playing immediate transition feedback via `SoundEffects.playSoundSettingChanged`) and wired `ProfileSwitchRow`, nickname edit/save, mood dialog, and Mindy logout dialogs.
+  - Wired `HomeScreen.kt` (permission rows, score info dialog, 7-day bar taps, deep-dive link), `TrendsScreen.kt` (graph info dialog, chart scrub ticks, expand toggle, multi-day bars, session cards), `GoalsScreen.kt` (streak pill, 15-min/hour slider snap ticks, evening boundary celebration card), `PersonalBaselineDetailScreen.kt` (back chip, reduction radio options, timeline bar taps, day-list toggle, manage dialogs), `OnboardingScreen.kt` (back/skip/privacy dialog, option cards, consent checkbox, completion celebration), `PrivacyCenterScreen.kt` (back, permission rows, destructive trigger), `SessionDetailScreen.kt` (back chip), `RewardScreen.kt` (`CELEBRATE` on reveal + `CONFIRM`), `WeeklyRecapSheet.kt` (`SHEET_OPEN`, `TAB_SELECT`, `BACK`, `CONFIRM`), and `StreakWeekSheet.kt` (`SHEET_CLOSE`).
+  - Left the 7 Developer Diagnostics screens untouched aside from shared `DevDiagnosticsBar` back chip feedback.
+- **Overlays (`overlay/GuidanceCardController.kt`, `overlay/ReelOverlayController.kt`):**
+  - `GuidanceCardController`: plays `NUDGE_APPEAR` when the pause nudge opens (after audio focus request), `NUDGE_READY` when the 10-second dismiss timer unlocks, `BACK` on nudge dismiss, `RECOMMENDATION_APPEAR` when the Activity Recommendation sheet opens, `SHEET_OPEN`/`SHEET_CLOSE` on expand/collapse transitions, `MINDY_POKE` on Mindy halo tap, `CONFIRM` on `"Do it"`, `BACK` on `"Not now"`/swipe dismiss, and `CELEBRATE` on break completion/`"I did it"`.
+  - `ReelOverlayController`: plays gentle `TICK` on daily reel count increments, `CHIP_SELECT` on 5-reel milestones, `NUDGE_APPEAR` on 10-reel milestones, `ALERT_SOFT` on fast-scroll bursts, `SHEET_OPEN` on snooze menu open, `CONFIRM` on `"Snooze 15m"`, and `BACK` on `"Hide today"`.
+
+### Scope
+- `app/src/main/res/raw/sfx_*.wav` (17 new CC0 Kenney audio files)
+- `app/src/main/java/com/dynobyte/mindscroll/util/SoundEffects.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/MindScrollApp.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollRoot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindScrollComponents.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyMascot.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/SleepSchedulePicker.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/TrendsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/GoalsScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PersonalBaselineDetailScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/PrivacyCenterScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/SessionDetailScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/RewardScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/WeeklyRecapSheet.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/StreakWeekSheet.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and on-device audio/UI/overlay verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `SoundEffects.kt` (`SoundPool`, `AudioManager`, `NotificationManager`, `AtomicLongArray` debouncing, exception handling), `AppPrefs.kt` (`MODE_PRIVATE` SharedPreferences `sound_effects_enabled`), `res/raw/sfx_*.wav` provenance (both upstream Kenney repositories verified CC0 `LICENSE.txt` with zero executable/script payloads), and overlay/UI call sites.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, exported components, or sensitive data logging were added.
+- Mitigations applied: `SoundEffects` never logs user activity or media state, swallows transient `SoundPool`/`AudioManager` failures safely, respects system silent/vibrate/DND modes and the in-app toggle, and debounces rapid playback to prevent audio-thread flooding.
+- Remaining risks: Kotlin compilation, `SoundPool` decoding and perceived loudness balance on physical hardware, and Reels/Shorts coexistence behavior remain unverified until built and tested by the user.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Temporary clones of `kenney-ui-audio` and `kenney-interface-sounds` were removed after copying the 17 curated `.wav` files into `res/raw/`.
+
+
+---
+
+## Execution — 2026-12-16 14:10
+
+### Type
+BUG FIX
+
+### Change
+Fixed the floating Mindy overlay pill resetting its mood and milestone animation back to `0` (`CHILL`) every time Instagram is reopened after a session gap or service restart:
+
+- **`util/AppPrefs.kt`**: Added `KEY_DAILY_BREAK_BASELINE` (`dailyBreakBaseline` `StateFlow<Int>`) and `setDailyBreakBaseline(baselineCount, todayKey)`, and updated `syncDailyReelDate(todayKey)` and `resetAll()` so the daily break baseline is persisted for the current calendar day and resets to `0` at midnight alongside `dailyReelCount`.
+- **`overlay/ReelOverlayController.kt`**: Switched `effectiveCount` in `reconcile(...)` from in-memory `stats.sessionCount` to persisted `dailyCount` minus `AppPrefs.dailyBreakBaseline` (collected in `busFlow`), so Mindy's `mood` (`computeContinuousMood`) and `effectiveMoodCount` (`atTenMilestone` pulse) remain persistent throughout the day across Instagram closes/reopens.
+- **`overlay/GuidanceCardController.kt` & `overlay/MindyOverlayBus.kt`**: Updated `onBreakFinished` to pass `AppPrefs.syncDailyReelDate()` instead of `ReelTracker.stats.value.sessionCount`, and updated `MindyOverlayBus.emitBreakCompletedAt` to persist the baseline via `AppPrefs.setDailyBreakBaseline(...)`.
+- **`reels/ReelTracker.kt`**: Removed `MindyOverlayBus.resetSessionBaseline()` calls from `startSession()` and `resetSession()` (and removed the unused `MindyOverlayBus` import) so new or reset sessions do not wipe the day's Mindy mood baseline.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/ReelOverlayController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/MindyOverlayBus.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/reels/ReelTracker.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and on-device verification by opening Instagram, scrolling reels, closing Instagram for >60s, and reopening Instagram).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `AppPrefs.dailyBreakBaseline` (`MODE_PRIVATE` SharedPreferences, `coerceAtLeast(0)` clamping, `@Synchronized` date rollover), `ReelOverlayController.reconcile` (`(dailyCount - bus.breakBaseline).coerceAtLeast(0)`), `GuidanceCardController` (`onBreakFinished`), `MindyOverlayBus`, and `ReelTracker`.
+- Identified risks: none introduced; no new permissions, exports, Room queries, network surfaces, or sensitive data exposures were added.
+- Mitigations applied: non-negative clamping on `dailyCount`, `breakBaseline`, and `effectiveCount`; midnight rollover resets both `dailyReelCount` and `dailyBreakBaseline` atomically under `@Synchronized`.
+- Remaining risks: Kotlin compilation and on-device runtime behavior across Instagram sessions and midnight rollover remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-16 14:28
+
+### Type
+FEATURE ADDITION / UPDATE
+
+### Change
+Integrated all custom Nudge (10 moments) and Home screen (10 states) copy across English, English + Hinglish, Hindi, and Telugu (Tenglish), enforced Gentle / Balanced / Proactive pace rules, removed Tamil support, aligned the rapid-skip pause countdown to 5 seconds, and restored the Mindy speech bubble on the Home hero card:
+
+- **Removed Tamil & Added Telugu Copy Support (`util/AppPrefs.kt`, `ui/screens/ProfileScreen.kt`, `ui/screens/OnboardingScreen.kt`, `ui/designsystem/MindyStrings.kt`)**:
+  - Removed `"Tamil"` from `ProfileLanguageOptions`, `LanguageOptions`, and `OnboardingScreen`'s welcome promise pill (`"EN · Hinglish · HI · TE"`), and normalized any legacy stored `"Tamil"` preference to `"English"` in `AppPrefs.init()`.
+  - Added `Lang.TE` across `MindyStrings` (`breakEyebrow`, `breakDoIt`, `breakNotNow`, `breakIDidIt`, `breakTimerTitle`, `breakReason`, `rewardHeadline`, `brokenStreakMessage`, `tonePreviewSample`, `rewardContinue`, `rewardTapToSkip`, `rewardSparkChip`, `rewardReclaimedChip`, `rewardSecondaryStatChip`, `breakExpandAction`, `breakSessionLabel`, `breakDragCue`).
+- **Custom Copy Catalog & Pace Engine (`decide/MindyCopyCatalog.kt`)**:
+  - Created `MindyCopyCatalog`, `MindyLanguage`, `MindyTone`, `NudgePace`, `NudgeMoment`, and `HomeCopyState` containing all 240 custom lines (4 languages × 3 tones × 10 nudge moments + 10 home states), placeholder resolution (`{n}`, `{name}`, `{time}`, `{m}`, `{b}`), `Playful humor = false` Minimal fallback, and Pace rules (`Gentle`: 15-reel break cadence, moments `{2,5,6,9,10}`, 20-reel `"Not now"` backoff, Gentle prefix on moments 2/4/5; `Balanced`: 10-reel cadence, moments `{1..7,9,10}`, 10-reel backoff, as-written copy; `Proactive`: 7-reel cadence, all 10 moments, 5-reel backoff, Proactive suffix on moments 2/4/5).
+- **Pace-Driven Nudges & Break Triggers (`decide/ActivityRecommender.kt`, `decide/GuidanceCoordinator.kt`, `decide/FastScrollNudgeDetector.kt`, `data/MindScrollReadRepository.kt`)**:
+  - Updated `ActivityRecommender.ingest` and `resolveCard` to support dynamic pace cadences (`15/10/7`) and `"Not now"` backoffs (`20/10/5`) while preserving default `REELS_PER_ACTIVITY = 10`.
+  - Updated `GuidanceCoordinator` to gate rapid-skip nudges (`NudgeMoment.RAPID_SKIPS`) by pace, localize Moment 3 copy, fire Moments 1 (`10` reels), 4 (`20` reels), 5 (`30+` reels), 6 (bedtime window via `isEpochInSleepWindow`), 7 (`80–99%` daily target), 8 (`>100%` daily target), 9 (return from completed break with `+{m} min`), and 10 (`"Not now"` tapped with dynamic `{b}` backoff) via compact non-blocking toasts.
+  - Updated `FastScrollNudgeDetector.CARD_MESSAGE` fallback to 5 seconds.
+- **5-Second Pause, Break Opener & Toast Overlay (`overlay/GuidanceCardController.kt`, `collectors/ScrollWatcherService.kt`)**:
+  - Set `NUDGE_WAIT_SECONDS = 5` / `NUDGE_WAIT_DURATION_MS = 5_000L` in `GuidanceCardController`.
+  - Added `NudgeMoment.BREAK_OFFER` opener line to `BreakSuggestionSheetOverlay`.
+  - Added non-blocking `showToastNudge` / `hideToast` (`toastView`, separate from blocking `isShowing` so `ScrollWatcherService` keeps counting reels and `isOwnOverlay` recognizes active toasts).
+- **Home Screen Speech Bubble (`ui/designsystem/MindyReactions.kt`, `ui/screens/HomeScreen.kt`)**:
+  - Updated `MindyReactions.homeLine` to resolve the 10 Home states via `MindyCopyCatalog.resolveHomeState` and restored the `AnimatedContent` Mindy speech bubble inside `HomeVisualHeroCard`.
+- **Unit Tests (`test/.../decide/MindyCopyAndPaceTest.kt`, `test/.../overlay/BreakCardHelperTest.kt`)**:
+  - Added tests covering all 240 custom lines, placeholder resolution, Pace rules/affixes, `humorEnabled` fallback, `Tamil` fallback, `ActivityRecommender` cadence/backoff, and all 10 Home states.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/util/AppPrefs.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/ProfileScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/OnboardingScreen.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/MindyCopyCatalog.kt` (new)
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/FastScrollNudgeDetector.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/data/MindScrollReadRepository.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/collectors/ScrollWatcherService.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyReactions.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/screens/HomeScreen.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/overlay/BreakCardHelperTest.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/decide/MindyCopyAndPaceTest.kt` (new)
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and on-device verification across Home, Profile, Onboarding, Break Sheet, 5s pause Nudge, and floating toast nudges).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `AppPrefs.init()` language migration (`MODE_PRIVATE`), `MindyCopyCatalog` placeholder formatting (`displayName` sanitized/escaped as plain UI text only, no HTML/script evaluation), `GuidanceCardController` `toastView` window flags (`FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL`, `windowType()`), `ScrollWatcherService` `isOwnOverlay` check (`isToastShowing`), `GuidanceCoordinator` `todayWatchedDurationMs` (`Dispatchers.IO`, `isWatched` filter, no raw captions/OCR exposed), and `ActivityRecommender` snapshot deserialization (`nextThresholdReels` nullable + clamped `>= 1`).
+- Identified risks: none introduced; no new Android permissions, network endpoints, exported components, Room schema changes, or sensitive data logging were added.
+- Mitigations applied: `toastView` is non-focusable and auto-dismisses + hides on `state-lost`; `nextThresholdReels` and `reclaimedMinutes` are clamped to positive integers; legacy `"Tamil"` prefs reset safely to `"English"`.
+- Remaining risks: Kotlin compilation, Compose text wrapping across languages/Devanagari script/screen widths, and live Reels trigger behavior remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Telugu Gentle/Proactive affixes (`"Aaramga — "` and `" Ippude 5 min, phone kindha pettu."`) were inferred in Tenglish to match the Hinglish affix pattern since no Telugu affix row was specified.

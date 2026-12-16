@@ -79,6 +79,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurface
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
 import com.dynobyte.mindscroll.util.Permissions
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -160,7 +162,10 @@ fun PrivacyCenterScreen(
                             indication = null,
                             role = Role.Button,
                             onClickLabel = "Back to Profile",
-                            onClick = onBack
+                            onClick = {
+                                SoundEffects.play(SoundCue.BACK)
+                                onBack()
+                            }
                         ),
                     shape = CircleShape,
                     color = MindScrollSurface,
@@ -392,6 +397,7 @@ fun PrivacyCenterScreen(
 
                 MindScrollPrimaryButton(
                     text = "Delete all usage data",
+                    soundCue = SoundCue.ALERT_SOFT,
                     onClick = { showDeleteDataDialog = true },
                     containerColor = MindScrollCoral,
                     contentColor = MindScrollOnCoral,
@@ -450,7 +456,10 @@ private fun PrivacyPermissionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                SoundEffects.play(SoundCue.TAP_PRIMARY)
+                onClick()
+            }
             .padding(MindScrollSpacing.md),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

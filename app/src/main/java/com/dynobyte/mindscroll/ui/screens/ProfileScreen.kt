@@ -110,6 +110,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevated
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceHighest
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 
 private val ProfilePersonalityOptions = listOf("Supportive", "Sarcastic", "Minimal")
 private val ProfileFrequencyOptions = listOf("Gentle", "Balanced", "Proactive")
@@ -117,8 +119,7 @@ private val ProfileLanguageOptions = listOf(
     "English",
     "English + Hinglish",
     "Hindi",
-    "Telugu",
-    "Tamil"
+    "Telugu"
 )
 
 data class DevScreenEntry(
@@ -190,6 +191,7 @@ fun ProfileScreen(
     val humorEnabled by viewModel.humorEnabled.collectAsStateWithLifecycle()
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
     val takeHomeOnBreak by viewModel.takeHomeOnBreakStart.collectAsStateWithLifecycle()
+    val soundEffectsEnabled by viewModel.soundEffectsEnabled.collectAsStateWithLifecycle()
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val logoutBusy by viewModel.logoutInProgress.collectAsStateWithLifecycle()
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
@@ -274,8 +276,12 @@ fun ProfileScreen(
     }
 
     if (showMoodSheet) {
+        LaunchedEffect(Unit) { SoundEffects.play(SoundCue.SHEET_OPEN) }
         AlertDialog(
-            onDismissRequest = { showMoodSheet = false },
+            onDismissRequest = {
+                SoundEffects.play(SoundCue.BACK)
+                showMoodSheet = false
+            },
             containerColor = MindScrollSurfaceElevated,
             titleContentColor = MindScrollTextPrimary,
             textContentColor = MindScrollTextSecondary,
@@ -292,7 +298,12 @@ fun ProfileScreen(
                 Text(moodReasonText, style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
-                TextButton(onClick = { showMoodSheet = false }) {
+                TextButton(
+                    onClick = {
+                        SoundEffects.play(SoundCue.BACK)
+                        showMoodSheet = false
+                    }
+                ) {
                     Text("Got it", color = MindScrollAmber, style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -404,7 +415,12 @@ fun ProfileScreen(
                             }
                         }
 
-                        TextButton(onClick = { editingNickname = !editingNickname }) {
+                        TextButton(
+                            onClick = {
+                                SoundEffects.play(SoundCue.TAP_SOFT)
+                                editingNickname = !editingNickname
+                            }
+                        ) {
                             Text(
                                 text = if (editingNickname) "Done" else "Edit",
                                 style = MaterialTheme.typography.labelMedium,
@@ -441,6 +457,7 @@ fun ProfileScreen(
                                 )
                                 MindScrollSecondaryButton(
                                     text = "Save",
+                                    soundCue = SoundCue.CONFIRM,
                                     onClick = {
                                         viewModel.setUserDisplayName(nameDraft)
                                         nameSavedMessage = "Saved locally"
@@ -586,6 +603,18 @@ fun ProfileScreen(
                                 checked = takeHomeOnBreak,
                                 onCheckedChange = viewModel::setTakeHomeOnBreakStart
                             )
+                            HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
+                            ProfileSwitchRow(
+                                title = "Sound effects",
+                                subtitle = "Play tactile sounds for taps, nudges & rewards",
+                                checked = soundEffectsEnabled,
+                                playDefaultCue = false,
+                                onCheckedChange = { enabled ->
+                                    if (!enabled) SoundEffects.playSoundSettingChanged(false)
+                                    viewModel.setSoundEffectsEnabled(enabled)
+                                    if (enabled) SoundEffects.playSoundSettingChanged(true)
+                                }
+                            )
                         }
                     }
                 }
@@ -620,7 +649,10 @@ fun ProfileScreen(
                                 interactionSource = privacyInteraction,
                                 indication = null,
                                 role = Role.Button,
-                                onClick = onOpenPrivacyCenter
+                                onClick = {
+                                    SoundEffects.play(SoundCue.TAP_SOFT)
+                                    onOpenPrivacyCenter()
+                                }
                             ),
                         shape = RoundedCornerShape(MindScrollRadii.xl),
                         color = MindScrollLimeContainer,
@@ -695,7 +727,12 @@ fun ProfileScreen(
                                     color = MindScrollTextSecondary
                                 )
                             }
-                            TextButton(onClick = { privacyExpanded = !privacyExpanded }) {
+                            TextButton(
+                                onClick = {
+                                    SoundEffects.play(if (privacyExpanded) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON)
+                                    privacyExpanded = !privacyExpanded
+                                }
+                            ) {
                                 Text(
                                     text = if (privacyExpanded) "Less" else "Manage",
                                     style = MaterialTheme.typography.labelMedium,
@@ -746,6 +783,7 @@ fun ProfileScreen(
                         enabled = !logoutBusy,
                         borderColor = MindScrollCoral.copy(alpha = 0.7f),
                         contentColor = MindScrollCoral,
+                        soundCue = SoundCue.ALERT_SOFT,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -882,6 +920,7 @@ private fun MindyLogoutStepOneDialog(
                     onClick = onStayWithMindy,
                     containerColor = MindScrollLime,
                     contentColor = MindScrollOnLime,
+                    soundCue = SoundCue.CELEBRATE,
                     modifier = Modifier.fillMaxWidth()
                 )
                 MindScrollSecondaryButton(
@@ -889,6 +928,7 @@ private fun MindyLogoutStepOneDialog(
                     onClick = onGoBackToDoomscroll,
                     borderColor = MindScrollCoral.copy(alpha = 0.6f),
                     contentColor = MindScrollCoral,
+                    soundCue = SoundCue.ALERT_SOFT,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -952,6 +992,7 @@ private fun MindyLogoutScoldDialog(
                     onClick = onRegretAndStay,
                     containerColor = MindScrollAmber,
                     contentColor = MindScrollOnAmber,
+                    soundCue = SoundCue.CELEBRATE,
                     modifier = Modifier.fillMaxWidth()
                 )
                 MindScrollSecondaryButton(
@@ -959,6 +1000,7 @@ private fun MindyLogoutScoldDialog(
                     onClick = onConfirmAbandon,
                     borderColor = MindScrollCoral,
                     contentColor = MindScrollCoral,
+                    soundCue = SoundCue.ALERT_SOFT,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1141,6 +1183,7 @@ private fun ProfileMindyStyleCard(
             Switch(
                 checked = humorEnabled,
                 onCheckedChange = { enabled ->
+                    SoundEffects.play(if (enabled) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
                     onToggleHumor(enabled)
                     previewTick++
                 },
@@ -1161,6 +1204,7 @@ private fun ProfileSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    playDefaultCue: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -1189,7 +1233,12 @@ private fun ProfileSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                if (playDefaultCue) {
+                    SoundEffects.play(if (next) SoundCue.TOGGLE_ON else SoundCue.TOGGLE_OFF)
+                }
+                onCheckedChange(next)
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MindScrollOnAmber,
                 checkedTrackColor = MindScrollAmber,

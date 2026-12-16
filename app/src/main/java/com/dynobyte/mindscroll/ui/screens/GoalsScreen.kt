@@ -83,6 +83,8 @@ import com.dynobyte.mindscroll.ui.designsystem.drawSparkFourPoint
 import com.dynobyte.mindscroll.ui.designsystem.formatScheduleClock
 import com.dynobyte.mindscroll.ui.designsystem.mindScrollStaggerEnter
 import com.dynobyte.mindscroll.ui.designsystem.personaCodeFor
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 import com.dynobyte.mindscroll.ui.designsystem.rememberReducedMotion
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmber
 import com.dynobyte.mindscroll.ui.theme.MindScrollAmberContainer
@@ -191,7 +193,10 @@ fun GoalsScreen(
                     color = if (sparkStreak.currentStreak > 0) MindScrollAmberContainer else MindScrollLimeContainer,
                     modifier = Modifier
                         .clip(RoundedCornerShape(MindScrollRadii.pill))
-                        .clickable(role = Role.Button) { showStreakSheet = true }
+                        .clickable(role = Role.Button) {
+                            SoundEffects.play(SoundCue.SHEET_OPEN)
+                            showStreakSheet = true
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(
@@ -511,6 +516,9 @@ private fun GoalLimitsHeroCard(
                 val snapped = ((raw / 15f).roundToInt() * 15).coerceIn(30, 300)
                 if (snapped != targetMinutes) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    SoundEffects.play(
+                        cue = if (snapped % 60 == 0) SoundCue.CHIP_SELECT else SoundCue.TICK
+                    )
                     onChangeMinutes(snapped)
                     if (snapped % 60 == 0) reactionTick++
                 }
@@ -861,6 +869,7 @@ private fun GoalMilestoneCard(
         MindScrollCard(
             shape = RoundedCornerShape(MindScrollRadii.xl),
             borderColor = badgeColor.copy(alpha = 0.45f),
+            soundCue = SoundCue.CELEBRATE,
             onClick = if (boundaryIntact) {
                 { confettiTick++ }
             } else {

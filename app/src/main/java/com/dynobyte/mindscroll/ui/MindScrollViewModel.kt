@@ -395,6 +395,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     val collectionEnabled: StateFlow<Boolean> = AppPrefs.collectionEnabled
     val overlayEnabled: StateFlow<Boolean> = AppPrefs.overlayEnabled
     val takeHomeOnBreakStart: StateFlow<Boolean> = AppPrefs.takeHomeOnBreakStart
+    val soundEffectsEnabled: StateFlow<Boolean> = AppPrefs.soundEffectsEnabled
     val overlayDetailed: StateFlow<Boolean> = AppPrefs.overlayDetailed
     val overlayUseSystemWindow: StateFlow<Boolean> = AppPrefs.overlayUseSystemWindow
     val overlayShowAlways: StateFlow<Boolean> = AppPrefs.overlayShowAlways
@@ -586,7 +587,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
     )
 
     val watchedEnabled: StateFlow<Set<String>> = WatchedApps.enabled
-    val customPackages: StateFlow<Set<String>> = WatchedApps.custom
 
     val counters: StateFlow<com.dynobyte.mindscroll.debug.CounterSnapshot> = Counters.state
     val foreground: StateFlow<com.dynobyte.mindscroll.collectors.ForegroundInfo?> =
@@ -765,6 +765,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         DebugLog.i("MS_UI", "Take home on break start=${enabled}")
     }
 
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        AppPrefs.setSoundEffectsEnabled(enabled)
+        DebugLog.i("MS_UI", "Sound effects ${if (enabled) "enabled" else "disabled"}")
+    }
+
     fun toggleWatched(packageName: String) {
         WatchedApps.toggle(packageName)
         WidgetUpdateDispatcher.refreshAll(app)
@@ -772,26 +777,6 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
             "MS_UI",
             "Watched app $packageName -> ${WatchedApps.isWatched(packageName)}"
         )
-    }
-
-    fun addCustomPackage(packageName: String): String? {
-        val trimmed = packageName.trim()
-        if (!WatchedApps.isValidPackageName(trimmed)) {
-            return "Invalid package name (expected e.g. com.example.app)"
-        }
-        if (trimmed == app.packageName) {
-            return "MindScroll itself is never captured"
-        }
-        if (!WatchedApps.addCustom(trimmed)) {
-            return "Package is already in the list"
-        }
-        DebugLog.i("MS_UI", "Added custom watched package $trimmed")
-        return null
-    }
-
-    fun removeCustomPackage(packageName: String) {
-        WatchedApps.removeCustom(packageName)
-        DebugLog.i("MS_UI", "Removed custom watched package $packageName")
     }
 
     fun refreshCounters() {

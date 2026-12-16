@@ -45,7 +45,7 @@ class BreakCardHelperTest {
     @Test
     fun rewardHeadlines_existForAllTonesAndLanguages() {
         val tones = listOf("Supportive", "Sarcastic", "Minimal")
-        val langs = listOf("English", "English + Hinglish", "Hindi")
+        val langs = listOf("English", "English + Hinglish", "Hindi", "Telugu")
         for (lang in langs) {
             for (tone in tones) {
                 for (kind in 0..5) {

@@ -87,6 +87,8 @@ import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceElevatedLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollSurfaceLip
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextPrimary
 import com.dynobyte.mindscroll.ui.theme.MindScrollTextSecondary
+import com.dynobyte.mindscroll.util.SoundCue
+import com.dynobyte.mindscroll.util.SoundEffects
 
 private fun defaultLipColor(containerColor: Color): Color = when (containerColor) {
     MindScrollAmber -> MindScrollAmberLip
@@ -109,6 +111,7 @@ fun MindScrollCard(
     contentPadding: PaddingValues = PaddingValues(MindScrollSpacing.lg),
     lipHeight: Dp = 3.dp,
     lipColor: Color = if (elevated) MindScrollSurfaceElevatedLip else MindScrollSurfaceLip,
+    soundCue: SoundCue? = SoundCue.TAP_SOFT,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val containerColor = if (elevated) MindScrollSurfaceElevated else MindScrollSurface
@@ -138,7 +141,10 @@ fun MindScrollCard(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    if (soundCue != null) SoundEffects.play(soundCue)
+                    onClick()
+                }
             )
     } else {
         modifier.fillMaxWidth()
@@ -197,7 +203,8 @@ fun MindScrollPrimaryButton(
     containerColor: Color = MindScrollAmber,
     contentColor: Color = MindScrollOnAmber,
     lipHeight: Dp = MindScrollSpacing.lip,
-    lipColor: Color? = null
+    lipColor: Color? = null,
+    soundCue: SoundCue? = SoundCue.TAP_PRIMARY
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val reducedMotion = rememberReducedMotion()
@@ -237,7 +244,10 @@ fun MindScrollPrimaryButton(
                 indication = null,
                 enabled = isEnabled,
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    if (soundCue != null) SoundEffects.play(soundCue)
+                    onClick()
+                }
             )
             .padding(
                 top = pressOffset,
@@ -292,7 +302,8 @@ fun MindScrollSecondaryButton(
     borderColor: Color = MindScrollBorder,
     contentColor: Color = MindScrollTextPrimary,
     lipHeight: Dp = 3.dp,
-    lipColor: Color = MindScrollSurfaceLip
+    lipColor: Color = MindScrollSurfaceLip,
+    soundCue: SoundCue? = SoundCue.TAP_SOFT
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val reducedMotion = rememberReducedMotion()
@@ -324,7 +335,10 @@ fun MindScrollSecondaryButton(
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick
+                onClick = {
+                    if (soundCue != null) SoundEffects.play(soundCue)
+                    onClick()
+                }
             )
             .padding(
                 top = pressOffset,
@@ -365,7 +379,8 @@ fun MindScrollChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = MindScrollAmber,
-    popOnSelect: Boolean = true
+    popOnSelect: Boolean = true,
+    soundCue: SoundCue? = SoundCue.CHIP_SELECT
 ) {
     val shape = RoundedCornerShape(MindScrollRadii.pill)
     val bgColor = if (selected) accentColor.copy(alpha = 0.2f) else MindScrollSurfaceElevated
@@ -396,7 +411,10 @@ fun MindScrollChip(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Checkbox,
-                onClick = onClick
+                onClick = {
+                    if (soundCue != null) SoundEffects.play(soundCue)
+                    onClick()
+                }
             ),
         shape = shape,
         color = bgColor,
@@ -602,7 +620,8 @@ fun MindScrollSegmentedPill(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = MindScrollAmber,
-    activeContentColor: Color = MindScrollOnAmber
+    activeContentColor: Color = MindScrollOnAmber,
+    soundCue: SoundCue? = SoundCue.TAB_SELECT
 ) {
     if (options.isEmpty()) return
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
@@ -654,7 +673,12 @@ fun MindScrollSegmentedPill(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 role = Role.Tab,
-                                onClick = { onSelect(index) }
+                                onClick = {
+                                    if (!selected && soundCue != null) {
+                                        SoundEffects.play(soundCue)
+                                    }
+                                    onSelect(index)
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -699,7 +723,10 @@ fun MindScrollExpandableSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MindScrollRadii.default))
-                .clickable(role = Role.Button, onClick = onToggle)
+                .clickable(role = Role.Button) {
+                    SoundEffects.play(if (expanded) SoundCue.TOGGLE_OFF else SoundCue.TOGGLE_ON)
+                    onToggle()
+                }
                 .padding(vertical = MindScrollSpacing.xxs),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -855,8 +882,14 @@ fun MindScrollConfirmDialog(
     dismissLabel: String = "Cancel",
     destructive: Boolean = false
 ) {
+    LaunchedEffect(Unit) {
+        SoundEffects.play(if (destructive) SoundCue.ALERT_SOFT else SoundCue.SHEET_OPEN)
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            SoundEffects.play(SoundCue.BACK)
+            onDismiss()
+        },
         containerColor = MindScrollSurfaceElevated,
         titleContentColor = MindScrollTextPrimary,
         textContentColor = MindScrollTextSecondary,
@@ -867,7 +900,12 @@ fun MindScrollConfirmDialog(
             Text(message, style = MaterialTheme.typography.bodyMedium)
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(if (destructive) SoundCue.ALERT_SOFT else SoundCue.CONFIRM)
+                    onConfirm()
+                }
+            ) {
                 Text(
                     text = confirmLabel,
                     color = if (destructive) MindScrollCoral else MindScrollAmber,
@@ -876,7 +914,12 @@ fun MindScrollConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    SoundEffects.play(SoundCue.BACK)
+                    onDismiss()
+                }
+            ) {
                 Text(
                     text = dismissLabel,
                     color = MindScrollTextSecondary,

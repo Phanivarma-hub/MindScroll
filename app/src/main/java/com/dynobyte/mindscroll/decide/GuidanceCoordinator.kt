@@ -1,8 +1,11 @@
 package com.dynobyte.mindscroll.decide
 
+import android.os.SystemClock
+import com.dynobyte.mindscroll.collectors.UsageCollector
 import com.dynobyte.mindscroll.data.NudgeEventEntity
 import com.dynobyte.mindscroll.data.Repository
 import com.dynobyte.mindscroll.data.WatchedApps
+import com.dynobyte.mindscroll.data.isEpochInSleepWindow
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.learn.ModelTrainer
 import com.dynobyte.mindscroll.overlay.GuidanceCardController
@@ -16,6 +19,8 @@ import com.dynobyte.mindscroll.understand.DigestBuilder
 import com.dynobyte.mindscroll.understand.FillerScorer
 import com.dynobyte.mindscroll.understand.ReelDigest
 import com.dynobyte.mindscroll.util.AppPrefs
+import com.dynobyte.mindscroll.util.TimeFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -92,6 +97,18 @@ class GuidanceCoordinator(
     @Volatile
     private var active: ActiveCard? = null
 
+    private var currentPaceSessionId = 0L
+    private val shownMomentsThisSession = HashSet<NudgeMoment>()
+    private val shownTargetMomentsToday = HashSet<NudgeMoment>()
+    private var lastTargetMomentDayKey = ""
+    private var lastToastShownElapsedMs = 0L
+    @Volatile
+    private var pendingBackFromBreakMinutes: Int? = null
+    @Volatile
+    private var cachedTodayUsedMs = 0L
+    @Volatile
+    private var cachedTodayUsedAtElapsedMs = 0L
+
     init {
         activeInstance = this
     }
@@ -105,6 +122,14 @@ class GuidanceCoordinator(
         ensureStarted()
         val facts = takeFacts() ?: fallbackFacts(reel)
         trainer.onSessionSeen(facts.sessionId)
+        if (facts.sessionId != currentPaceSessionId) {
+            synchronized(stateLock) {
+                if (facts.sessionId != currentPaceSessionId) {
+                    currentPaceSessionId = facts.sessionId
+                    shownMomentsThisSession.clear()
+                }
+            }
+        }
         if (reel.isRevisit) {
             pending = null
             DebugLog.i(
@@ -115,10 +140,17 @@ class GuidanceCoordinator(
             return
         }
 
+        val pace = NudgePace.fromPref(AppPrefs.reminderFrequency.value)
+
         // Driven for its baseline and the debug view; no longer the gate for a card.
         val model = detector.ingest(dwellMs, atEpoch, facts)
         val nudgeUpdate = nudge.ingest(dwellMs, atEpoch, facts)
-        val activityUpdate = activity.ingest(facts, dwellMs, atEpoch)
+        val activityUpdate = activity.ingest(
+            facts = facts,
+            dwellMs = dwellMs,
+            endEpoch = atEpoch,
+            reelsPerActivity = pace.breakOfferEveryReels
+        )
 
         val entry = Pending(
             reel = reel,
@@ -132,7 +164,7 @@ class GuidanceCoordinator(
         pending = entry
 
         val blockedStatus = if (
-            activityUpdate.reelsSinceLast >= ActivityRecommender.REELS_PER_ACTIVITY &&
+            activityUpdate.reelsSinceLast >= pace.breakOfferEveryReels &&
             !activityUpdate.activityDue
         ) {
             when {
@@ -150,32 +182,41 @@ class GuidanceCoordinator(
             model = model,
             nudge = nudgeUpdate,
             activity = activityUpdate,
-            recommendationStatus = blockedStatus ?: progressStatusIfIdle(activityUpdate)
+            recommendationStatus = blockedStatus ?: progressStatusIfIdle(activityUpdate, pace.breakOfferEveryReels)
         )
         trainer.afterReelClosed()
 
         DebugLog.i(
             TAG,
-            "ACTIVITY_CHECK pkg=${reel.packageName} dwell=${dwellMs}ms " +
-                "watched=${activityUpdate.reelsSinceLast}/${ActivityRecommender.REELS_PER_ACTIVITY} " +
+            "ACTIVITY_CHECK pkg=${reel.packageName} dwell=${dwellMs}ms pace=${pace.name} " +
+                "watched=${activityUpdate.reelsSinceLast}/${pace.breakOfferEveryReels} " +
                 "due=${activityUpdate.activityDue} why=${activityUpdate.reason}"
         )
 
         if (nudgeUpdate.nudgeDue) {
-            DebugLog.i(
-                TAG,
-                "NUDGE_DUE streak=${nudgeUpdate.streak} reels=${facts.sessionReelCount} " +
-                    "shown=${nudge.nudgesShownThisSession}/" +
-                    "${FastScrollNudgeDetector.MAX_NUDGES_PER_SESSION}"
-            )
-            showNudge(entry, reason, atEpoch)
+            if (pace.allows(NudgeMoment.RAPID_SKIPS)) {
+                DebugLog.i(
+                    TAG,
+                    "NUDGE_DUE streak=${nudgeUpdate.streak} reels=${facts.sessionReelCount} " +
+                        "shown=${nudge.nudgesShownThisSession}/" +
+                        "${FastScrollNudgeDetector.MAX_NUDGES_PER_SESSION}"
+                )
+                showNudge(entry, reason, atEpoch, pace)
+            } else {
+                nudge.resolveCard()
+                publishDebug()
+                DebugLog.d(TAG, "NUDGE_SKIP reason=pace-${pace.name}")
+            }
         } else {
             DebugLog.d(
                 TAG,
                 "IDLE streak=${nudgeUpdate.streak} dwell=${dwellMs}ms " +
                     "activity ${activityUpdate.reelsSinceLast}/" +
-                    "${ActivityRecommender.REELS_PER_ACTIVITY} p=${"%.3f".format(model.p)}"
+                    "${pace.breakOfferEveryReels} p=${"%.3f".format(model.p)}"
             )
+            if (!activityUpdate.activityDue && active == null && !card.isShowing) {
+                evaluateAndShowToastMoment(facts, reason, atEpoch, pace)
+            }
         }
     }
 
@@ -222,13 +263,28 @@ class GuidanceCoordinator(
         launchActivityRecommendation(currentPending, digest)
     }
 
-    private suspend fun showNudge(pending: Pending, reason: String, atEpoch: Long) {
-        if (reason != "new-reel") {
+    private suspend fun showNudge(
+        pending: Pending,
+        reason: String,
+        atEpoch: Long,
+        pace: NudgePace
+    ) {
+        if (reason != "new-reel" && reason != "fast-scroll-skip") {
             nudge.resolveCard()
             publishDebug()
             DebugLog.d(TAG, "NUDGE_SKIP reason=reel-exit($reason)")
             return
         }
+        val nudgeMessage = MindyCopyCatalog.nudgeLine(
+            moment = NudgeMoment.RAPID_SKIPS,
+            language = AppPrefs.preferredLanguage.value,
+            personality = AppPrefs.reminderPersonality.value,
+            pace = pace.name,
+            humorEnabled = AppPrefs.humorEnabled.value,
+            reelCount = pending.facts.sessionReelCount,
+            displayName = AppPrefs.userDisplayName.value,
+            timeLabel = MindyCopyCatalog.formatClockTime(atEpoch)
+        )
         val attached = withContext(Dispatchers.Main.immediate) {
             if (active != null || card.isShowing) return@withContext false
             if (!ReelTracker.inReelsMode.value ||
@@ -243,7 +299,7 @@ class GuidanceCoordinator(
                 reel = pending.reel
             )
             val shown = card.showNudge(
-                message = FastScrollNudgeDetector.CARD_MESSAGE,
+                message = nudgeMessage,
                 onDismiss = { onNudgeDismissed(handle) }
             )
             if (!shown) return@withContext false
@@ -401,6 +457,7 @@ class GuidanceCoordinator(
                         onBreakCompleted = { mins ->
                             AppPrefs.addReclaimedMinutes(mins)
                             AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
+                            pendingBackFromBreakMinutes = mins
                         }
                     )
                     if (!shown) {
@@ -574,11 +631,30 @@ class GuidanceCoordinator(
                     epoch = now
                 )
             }
-            // The counter resets here so a rejected suggestion does not reappear on the very next
-            // reel; the cooldown inside ActivityRecommender keeps it away for longer.
-            activity.resolveCard(now)
+            val pace = NudgePace.fromPref(AppPrefs.reminderFrequency.value)
+            // The counter resets here with the active pace's "Not now" backoff (20/10/5 reels).
+            activity.resolveCard(now, backoffReels = pace.notNowBackoffReels)
             persistActivity()
             publishDebug()
+            if (pace.allows(NudgeMoment.NOT_NOW_TAPPED) &&
+                ReelTracker.inReelsMode.value &&
+                ReelTracker.screenOn.value &&
+                AppPrefs.collectionEnabled.value
+            ) {
+                val statsSnap = ReelTracker.stats.value
+                val text = MindyCopyCatalog.nudgeLine(
+                    moment = NudgeMoment.NOT_NOW_TAPPED,
+                    language = AppPrefs.preferredLanguage.value,
+                    personality = AppPrefs.reminderPersonality.value,
+                    pace = pace.name,
+                    humorEnabled = AppPrefs.humorEnabled.value,
+                    reelCount = statsSnap.sessionCount,
+                    displayName = AppPrefs.userDisplayName.value,
+                    timeLabel = MindyCopyCatalog.formatClockTime(now)
+                )
+                lastToastShownElapsedMs = SystemClock.elapsedRealtime()
+                card.showToastNudge(text)
+            }
         }
     }
 
@@ -612,7 +688,36 @@ class GuidanceCoordinator(
     // ReelLifecycleObserver: session facts have to be read synchronously, on the main
     // thread, before ReelTracker rolls into the next reel. The suspend steps read them back.
 
-    override fun onReelStarted(reel: CurrentReel) = Unit
+    override fun onReelStarted(reel: CurrentReel) {
+        val pendingMinutes = pendingBackFromBreakMinutes ?: return
+        if (active != null || card.isShowing) return
+        val pace = NudgePace.fromPref(AppPrefs.reminderFrequency.value)
+        if (!pace.allows(NudgeMoment.BACK_FROM_BREAK)) {
+            pendingBackFromBreakMinutes = null
+            return
+        }
+        if (!ReelTracker.inReelsMode.value ||
+            !ReelTracker.screenOn.value ||
+            !AppPrefs.collectionEnabled.value
+        ) {
+            return
+        }
+        pendingBackFromBreakMinutes = null
+        val now = System.currentTimeMillis()
+        val text = MindyCopyCatalog.nudgeLine(
+            moment = NudgeMoment.BACK_FROM_BREAK,
+            language = AppPrefs.preferredLanguage.value,
+            personality = AppPrefs.reminderPersonality.value,
+            pace = pace.name,
+            humorEnabled = AppPrefs.humorEnabled.value,
+            reelCount = ReelTracker.stats.value.sessionCount,
+            displayName = AppPrefs.userDisplayName.value,
+            timeLabel = MindyCopyCatalog.formatClockTime(now),
+            reclaimedMinutes = pendingMinutes
+        )
+        lastToastShownElapsedMs = SystemClock.elapsedRealtime()
+        card.showToastNudge(text)
+    }
 
     override fun onReelClosed(reel: CurrentReel, dwellMs: Long, reason: String) {
         val stats = ReelTracker.stats.value
@@ -640,10 +745,12 @@ class GuidanceCoordinator(
     override fun onReelCommentsClosed(reel: CurrentReel) = Unit
 
     override fun updateStats(stats: ReelStats) {
+        val stateLost = !stats.inReelsMode || !ReelTracker.screenOn.value || !AppPrefs.collectionEnabled.value
+        if (stateLost && card.isToastShowing) {
+            card.hideToast("state-lost")
+        }
         val currentActive = active ?: return
-        if (currentActive.kind == CardKind.NUDGE &&
-            (!stats.inReelsMode || !ReelTracker.screenOn.value || !AppPrefs.collectionEnabled.value)
-        ) {
+        if (currentActive.kind == CardKind.NUDGE && stateLost) {
             active = null
             card.hide("state-lost")
             nudge.resolveCard()
@@ -651,6 +758,138 @@ class GuidanceCoordinator(
             publishDebug()
             DebugLog.i(TAG, "NUDGE_HIDDEN reason=state-lost")
         }
+    }
+
+    private suspend fun evaluateAndShowToastMoment(
+        facts: NudgeFacts,
+        reason: String,
+        atEpoch: Long,
+        pace: NudgePace
+    ) {
+        if (reason != "new-reel" && reason != "fast-scroll-skip") return
+        if (!facts.watchedApp || facts.commentsOpen) return
+        if (!ReelTracker.inReelsMode.value || !ReelTracker.screenOn.value || !AppPrefs.collectionEnabled.value) {
+            return
+        }
+
+        val pendingBreakMins = pendingBackFromBreakMinutes
+        if (pendingBreakMins != null) {
+            pendingBackFromBreakMinutes = null
+            if (pace.allows(NudgeMoment.BACK_FROM_BREAK)) {
+                val msg = MindyCopyCatalog.nudgeLine(
+                    moment = NudgeMoment.BACK_FROM_BREAK,
+                    language = AppPrefs.preferredLanguage.value,
+                    personality = AppPrefs.reminderPersonality.value,
+                    pace = pace.name,
+                    humorEnabled = AppPrefs.humorEnabled.value,
+                    reelCount = facts.sessionReelCount,
+                    displayName = AppPrefs.userDisplayName.value,
+                    timeLabel = MindyCopyCatalog.formatClockTime(atEpoch),
+                    reclaimedMinutes = pendingBreakMins
+                )
+                withContext(Dispatchers.Main.immediate) {
+                    if (active == null && !card.isShowing && ReelTracker.inReelsMode.value) {
+                        lastToastShownElapsedMs = SystemClock.elapsedRealtime()
+                        card.showToastNudge(msg)
+                    }
+                }
+                return
+            }
+        }
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed - lastToastShownElapsedMs < MIN_TOAST_GAP_MS) return
+
+        val todayKey = LocalDate.now().toString()
+        synchronized(stateLock) {
+            if (lastTargetMomentDayKey != todayKey) {
+                lastTargetMomentDayKey = todayKey
+                shownTargetMomentsToday.clear()
+            }
+        }
+
+        val targetMs = AppPrefs.dailyUsageTargetMinutes.value.coerceAtLeast(15) * 60_000L
+        val usedMs = todayWatchedDurationMs(nowElapsed)
+
+        val chosenMoment: NudgeMoment? = when {
+            usedMs > targetMs &&
+                pace.allows(NudgeMoment.OVER_TARGET) &&
+                markMomentOnce(NudgeMoment.OVER_TARGET, perDay = true) -> NudgeMoment.OVER_TARGET
+
+            usedMs in ((targetMs * 80L) / 100L)..targetMs &&
+                pace.allows(NudgeMoment.NEARING_TARGET) &&
+                markMomentOnce(NudgeMoment.NEARING_TARGET, perDay = true) -> NudgeMoment.NEARING_TARGET
+
+            isEpochInSleepWindow(atEpoch, AppPrefs.bedtimeMinutes.value, AppPrefs.wakeupMinutes.value) &&
+                pace.allows(NudgeMoment.LATE_NIGHT) &&
+                markMomentOnce(NudgeMoment.LATE_NIGHT, perDay = false) -> NudgeMoment.LATE_NIGHT
+
+            facts.sessionReelCount >= 30 &&
+                pace.allows(NudgeMoment.THIRTY_PLUS_REELS) &&
+                markMomentOnce(NudgeMoment.THIRTY_PLUS_REELS, perDay = false) -> NudgeMoment.THIRTY_PLUS_REELS
+
+            facts.sessionReelCount in 20..29 &&
+                pace.allows(NudgeMoment.TWENTY_REELS) &&
+                markMomentOnce(NudgeMoment.TWENTY_REELS, perDay = false) -> NudgeMoment.TWENTY_REELS
+
+            facts.sessionReelCount in 10..19 &&
+                pace.allows(NudgeMoment.FIRST_CHECK_IN) &&
+                markMomentOnce(NudgeMoment.FIRST_CHECK_IN, perDay = false) -> NudgeMoment.FIRST_CHECK_IN
+
+            else -> null
+        } ?: return
+
+        val msg = MindyCopyCatalog.nudgeLine(
+            moment = chosenMoment,
+            language = AppPrefs.preferredLanguage.value,
+            personality = AppPrefs.reminderPersonality.value,
+            pace = pace.name,
+            humorEnabled = AppPrefs.humorEnabled.value,
+            reelCount = facts.sessionReelCount,
+            displayName = AppPrefs.userDisplayName.value,
+            timeLabel = MindyCopyCatalog.formatClockTime(atEpoch)
+        )
+        withContext(Dispatchers.Main.immediate) {
+            if (active == null &&
+                !card.isShowing &&
+                ReelTracker.inReelsMode.value &&
+                ReelTracker.screenOn.value &&
+                AppPrefs.collectionEnabled.value
+            ) {
+                lastToastShownElapsedMs = SystemClock.elapsedRealtime()
+                card.showToastNudge(msg)
+                DebugLog.i(TAG, "TOAST_MOMENT moment=${chosenMoment.name} pace=${pace.name}")
+            }
+        }
+    }
+
+    private fun markMomentOnce(moment: NudgeMoment, perDay: Boolean): Boolean = synchronized(stateLock) {
+        if (perDay) {
+            shownTargetMomentsToday.add(moment)
+        } else {
+            shownMomentsThisSession.add(moment)
+        }
+    }
+
+    private suspend fun todayWatchedDurationMs(nowElapsed: Long): Long {
+        if (nowElapsed - cachedTodayUsedAtElapsedMs < TODAY_USAGE_CACHE_MS) {
+            return cachedTodayUsedMs
+        }
+        val dayStart = TimeFormat.todayStart()
+        val nowMs = System.currentTimeMillis()
+        val sessions = repository.getSessionsSince(dayStart)
+        val closedByPkg = sessions
+            .filter { it.isWatched }
+            .groupBy { it.packageName }
+            .mapValues { (_, list) -> list.sumOf { it.durationMs.coerceAtLeast(0L) } }
+        val activeByPkg = UsageCollector.activeSessionTotals(dayStart, nowMs)
+        val allPkgs = closedByPkg.keys + activeByPkg.keys
+        val total = allPkgs.sumOf { pkg ->
+            (closedByPkg[pkg] ?: 0L) + (activeByPkg[pkg] ?: 0L)
+        }
+        cachedTodayUsedMs = total
+        cachedTodayUsedAtElapsedMs = nowElapsed
+        return total
     }
 
     private fun takeFacts(): NudgeFacts? =
@@ -747,10 +986,13 @@ class GuidanceCoordinator(
         }
     }
 
-    private fun progressStatusIfIdle(update: ActivityUpdate): String? {
+    private fun progressStatusIfIdle(
+        update: ActivityUpdate,
+        reelsPerActivity: Int = ActivityRecommender.REELS_PER_ACTIVITY
+    ): String? {
         val current = IntelligenceState.debug.value.lastRecommendationStatus
         if (current.isNotBlank() && !current.startsWith("Progress:")) return null
-        return "Progress: ${update.reelsSinceLast}/${ActivityRecommender.REELS_PER_ACTIVITY} (${update.reason})"
+        return "Progress: ${update.reelsSinceLast}/$reelsPerActivity (${update.reason})"
     }
 
     private fun daypartName(): String =
@@ -758,6 +1000,8 @@ class GuidanceCoordinator(
 
     companion object {
         private const val MAX_PENDING_FACTS = 32
+        private const val MIN_TOAST_GAP_MS = 12_000L
+        private const val TODAY_USAGE_CACHE_MS = 15_000L
 
         @Volatile
         private var activeInstance: GuidanceCoordinator? = null

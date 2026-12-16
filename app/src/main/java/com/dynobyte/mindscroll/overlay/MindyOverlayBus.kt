@@ -1,5 +1,6 @@
 package com.dynobyte.mindscroll.overlay
 
+import com.dynobyte.mindscroll.util.AppPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +21,10 @@ object MindyOverlayBus {
     }
 
     /** Called when user completes an offline break so pill Mindy returns to chill. */
-    fun emitBreakCompletedAt(sessionCount: Int) {
-        _breakMoodResetCount.value = sessionCount.coerceAtLeast(0)
+    fun emitBreakCompletedAt(dailyCount: Int) {
+        val clamped = dailyCount.coerceAtLeast(0)
+        _breakMoodResetCount.value = clamped
+        AppPrefs.setDailyBreakBaseline(clamped)
     }
 
     fun resetSessionBaseline() {
