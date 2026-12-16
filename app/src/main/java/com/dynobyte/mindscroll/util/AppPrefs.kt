@@ -36,6 +36,7 @@ object AppPrefs {
     private const val KEY_HUMOR_ENABLED = "humor_enabled"
     private const val KEY_BASELINE_RESET_AT = "baseline_reset_at_ms"
     private const val KEY_BASELINE_SNAPSHOT_JSON = "baseline_snapshot_json"
+    private const val KEY_HABIT_BASELINE_JSON = "habit_baseline_state_json"
     private const val KEY_LAST_USAGE_SYNC_MS = "last_usage_sync_ms"
     private const val KEY_PILL_SNOOZE_UNTIL = "pill_snooze_until_ms"
     private const val KEY_PILL_HIDDEN_DAY = "pill_hidden_day_key"
@@ -109,6 +110,9 @@ object AppPrefs {
     private val _baselineSnapshotJson = MutableStateFlow("")
     val baselineSnapshotJson: StateFlow<String> = _baselineSnapshotJson.asStateFlow()
 
+    private val _habitBaselineStateJson = MutableStateFlow("")
+    val habitBaselineStateJson: StateFlow<String> = _habitBaselineStateJson.asStateFlow()
+
     private val _collectionEnabled = MutableStateFlow(false)
     val collectionEnabled: StateFlow<Boolean> = _collectionEnabled.asStateFlow()
 
@@ -180,6 +184,7 @@ object AppPrefs {
         _humorEnabled.value = prefs.getBoolean(KEY_HUMOR_ENABLED, true)
         _baselineResetAtMs.value = prefs.getLong(KEY_BASELINE_RESET_AT, 0L).coerceAtLeast(0L)
         _baselineSnapshotJson.value = prefs.getString(KEY_BASELINE_SNAPSHOT_JSON, "") ?: ""
+        _habitBaselineStateJson.value = prefs.getString(KEY_HABIT_BASELINE_JSON, "") ?: ""
         _pillSnoozeUntilMs.value = prefs.getLong(KEY_PILL_SNOOZE_UNTIL, 0L).coerceAtLeast(0L)
         _pillHiddenDayKey.value = prefs.getString(KEY_PILL_HIDDEN_DAY, "") ?: ""
         _takeHomeOnBreakStart.value = prefs.getBoolean(KEY_TAKE_HOME_ON_BREAK, false)
@@ -496,6 +501,17 @@ object AppPrefs {
         prefs.edit().putString(KEY_BASELINE_SNAPSHOT_JSON, json).apply()
     }
 
+    fun setHabitBaselineStateJson(json: String) {
+        _habitBaselineStateJson.value = json
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_HABIT_BASELINE_JSON, json).apply()
+        }
+    }
+
+    fun clearHabitBaseline() {
+        setHabitBaselineStateJson("")
+    }
+
     fun lastUsageSyncMs(): Long =
         if (::prefs.isInitialized) prefs.getLong(KEY_LAST_USAGE_SYNC_MS, 0L).coerceAtLeast(0L) else 0L
 
@@ -540,6 +556,7 @@ object AppPrefs {
         _humorEnabled.value = true
         _baselineResetAtMs.value = 0L
         _baselineSnapshotJson.value = ""
+        _habitBaselineStateJson.value = ""
         _pillSnoozeUntilMs.value = 0L
         _pillHiddenDayKey.value = ""
         _dailyReelCount.value = 0

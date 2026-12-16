@@ -5,6 +5,9 @@ import com.dynobyte.mindscroll.collectors.UsageCollector
 import com.dynobyte.mindscroll.debug.HealthState
 import com.dynobyte.mindscroll.intelligence.BaselineStatus
 import com.dynobyte.mindscroll.intelligence.ContentTopicClassifier
+import com.dynobyte.mindscroll.intelligence.HabitBaselineEngine
+import com.dynobyte.mindscroll.intelligence.HabitBaselinePersistedState
+import com.dynobyte.mindscroll.intelligence.HabitBaselineUiState
 import com.dynobyte.mindscroll.intelligence.MindlessnessDetector
 import com.dynobyte.mindscroll.intelligence.MssResult
 import com.dynobyte.mindscroll.intelligence.PersonalBaseline
@@ -47,6 +50,8 @@ interface MindScrollReadRepository {
 
     fun observePersonalBaseline(): Flow<PersonalBaseline>
 
+    fun observeHabitBaseline(): Flow<HabitBaselineUiState>
+
     fun observeMindlessScrollScore(): Flow<MssResult>
 
     fun observeTopicDistribution(): Flow<TopicDistributionSummary>
@@ -54,6 +59,12 @@ interface MindScrollReadRepository {
     fun observeCaptureReadiness(): Flow<CaptureReadiness>
 
     suspend fun refreshSnapshotSignals()
+
+    suspend fun refreshLiveUsageTotals()
+
+    fun updateHabitReductionPercentage(isShortForm: Boolean, pct: Int)
+
+    fun startFreshHabitBaseline()
 }
 
 class LocalMindScrollReadRepository(
@@ -79,7 +90,10 @@ class LocalMindScrollReadRepository(
     private val gson = Gson()
     private val dayStartMs = MutableStateFlow(TimeFormat.todayStart())
     private val osUsageTotals = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val activeSessionTotals = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val permissionSnapshot = MutableStateFlow(readPermissionSnapshot())
+    @Volatile
+    private var lastHabitPersistAtMs = 0L
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeTodayDashboard(): Flow<TodayDashboardSnapshot> {
@@ -88,14 +102,16 @@ class LocalMindScrollReadRepository(
                 repository.observeSessionsSince(dayStart),
                 repository.observeReelsSince(dayStart),
                 repository.observeScrollsSince(dayStart),
-                osUsageTotals
-            ) { sessions, reels, scrolls, osTotals ->
+                osUsageTotals,
+                activeSessionTotals
+            ) { sessions, reels, scrolls, osTotals, activeTotals ->
                 buildTodayDashboardSnapshot(
                     dayStartEpochMs = dayStart,
                     sessions = sessions,
                     reels = reels,
                     scrolls = scrolls,
-                    osTotals = osTotals
+                    osTotals = osTotals,
+                    activeTotals = activeTotals
                 )
             }
         }
@@ -246,6 +262,114 @@ class LocalMindScrollReadRepository(
         return runCatching { gson.fromJson(json, PersonalBaseline::class.java) }.getOrNull()
     }
 
+    private data class HabitTrackingInputs(
+        val summaries: List<DailySummary>,
+        val rawSessions: List<AppSession>,
+        val rawReels: List<ReelView>,
+        val todaySnapshot: TodayDashboardSnapshot,
+        val watchedPackages: Set<String>
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeHabitBaseline(): Flow<HabitBaselineUiState> {
+        val zone = ZoneId.systemDefault()
+        return dayStartMs.flatMapLatest { todayStart ->
+            val since30Days = Instant.ofEpochMilli(todayStart)
+                .atZone(zone)
+                .toLocalDate()
+                .minusDays(29)
+                .atStartOfDay(zone)
+                .toInstant()
+                .toEpochMilli()
+
+            val inputsFlow = combine(
+                repository.observeDailySummariesSince(since30Days),
+                repository.observeSessionsSince(since30Days),
+                repository.observeReelsSince(since30Days),
+                observeTodayDashboard(),
+                WatchedApps.enabled
+            ) { summaries, sessions, reels, todaySnapshot, enabledPkgs ->
+                HabitTrackingInputs(
+                    summaries = summaries,
+                    rawSessions = sessions,
+                    rawReels = reels,
+                    todaySnapshot = todaySnapshot,
+                    watchedPackages = enabledPkgs + WatchedApps.allKnownPackages()
+                )
+            }
+
+            combine(inputsFlow, AppPrefs.habitBaselineStateJson) { inputs, rawJson ->
+                val nowMs = System.currentTimeMillis()
+                val persisted = decodeHabitBaselineState(rawJson)
+                val eval = HabitBaselineEngine.evaluate(
+                    persisted = persisted,
+                    todayStartMs = todayStart,
+                    nowMs = nowMs,
+                    summaries = inputs.summaries,
+                    rawSessions = inputs.rawSessions,
+                    rawReels = inputs.rawReels,
+                    todaySnapshot = inputs.todaySnapshot,
+                    watchedPackages = inputs.watchedPackages,
+                    zoneId = zone
+                )
+                val updated = eval.updatedPersisted
+                if (updated != null) {
+                    val becameEstablished = persisted.established == null && updated.established != null
+                    val startChanged = persisted.collectionStartDayMs != updated.collectionStartDayMs
+                    val daysSetChanged = persisted.activeCollectedDays.map { it.dayStartMs } !=
+                        updated.activeCollectedDays.map { it.dayStartMs }
+                    val intervalElapsed = nowMs - lastHabitPersistAtMs >= BASELINE_PERSIST_INTERVAL_MS
+                    if (becameEstablished || startChanged || daysSetChanged || intervalElapsed) {
+                        val serialized = runCatching { gson.toJson(updated) }.getOrNull()
+                        if (serialized != null && serialized != rawJson) {
+                            lastHabitPersistAtMs = nowMs
+                            AppPrefs.setHabitBaselineStateJson(serialized)
+                        }
+                    }
+                }
+                eval.uiState
+            }
+        }
+    }
+
+    override fun updateHabitReductionPercentage(isShortForm: Boolean, pct: Int) {
+        if (pct !in HabitBaselineEngine.ALLOWED_REDUCTION_PERCENTAGES) return
+        val persisted = decodeHabitBaselineState(AppPrefs.habitBaselineStateJson.value)
+        val established = persisted.established ?: return
+        val updated = HabitBaselineEngine.withReductionPct(persisted, isShortForm, pct)
+        runCatching {
+            val serialized = gson.toJson(updated)
+            lastHabitPersistAtMs = System.currentTimeMillis()
+            AppPrefs.setHabitBaselineStateJson(serialized)
+        }
+        if (!isShortForm) {
+            val syncedMinutes = HabitBaselineEngine.targetMinutesFor(established.appUsageDailyMs, pct)
+            AppPrefs.setDailyUsageTargetMinutes(syncedMinutes)
+        }
+    }
+
+    override fun startFreshHabitBaseline() {
+        val persisted = decodeHabitBaselineState(AppPrefs.habitBaselineStateJson.value)
+        val nowMs = System.currentTimeMillis()
+        val updated = HabitBaselineEngine.startFresh(
+            persisted = persisted,
+            nowMs = nowMs,
+            zoneId = ZoneId.systemDefault()
+        )
+        runCatching {
+            val serialized = gson.toJson(updated)
+            lastHabitPersistAtMs = nowMs
+            AppPrefs.setHabitBaselineStateJson(serialized)
+        }
+    }
+
+    private fun decodeHabitBaselineState(json: String): HabitBaselinePersistedState {
+        if (json.isBlank()) return HabitBaselinePersistedState()
+        return runCatching { gson.fromJson(json, HabitBaselinePersistedState::class.java) }
+            .getOrNull()
+            ?: HabitBaselinePersistedState()
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeMindlessScrollScore(): Flow<MssResult> {
         return dayStartMs.flatMapLatest { dayStart ->
@@ -332,16 +456,33 @@ class LocalMindScrollReadRepository(
     }
 
     override suspend fun refreshSnapshotSignals() {
+        val currentDayStart = refreshDayStart()
+        permissionSnapshot.value = readPermissionSnapshot()
+        withContext(Dispatchers.IO) {
+            syncUsageTotalsLocked(currentDayStart)
+            repository.runRetentionIfDue()
+        }
+    }
+
+    override suspend fun refreshLiveUsageTotals() {
+        val currentDayStart = refreshDayStart()
+        withContext(Dispatchers.IO) {
+            syncUsageTotalsLocked(currentDayStart)
+        }
+    }
+
+    private fun refreshDayStart(): Long {
         val currentDayStart = TimeFormat.todayStart()
         if (dayStartMs.value != currentDayStart) {
             dayStartMs.value = currentDayStart
         }
-        permissionSnapshot.value = readPermissionSnapshot()
-        withContext(Dispatchers.IO) {
-            UsageCollector.syncRecentEvents(appContext, repository)
-            repository.runRetentionIfDue()
-            osUsageTotals.value = UsageCollector.todayForegroundTotals(appContext)
-        }
+        return currentDayStart
+    }
+
+    private fun syncUsageTotalsLocked(currentDayStart: Long) {
+        UsageCollector.syncRecentEvents(appContext, repository)
+        osUsageTotals.value = UsageCollector.todayForegroundTotals(appContext)
+        activeSessionTotals.value = UsageCollector.activeSessionTotals(currentDayStart)
     }
 
     private fun readPermissionSnapshot(): PermissionSnapshot = PermissionSnapshot(
@@ -486,7 +627,8 @@ internal fun buildTodayDashboardSnapshot(
     sessions: List<AppSession>,
     reels: List<ReelView>,
     scrolls: List<ScrollEvent>,
-    osTotals: Map<String, Long>
+    osTotals: Map<String, Long>,
+    activeTotals: Map<String, Long> = emptyMap()
 ): TodayDashboardSnapshot {
     val sessionsByPkg = sessions.groupBy { it.packageName }
     val reelsByPkg = reels.groupBy { it.packageName }
@@ -497,6 +639,7 @@ internal fun buildTodayDashboardSnapshot(
         addAll(reelsByPkg.keys)
         addAll(scrollsByPkg.keys)
         addAll(osTotals.keys)
+        addAll(activeTotals.keys)
     }
 
     val breakdowns = packages.map { pkg ->
@@ -504,7 +647,8 @@ internal fun buildTodayDashboardSnapshot(
         val pkgReels = reelsByPkg[pkg].orEmpty()
         val pkgScrolls = scrollsByPkg[pkg].orEmpty()
 
-        val sessionDuration = pkgSessions.sumOf { it.durationMs.coerceAtLeast(0L) }
+        val sessionDuration = pkgSessions.sumOf { it.durationMs.coerceAtLeast(0L) } +
+            (activeTotals[pkg] ?: 0L).coerceAtLeast(0L)
         val osDuration = (osTotals[pkg] ?: 0L).coerceAtLeast(0L)
         // Use per-package max so active OS time is visible before session close without double-counting.
         val effectiveDuration = maxOf(sessionDuration, osDuration)

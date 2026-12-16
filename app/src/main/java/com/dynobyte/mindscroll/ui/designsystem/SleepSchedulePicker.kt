@@ -94,21 +94,21 @@ fun formatScheduleClock(minutesOfDay: Int): String {
 }
 
 /**
- * Formats a minute-of-day (0..1439) into a compact pill string, e.g. "11p", "11:30p", "6a", "6:15a".
+ * Formats a minute-of-day (0..1439) into a compact 12-hour string, e.g. "11 PM", "11:30 PM", "6 AM", "6:15 AM".
  */
 fun formatScheduleCompact(minutesOfDay: Int): String {
     val safe = ((minutesOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
     val hour24 = safe / 60
     val minute = safe % 60
-    val suffix = if (hour24 < 12) "a" else "p"
+    val suffix = if (hour24 < 12) "AM" else "PM"
     val hour12 = when (val mod = hour24 % 12) {
         0 -> 12
         else -> mod
     }
     return if (minute == 0) {
-        "$hour12$suffix"
+        "$hour12 $suffix"
     } else {
-        "$hour12:${minute.toString().padStart(2, '0')}$suffix"
+        "$hour12:${minute.toString().padStart(2, '0')} $suffix"
     }
 }
 

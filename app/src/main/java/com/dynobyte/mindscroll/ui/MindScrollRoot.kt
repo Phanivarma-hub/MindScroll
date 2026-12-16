@@ -93,6 +93,7 @@ import com.dynobyte.mindscroll.ui.screens.HomeScreen
 import com.dynobyte.mindscroll.ui.screens.LiveFeedScreen
 import com.dynobyte.mindscroll.ui.screens.LogsExportScreen
 import com.dynobyte.mindscroll.ui.screens.OnboardingScreen
+import com.dynobyte.mindscroll.ui.screens.PersonalBaselineDetailScreen
 import com.dynobyte.mindscroll.ui.screens.PrivacyCenterScreen
 import com.dynobyte.mindscroll.ui.screens.ProfileScreen
 import com.dynobyte.mindscroll.ui.screens.ReelsScreen
@@ -170,7 +171,7 @@ fun MindScrollRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "home"
     val isDevRoute = currentRoute.startsWith("dev/")
-    val isFullFocusRoute = currentRoute.startsWith("session_detail/")
+    val isFullFocusRoute = currentRoute.startsWith("session_detail/") || currentRoute == "baseline_detail"
     val lifecycleOwner = LocalLifecycleOwner.current
     val reducedMotion = rememberReducedMotion()
     val tabIndices = remember {
@@ -318,8 +319,7 @@ fun MindScrollRoot(
                 HomeScreen(
                     viewModel = viewModel,
                     onOpenStatusDiagnostics = { openDevRoute("dev/status") },
-                    onOpenTrends = { navigateMainTab("trends") },
-                    onOpenGoals = { navigateMainTab("goals") }
+                    onOpenTrends = { navigateMainTab("trends") }
                 )
             }
             composable("trends") {
@@ -329,8 +329,7 @@ fun MindScrollRoot(
                         navController.navigate("session_detail/$sessionId") {
                             launchSingleTop = true
                         }
-                    },
-                    onOpenLogsExportDiagnostics = { openDevRoute("dev/logs") }
+                    }
                 )
             }
             composable(
@@ -349,7 +348,24 @@ fun MindScrollRoot(
                 )
             }
             composable("goals") {
-                GoalsScreen(viewModel = viewModel)
+                GoalsScreen(
+                    viewModel = viewModel,
+                    onOpenBaselineDetail = {
+                        navController.navigate("baseline_detail") {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable("baseline_detail") {
+                PersonalBaselineDetailScreen(
+                    viewModel = viewModel,
+                    onBack = {
+                        if (navController.currentBackStackEntry?.destination?.route == "baseline_detail") {
+                            navController.popBackStack()
+                        }
+                    }
+                )
             }
             composable("profile") {
                 ProfileScreen(

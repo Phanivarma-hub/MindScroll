@@ -172,6 +172,23 @@ object UsageCollector {
         }
     }
 
+    /** Returns elapsed milliseconds for any currently open watched-app session within today. */
+    fun activeSessionTotals(
+        dayStartMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Map<String, Long> {
+        synchronized(syncLock) {
+            val active = currentSession ?: return emptyMap()
+            if (!AppPrefs.consentGiven.value || !AppPrefs.collectionEnabled.value) {
+                return emptyMap()
+            }
+            val effectiveStart = active.startTime.coerceAtLeast(dayStartMs)
+            val elapsed = (nowMs - effectiveStart).coerceAtLeast(0L)
+            if (elapsed <= 0L) return emptyMap()
+            return mapOf(active.packageName to elapsed)
+        }
+    }
+
     /**
      * Counts today's device unlocks via UsageEvents.Event.KEYGUARD_HIDDEN on API 28+.
      * Returns null when usage access is unavailable or running below Android 9.

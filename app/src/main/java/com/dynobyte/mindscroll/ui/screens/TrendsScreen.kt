@@ -1,6 +1,5 @@
 package com.dynobyte.mindscroll.ui.screens
 
-import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,10 +76,12 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.data.AppUsageSummary
@@ -91,22 +90,17 @@ import com.dynobyte.mindscroll.data.LateNightSummary
 import com.dynobyte.mindscroll.data.SessionOverview
 import com.dynobyte.mindscroll.data.TodayDashboardSnapshot
 import com.dynobyte.mindscroll.data.isEpochInSleepWindow
-import com.dynobyte.mindscroll.debug.Exporter
-import com.dynobyte.mindscroll.intelligence.BaselineStatus
 import com.dynobyte.mindscroll.intelligence.MssBand
 import com.dynobyte.mindscroll.intelligence.MssResult
-import com.dynobyte.mindscroll.intelligence.PersonalBaseline
 import com.dynobyte.mindscroll.intelligence.TopicDistributionSummary
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollCard
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollEasings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollExpandableSection
-import com.dynobyte.mindscroll.ui.designsystem.MindScrollPrimaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollProgressBar
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveArtboards
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollRiveAsset
-import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSegmentedPill
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSprings
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollStateCard
@@ -150,8 +144,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 private enum class TrendsWindow(val label: String) {
     DAILY("Daily"),
@@ -160,31 +152,27 @@ private enum class TrendsWindow(val label: String) {
 }
 
 private val ThreeHourLabels = listOf(
-    "12a–3a",
-    "3a–6a",
-    "6a–9a",
-    "9a–12p",
-    "12p–3p",
-    "3p–6p",
-    "6p–9p",
-    "9p–12a"
+    "12 AM–3 AM",
+    "3 AM–6 AM",
+    "6 AM–9 AM",
+    "9 AM–12 PM",
+    "12 PM–3 PM",
+    "3 PM–6 PM",
+    "6 PM–9 PM",
+    "9 PM–12 AM"
 )
 
 @Composable
 fun TrendsScreen(
     viewModel: MindScrollViewModel,
-    onOpenSessionDetail: (Long) -> Unit,
-    onOpenLogsExportDiagnostics: () -> Unit
+    onOpenSessionDetail: (Long) -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val reducedMotion = rememberReducedMotion()
 
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
     val lateNight by viewModel.lateNightSummary.collectAsStateWithLifecycle()
     val sessions by viewModel.recentSessionOverviews.collectAsStateWithLifecycle()
     val multiDayTrends by viewModel.multiDayTrends.collectAsStateWithLifecycle()
-    val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val mindlessScore by viewModel.mindlessScore.collectAsStateWithLifecycle()
     val topicDistribution by viewModel.topicDistribution.collectAsStateWithLifecycle()
     val dailyTargetMinutes by viewModel.dailyUsageTargetMinutes.collectAsStateWithLifecycle()
@@ -228,14 +216,6 @@ fun TrendsScreen(
     }
 
     var selectedWindow by remember { mutableStateOf(TrendsWindow.DAILY) }
-    var busyExportKind by remember { mutableStateOf<String?>(null) }
-    var exportStatus by remember { mutableStateOf<String?>(null) }
-    var exportError by remember { mutableStateOf(false) }
-
-    fun launchShare(files: List<java.io.File>, mimeType: String, title: String) {
-        val intent = Exporter.shareIntent(context, files, mimeType)
-        context.startActivity(Intent.createChooser(intent, title))
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -286,11 +266,10 @@ fun TrendsScreen(
                     )
                 }
 
-                // 4. Rhythm Pair: 3D Coral Late-Night + 3-Day Baseline Stepper
+                // 4. 3D Coral Late-Night Card
                 item {
-                    TrendsRhythmPair(
+                    TrendsLateNightCard(
                         lateNight = lateNight,
-                        baseline = personalBaseline,
                         modifier = Modifier.mindScrollStaggerEnter(3, reducedMotion)
                     )
                 }
@@ -339,9 +318,8 @@ fun TrendsScreen(
                 }
 
                 item {
-                    TrendsRhythmPair(
-                        lateNight = lateNight,
-                        baseline = personalBaseline
+                    TrendsLateNightCard(
+                        lateNight = lateNight
                     )
                 }
 
@@ -352,52 +330,6 @@ fun TrendsScreen(
                     )
                 }
             }
-        }
-
-        // 8. Export JSON / CSV / Diagnostics Tools (preserved on Trends)
-        item {
-            ExportEntryCard(
-                busyKind = busyExportKind,
-                statusMessage = exportStatus,
-                isError = exportError,
-                onExportJson = {
-                    scope.launch {
-                        busyExportKind = "json"
-                        exportStatus = null
-                        exportError = false
-                        try {
-                            val file = viewModel.exportJson()
-                            launchShare(listOf(file), "application/json", "Share MindScroll JSON")
-                            exportStatus = "Exported ${file.name}"
-                        } catch (t: Throwable) {
-                            if (t is CancellationException) throw t
-                            exportError = true
-                            exportStatus = "JSON export failed: ${t.message ?: "unknown error"}"
-                        } finally {
-                            busyExportKind = null
-                        }
-                    }
-                },
-                onExportCsv = {
-                    scope.launch {
-                        busyExportKind = "csv"
-                        exportStatus = null
-                        exportError = false
-                        try {
-                            val files = viewModel.exportCsv()
-                            launchShare(files, "text/csv", "Share MindScroll CSV")
-                            exportStatus = "Exported ${files.size} CSV files"
-                        } catch (t: Throwable) {
-                            if (t is CancellationException) throw t
-                            exportError = true
-                            exportStatus = "CSV export failed: ${t.message ?: "unknown error"}"
-                        } finally {
-                            busyExportKind = null
-                        }
-                    }
-                },
-                onOpenLogs = onOpenLogsExportDiagnostics
-            )
         }
     }
 }
@@ -502,9 +434,9 @@ private fun TrendsCurveHeroCard(
                     points = buckets.map { it.toFloat() },
                     scrubLabels = ThreeHourLabels,
                     axisLabels = listOf(
-                        "12a",
+                        "12 AM",
                         if (peakIdx >= 0) "${ThreeHourLabels[peakIdx]} peak" else "Midday",
-                        "9p–12a"
+                        "9 PM–12 AM"
                     ),
                     maxScaleLabel = if (maxBucket > 0L) TimeFormat.formatDuration(maxBucket) else null,
                     goalRatio = null,
@@ -912,17 +844,26 @@ private fun TrendsCurveHeroCard(
                     Text(
                         text = model.axisLabels[0],
                         style = MaterialTheme.typography.labelSmall,
-                        color = MindScrollTextSecondary
+                        color = MindScrollTextSecondary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = model.axisLabels[1],
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (model.peakIndex >= 0) MindScrollCoral else MindScrollTextSecondary
+                        color = if (model.peakIndex >= 0) MindScrollCoral else MindScrollTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(horizontal = 6.dp)
                     )
                     Text(
                         text = model.axisLabels[2],
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (model.points.any { it > 0f }) MindScrollLime else MindScrollTextSecondary
+                        color = if (model.points.any { it > 0f }) MindScrollLime else MindScrollTextSecondary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -1008,7 +949,7 @@ private fun TrendsGraphInfoDialog(
                     color = MindScrollAmber
                 )
                 Text(
-                    text = "• Daily (3-hour blocks): Groups today's logged watched-app sessions into eight 3-hour windows (12a–3a through 9p–12a) by session start time and sums each block's duration.",
+                    text = "• Daily (3-hour blocks): Groups today's logged watched-app sessions into eight 3-hour windows (12 AM–3 AM through 9 PM–12 AM) by session start time and sums each block's duration.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
@@ -1348,174 +1289,66 @@ private fun TrendAppBarRow(
 }
 
 @Composable
-private fun TrendsRhythmPair(
+private fun TrendsLateNightCard(
     lateNight: LateNightSummary,
-    baseline: PersonalBaseline,
     modifier: Modifier = Modifier
 ) {
     val bedtimeCompact = formatScheduleCompact(lateNight.bedtimeMinutes)
-    val required = baseline.requiredDays.coerceAtLeast(1)
-    val observed = baseline.observationDays.coerceIn(0, required)
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(MindScrollRadii.xl),
+        color = MindScrollCoralLip,
+        border = BorderStroke(1.dp, MindScrollCoral.copy(alpha = 0.35f))
     ) {
-        Surface(
-            modifier = Modifier
-                .weight(5f)
-                .fillMaxHeight(),
-            shape = RoundedCornerShape(MindScrollRadii.xl),
-            color = MindScrollCoralLip,
-            border = BorderStroke(1.dp, MindScrollCoral.copy(alpha = 0.35f))
-        ) {
-            Box(modifier = Modifier.padding(bottom = 3.dp)) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(MindScrollRadii.xl),
-                    color = MindScrollCoralContainer
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(MindScrollSpacing.md),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Late night",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MindScrollOnCoralContainer
-                            )
-                            Text(
-                                text = ">$bedtimeCompact",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MindScrollOnCoralContainer.copy(alpha = 0.9f)
-                            )
-                        }
-                        Spacer(Modifier.height(MindScrollSpacing.sm))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = TimeFormat.formatDuration(lateNight.durationMs),
-                                style = MaterialTheme.typography.displaySmall,
-                                color = MindScrollOnCoralContainer
-                            )
-                            Text(
-                                text = if (lateNight.hasData) {
-                                    "${lateNight.sessionCount} session(s)"
-                                } else {
-                                    "Evening clear"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MindScrollOnCoralContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        MindScrollCard(
-            modifier = Modifier
-                .weight(7f)
-                .fillMaxHeight(),
-            elevated = true,
-            shape = RoundedCornerShape(MindScrollRadii.xl),
-            contentPadding = PaddingValues(MindScrollSpacing.md)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
+        Box(modifier = Modifier.padding(bottom = 3.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(MindScrollRadii.xl),
+                color = MindScrollCoralContainer
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(MindScrollSpacing.md),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(MindScrollRadii.pill),
-                        color = if (baseline.status == BaselineStatus.COLLECTING) {
-                            MindScrollAmberContainer
-                        } else {
-                            MindScrollLimeContainer
-                        }
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = baseline.status.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (baseline.status == BaselineStatus.COLLECTING) {
-                                MindScrollOnAmberContainer
-                            } else {
-                                MindScrollOnLimeContainer
-                            },
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            text = "Late night",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MindScrollOnCoralContainer,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "After $bedtimeCompact",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MindScrollOnCoralContainer.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                    MindyMascot(
-                        expression = if (baseline.status == BaselineStatus.READY) {
-                            MindyExpression.PROUD
-                        } else {
-                            MindyExpression.CURIOUS
-                        },
-                        size = 34.dp
-                    )
-                }
-
-                Spacer(Modifier.height(MindScrollSpacing.sm))
-
-                Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
-                    Text(
-                        text = "Personal baseline",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MindScrollTextPrimary
-                    )
-                    val reducedMotion = rememberReducedMotion()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.xxs),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        repeat(required) { step ->
-                            val filled = step < observed
-                            val popScale = remember { Animatable(1f) }
-                            LaunchedEffect(filled, reducedMotion) {
-                                if (filled && !reducedMotion) {
-                                    delay(step * 70L)
-                                    popScale.snapTo(1.18f)
-                                    popScale.animateTo(1f, MindScrollSprings.Pop)
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(8.dp)
-                                    .graphicsLayer {
-                                        scaleX = popScale.value
-                                        scaleY = popScale.value
-                                    }
-                                    .clip(RoundedCornerShape(MindScrollRadii.pill))
-                                    .background(if (filled) MindScrollLime else MindScrollBorder)
-                            )
-                        }
-                        if (observed >= required) {
-                            UiSparkBurstFallback(burstKey = observed, size = 16.dp)
-                        }
+                        Text(
+                            text = TimeFormat.formatDuration(lateNight.durationMs),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MindScrollOnCoralContainer
+                        )
+                        Text(
+                            text = if (lateNight.hasData) {
+                                "${lateNight.sessionCount} session(s)"
+                            } else {
+                                "Evening clear"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MindScrollOnCoralContainer.copy(alpha = 0.85f)
+                        )
                     }
-                    Text(
-                        text = if (baseline.totalSessionsObserved > 0) {
-                            "$observed/$required d · ${TimeFormat.formatDuration(baseline.typicalDailyDurationMs)}/day"
-                        } else {
-                            "$observed/$required days observed"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MindScrollTextSecondary
-                    )
                 }
             }
         }
@@ -1552,6 +1385,11 @@ private fun MindlessScoreMeterCard(
         "S" to "Scroll pace",
         "L" to "Late-night",
         "R" to "Repeat visits"
+    )
+    val factorDefinitions = mapOf(
+        "S" to "How fast you swipe through posts and skip videos without watching.",
+        "L" to "Time spent scrolling during your set bedtime hours.",
+        "R" to "How often you reopen tracked apps for quick check-ins today."
     )
 
     MindScrollExpandableSection(
@@ -1629,9 +1467,16 @@ private fun MindlessScoreMeterCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)) {
             slrFactors.forEach { factor ->
-                val weightPct = (factor.weight * 100).roundToInt()
+                val plainName = factorPlainNames[factor.code] ?: factor.label
+                val definition = factorDefinitions[factor.code] ?: factor.detail
+                val accentColor = factorColors[factor.code] ?: MindScrollAmber
                 Text(
-                    text = "${factor.label} ($weightPct% weight): ${factor.detail}",
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.SemiBold)) {
+                            append("$plainName: ")
+                        }
+                        append(definition)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MindScrollTextSecondary
                 )
@@ -2273,61 +2118,6 @@ private fun MultiDayTrendsSection(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ExportEntryCard(
-    busyKind: String?,
-    statusMessage: String?,
-    isError: Boolean,
-    onExportJson: () -> Unit,
-    onExportCsv: () -> Unit,
-    onOpenLogs: () -> Unit
-) {
-    val isBusy = busyKind != null
-    var expanded by remember { mutableStateOf(false) }
-
-    MindScrollExpandableSection(
-        title = "Data export",
-        badge = "JSON · CSV",
-        accentColor = MindScrollLime,
-        expanded = expanded || statusMessage != null,
-        onToggle = { expanded = !expanded },
-        summaryContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MindScrollSpacing.sm)
-            ) {
-                MindScrollPrimaryButton(
-                    text = "Export JSON",
-                    onClick = onExportJson,
-                    enabled = !isBusy,
-                    loading = busyKind == "json",
-                    modifier = Modifier.weight(1f)
-                )
-                MindScrollSecondaryButton(
-                    text = if (busyKind == "csv") "Exporting..." else "Export CSV",
-                    onClick = onExportCsv,
-                    enabled = !isBusy,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    ) {
-        MindScrollSecondaryButton(
-            text = "Open Export & Data Tools",
-            onClick = onOpenLogs,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (statusMessage != null) {
-            Spacer(Modifier.height(MindScrollSpacing.xs))
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) MindScrollCoral else MindScrollLime
-            )
         }
     }
 }

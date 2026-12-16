@@ -22,6 +22,6 @@ data class MssResult(
     val isEstimate: Boolean = true,
     val factors: List<MssFactor> = emptyList(),
     val disclaimer: String =
-        "Experimental habit heuristic from measurable signals only — not a clinical or medical diagnosis.",
+        "Estimated from your daily scroll activity — for personal insight only, not medical advice.",
     val limitations: List<String> = emptyList()
 )

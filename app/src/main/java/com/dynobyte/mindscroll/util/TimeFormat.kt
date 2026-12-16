@@ -43,6 +43,20 @@ object TimeFormat {
         }
     }
 
+    /** Formats [durationMs] using only hours and minutes (e.g. "1h 39m", "53m", "0m"). */
+    fun formatHoursMinutes(durationMs: Long): String {
+        val totalMinutes = (durationMs / 60_000L).coerceAtLeast(0L)
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            hours > 0L -> "${hours}h ${minutes.toString().padStart(2, '0')}m"
+            else -> "${minutes}m"
+        }
+    }
+
+    /** Formats [durationMs] for countdowns using only hours and minutes (no seconds). */
+    fun formatCountdownDuration(durationMs: Long): String = formatHoursMinutes(durationMs)
+
     fun formatGap(gapMs: Long?): String = gapMs?.let { "${it}ms" } ?: "—"
 
     fun formatDelta(delta: Float?): String = delta?.let { "%.1f".format(it) } ?: "—"
