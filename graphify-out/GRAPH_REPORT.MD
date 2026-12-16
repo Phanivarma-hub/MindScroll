@@ -5798,3 +5798,60 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 - Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
+---
+
+## Execution — 2026-12-16
+
+### Type
+UPDATE / DEBUG VISIBILITY
+
+### Change
+Added a floating debug progress pill that reports how many more watched reels are needed before the next activity recommendation while the user scrolls Reels.
+
+- `overlay/GuidanceCardController.kt`: added a small non-interactive, non-focusable, non-touchable debug pill (`showDebugProgress` / `hideDebugProgress`) positioned below the reel count pill, removed on `detach` and when state is lost.
+- `decide/GuidanceCoordinator.kt`: after each reel close (`ACTIVITY_CHECK`), publishes `ACTIVITY_PROGRESS` text such as `<N> more reels to activity · X/Y (<reason>)`, or "Activity due now" / "Activity blocked" with the gate reason. `updateStats` hides the pill when Reels mode, screen-on, or collection is lost.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, type-check, or on-device run was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Security
+No permissions, network calls, Room queries, or `UrlSafety` checks changed. The debug pill is `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_NOT_TOUCHABLE`, uses the existing overlay window type, and shows only integer counts and local gate reason text. No secrets or user content are displayed.
+
+### Notes
+The pill updates on each closed reel while scrolling, so it shows whether reels are counting (`X/Y`), how many remain, and the skip reason (for example `dwell=<ms><5000ms`, `unwatched-app`, `comments-open`, `session-cap`, `cooldown`). Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16
+
+### Type
+REMOVAL
+
+### Change
+The floating debug progress pill for activity-recommendation scrolling has been removed. The user reported the debug check completed, so the temporary diagnostic overlay was taken out.
+
+- `overlay/GuidanceCardController.kt`: removed `showDebugProgress` / `hideDebugProgress` and their helpers, the `debugProgressView` field, and its removal in `detach`.
+- `decide/GuidanceCoordinator.kt`: removed `updateDebugProgress` and the `hideDebugProgress` call in `updateStats`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Removal completed. No Gradle build, lint, type-check, or on-device run was performed by the agent.
+
+### Testing
+Not performed. Testing is the user's responsibility.
+
+### Notes
+The 2026-12-16 debug-visibility entry above is kept unchanged; this entry records its removal. No other behavior changed.
