@@ -2093,6 +2093,53 @@ Dedicated security reasoning pass completed on the changed UI layout block: no p
 
 ---
 
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
+---
+
 ## Execution — 2026-12-11 19:36
 
 ### Type
@@ -2226,6 +2273,53 @@ Reviewed the UI sizing change in `ReelOverlayController.kt`: no permissions, win
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -2273,6 +2367,53 @@ Implemented the approved battery, thermal, and UI-responsiveness refactor, remov
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -2907,6 +3048,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -2966,6 +3154,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `android.permission.BIND_APPWIDGET` is system-only; `APPWIDGET_UPDATE` receivers must set `android:exported="true"` on Android 12+ so the launcher `AppWidgetHost` can deliver updates.
 
 
@@ -3018,6 +3253,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3044,6 +3326,53 @@ No behavior, permissions, queries, or security controls changed; duplicate impor
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -3096,6 +3425,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -3150,6 +3526,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3199,6 +3622,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3237,6 +3707,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3272,6 +3789,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 ---
 
@@ -3446,6 +4010,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `MindyReactions.homeLine` in `MindyReactions.kt` now has no remaining callers; left untouched per scope discipline.
 - `TrendsScreen.kt` (`TrendsCurveHeroCard`) still has its own `MindyReactions.pokeCaption` bubble; left untouched per user selection.
 
@@ -3485,6 +4096,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `HomeSetupPathCard` and `HomeAppsSection` continue to respect `setupComplete` (`collectionEnabled && accessibilityEnabled && usageAccessEnabled`) so local collection pause/setup states down the page remain intact.
 
 
@@ -3525,6 +4183,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - Potential UX side effect: users can no longer manage watched/custom app packages from Profile (still available in Developer Diagnostics → `StatusScreen`) or export JSON/CSV directly from Trends (still available in `PrivacyCenterScreen` and `LogsExportScreen`), and `ProfileScreen`'s Goals shortcut card subtitle still mentions `"swaps"` / `"Offline"` copy on other cards untouched per strict scope.
 
 
@@ -3561,6 +4266,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `AppPrefs.alternativeActivities` and `MindScrollViewModel.toggleAlternativeActivity` remain preserved for break recommendations (`GuidanceCardController`).
 
 
@@ -3589,6 +4341,53 @@ No behavior, permissions, queries, or security controls changed; single import r
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -3631,6 +4430,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `Repository.export*` / DAO read helpers and `JsonCodec` remain intact (still used internally by `DigestBuilder`, `ContentTopicClassifier`, `ActivityRecommender`, `ScrollWatcherService`, `OcrCheckpointScheduler`, and `TextInspectorScreen`).
 
 
@@ -3669,6 +4515,53 @@ No permissions, queries, exports, or data paths changed; UI layout and 12-hour `
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3705,6 +4598,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - Internal `MssFactor.detail` telemetry strings in `MindlessnessDetector.kt` were left unchanged; the consumer UI now displays plain-English definitions directly.
 
 
@@ -3740,6 +4680,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - Home screen's `HomeVisualHeroCard` progress bar was left untouched per scope discipline.
 
 
@@ -3785,6 +4772,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -3841,6 +4875,53 @@ Dedicated security reasoning pass completed:
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
 
 ---
 
@@ -3877,6 +4958,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - `TimeFormat.formatDuration` (used by `HomeScreen`, `TrendsScreen`, `SessionDetailScreen`, and diagnostic screens where per-reel dwell times like `4s` appear) was left untouched per scope discipline.
 
 
@@ -3914,6 +5042,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -4126,6 +5301,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - Temporary clones of `kenney-ui-audio` and `kenney-interface-sounds` were removed after copying the 17 curated `.wav` files into `res/raw/`.
 
 
@@ -4167,6 +5389,53 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 
 
 ---
@@ -4230,4 +5499,302 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
 - Telugu Gentle/Proactive affixes (`"Aaramga — "` and `" Ippude 5 min, phone kindha pettu."`) were inferred in Tenglish to match the Hinglish affix pattern since no Telugu affix row was specified.
+
+
+---
+
+## Execution — 2026-12-16 14:36
+
+### Type
+BUG FIX
+
+### Change
+Fixed the Kotlin compilation errors in `GuidanceCoordinator.kt` (`:app:compileDebugKotlin` lines 843 and 861):
+
+- Changed `val chosenMoment: NudgeMoment? = when { ... } ?: return` to `val chosenMoment: NudgeMoment = when { ... } ?: return` so `chosenMoment` has non-null type `NudgeMoment` after the early `?: return` guard, matching `MindyCopyCatalog.nudgeLine(moment = chosenMoment, ...)` and `chosenMoment.name`.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fix applied statically. No Gradle build, lint, unit test, or runtime verification was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and `.\gradlew.bat testDebugUnitTest --console=plain`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `GuidanceCoordinator.kt` lines 814–864 (`chosenMoment` non-null type narrowing with `?: return`).
+- Identified risks: none introduced; change is strictly a static type annotation fix with identical runtime control flow.
+- Mitigations applied: early return on `null` preserved unchanged.
+- Remaining risks: compilation and runtime behavior remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
+
+
+---
+
+## Execution — 2026-12-16 14:49
+
+### Type
+BUG FIX
+
+### Change
+Fixed why Activity Recommendations failed to generate cleanly or failed to appear when triggered:
+
+- **Empty `topTopics` Prompt Failure (`decide/ActivityRecommender.kt`)**:
+  - Observed from live `Dev -> Reels` debug output that when `topTopics` was empty (`[]`), `openai/gpt-oss-20b` returned a conversational clarification (`activity: ""`, `durationMin: 0`, `topic: ""`), failing validation (`missing/empty activity`).
+  - Updated `ActivityRecommender.SYSTEM_PROMPT` to require a concrete `daypart`-appropriate offline activity (`durationMin` 5–30, `topic: "general"` when `topTopics` is empty) and explicitly forbid empty fields or asking the user for topics.
+- **Diagnostics Test Context Fallback (`ui/MindScrollViewModel.kt`)**:
+  - Updated `testActivityRecommendation()` to fall back to `sampleTestReels()` whenever paired recent DB digests/views yield no qualifying `topTopics` (e.g., `< 3s` dwells or unclassified reels), rather than sending `topTopics: []`.
+- **Async Overlay Drop Mitigation (`decide/GuidanceCoordinator.kt`)**:
+  - Extracted `tryAttachActivityRecommendation`, `finalizeAttachedActivityRecommendation`, and `tryAttachFromMain`, and retained a fetched `ReadyRecommendation` scoped to the active `sessionId` if `!inReelsMode` or another card is temporarily blocking when the async Groq call returns, attaching it on the next eligible `onReelStarted`, `onNudgeDismissed`, or `onDigestReady` within the same session and clearing it on session change or `shutdown()`.
+  - Existing cadence rules (`WATCH_MS = 5_000L`, `REELS_PER_ACTIVITY = 10` / active `NudgePace`, `MAX_ACTIVITIES_PER_SESSION = 5`, `DISMISS_COOLDOWN_MS = 10 min`) were preserved unchanged.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/MindScrollViewModel.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fixes applied statically. No Gradle build, lint, unit test, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain`, plus on-device `Dev -> Reels` `"Test LLM recommendation"` and live Reels/Shorts break verification).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ActivityRecommender.kt` (`SYSTEM_PROMPT`, `parseRecommendationWithReason`, `UrlSafety`), `MindScrollViewModel.kt` (`testActivityRecommendation`), and `GuidanceCoordinator.kt` (`ReadyRecommendation`, `tryAttachActivityRecommendation`).
+- Identified risks: none introduced; no new permissions, network endpoints, Room queries, exported components, or credential logging were added.
+- Mitigations applied: strict client-side schema bounds (`MAX_MESSAGE_CHARS`, `MAX_ACTIVITY_CHARS`, `MIN_DURATION_MIN..MAX_DURATION_MIN`) and `UrlSafety` URI validation remain enforced unchanged; deferred recommendations are cleared across session changes and require `WatchedApps.isWatched`, `!isRevisit`, `inReelsMode`, `screenOn`, and `collectionEnabled`.
+- Remaining risks: Kotlin compilation, live Groq JSON compliance under the updated prompt, and on-device Reels/overlay rendering remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.
+
+
+
+---
+
+## Execution — 2026-12-16 14:51
+
+### Type
+BUG FIX
+
+### Change
+Fixed the Kotlin compilation errors in `GuidanceCoordinator.kt` (`:app:compileDebugKotlin` lines 553 and 561):
+
+- Removed an accidentally duplicated `existingReady` / `readyRecommendation` block inside `GuidanceCoordinator.testRecommendation(...)` (within `withContext(Dispatchers.Main.immediate)`), which had been copied from `onDigestReady` and introduced an unresolved `currentPending` reference and a bare `return` inside a `Pair<Recommendation?, String>`-returning function.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Fix applied statically. No Gradle build, lint, unit test, or runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug --console=plain` and `.\gradlew.bat testDebugUnitTest --console=plain`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `GuidanceCoordinator.kt` (`testRecommendation`, lines 524–605).
+- Identified risks: none introduced; removing the misplaced block restores `testRecommendation`'s original control flow (`active != null || card.isShowing` guard and `isTest = true` `ActiveCard` handling).
+- Mitigations applied: no new permissions, network calls, or data exposures introduced.
+- Remaining risks: Kotlin compilation and runtime behavior remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-16 15:25
+
+### Type
+NEW FEATURE (Mood-Reactive Logo System & Dynamic Launcher Icon on `feat/dynamic-logo`)
+
+### Change
+Implemented the mood-reactive Mindy logo asset pipeline, adaptive/themed launcher icon resources, dynamic launcher alias switching, WorkManager midnight reset, Profile toggle/preview UI, unit tests, and QA checklist across Phases 0–4:
+
+- **Phase 0 Recon (`docs/RECON_LOGO.md`, `docs/DECISIONS.md`)**: Recorded SDK versions (`minSdk=26`, `targetSdk=34`), manifest/splash setup, existing mood mapping (`MindyMoodMath.kt`), Reels session-end points (`ReelTracker` / `ScrollWatcherService` / `ReelOverlayController`), break completion hook (`GuidanceCardController` -> `MindyOverlayBus`), Profile toggles (`ProfileScreen.kt`), and user-confirmed architectural decisions (`D06`–`D10`).
+- **Phase 1 Masters (`assets/logo/**`, `out/logo/contact_sheet.png`)**: Saved all 5 prompts (`assets/logo/prompts/<mood>.txt`), generated Mindy candidates via `image-generator` (`gemini-nano-banana-3`) referencing `public/images/{normal,sad,depressed}.png` (and composed `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` for secondary candidate slots blocked after `HTTP 429 ResourceExhausted`), extracted clean transparent 1024×1024 RGBA masters (`assets/logo/master/<mood>.png`) fitted inside `<= 60%` safe-zone diameter with zero corners alpha and zero halo on `#10110F`, verified 48px readability in `out/logo/contact_sheet.png`, and documented selections in `assets/logo/GENERATION_LOG.md`.
+- **Phase 2 Icon Resources (`tools/build_icons.py`, `res/**`, `out/logo/play_store_icon.png`)**: Built reproducible Python/Pillow asset builder generating adaptive foreground & 48px-readable monochrome PNGs (`mdpi`–`xxxhdpi`), radial-glow `#10110F` background XML drawables (`ic_launcher_<mood>_background.xml`), `mipmap-anydpi-v26/ic_launcher_<mood>{,_round}.xml` plus default `ic_launcher{,_round}.xml` (`CHILL`), `drawable-nodpi/logo_<mood>.webp` (512×512), static `CHILL` `drawable-nodpi/ic_splash_mindy.png` (288×288), and 512×512 `out/logo/play_store_icon.png`.
+- **Phase 3 Dynamic Icon & Profile UI (`logo/*`, `AndroidManifest.xml`, `MindScrollApp.kt`, `ScrollWatcherService.kt`, `ReelOverlayController.kt`, `MindyOverlayBus.kt`, `MindyLogo.kt`, `MindyMascot.kt`, `MindyMoodMath.kt`, `MindyStrings.kt`, `strings.xml`, `values-hi/strings.xml`, `MindScrollViewModel.kt`, `ProfileScreen.kt`, `libs.versions.toml`, `app/build.gradle.kts`)**:
+  - Added `androidx.datastore:datastore-preferences:1.1.1` and `androidx.work:work-runtime-ktx:2.9.1`.
+  - Moved `MAIN`/`LAUNCHER` off `.MainActivity` onto 5 `<activity-alias>` entries (`.icon.Chill` enabled by default; `.Aware`, `.Wobbly`, `.Tired`, `.Overwhelmed` disabled).
+  - Reused `MindyMoodMath.moodBandFor(computeContinuousMood(...))` via `computeMoodBand(...)` as the single mood source of truth.
+  - Built `DynamicIconPolicy` (`DynamicIconAliases`, `DynamicIconCoordinator`, `computeDelayUntilNextMidnightMs`), `DataStoreDynamicIconStore`, `AndroidIconComponentSwitcher` (enabling target first before disabling others with `DONT_KILL_APP`), `MidnightResetWorker`, and `DynamicIconManager` (10-minute debounce, daily highest-peak tracking, break/midnight debounce bypass, foreground deferral via `MindScrollApp` `ActivityLifecycleCallbacks`, and immediate toggle-OFF reset).
+  - Added `MindyLogo(band, size)` (also wired as neutral-pose Rive fallback in `MindyCoreView`), localized `strings.xml` / `values-hi/strings.xml` + `MindyStrings` selectors across English, Hinglish, Hindi, and Tenglish, and added the `"Dynamic app icon"` toggle + 5-icon preview row in `ProfileScreen.kt`.
+- **Phase 4 Tests & QA Checklist (`app/src/test/.../logo/DynamicIconPolicyTest.kt`, `docs/QA_LOGO.md`)**: Authored JUnit tests for mood-to-alias mapping, `COMPONENT_ENABLED_STATE_DEFAULT` handling, 10-minute debounce, midnight reset, break-to-CHILL reset, toggle-OFF suppression, and foreground deferral, plus `docs/QA_LOGO.md` for device/launcher verification.
+
+### Scope
+- `docs/RECON_LOGO.md`, `docs/DECISIONS.md`, `docs/QA_LOGO.md`
+- `assets/logo/**`, `tools/build_icons.py`, `out/logo/contact_sheet.png`, `out/logo/play_store_icon.png`
+- `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`
+- `app/src/main/res/drawable/ic_launcher_*_background.xml`, `drawable-nodpi/logo_*.webp`, `drawable-nodpi/ic_splash_mindy.png`, `mipmap-anydpi-v26/*`, `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/*`, `values/strings.xml`, `values-hi/strings.xml`
+- `app/src/main/java/com/dynobyte/mindscroll/logo/{DynamicIconPolicy,DataStoreDynamicIconStore,AndroidIconComponentSwitcher,MidnightResetWorker,DynamicIconManager}.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/{MindScrollApp,collectors/ScrollWatcherService,overlay/MindyOverlayBus,overlay/ReelOverlayController,ui/MindScrollViewModel,ui/designsystem/MindyLogo,ui/designsystem/MindyMascot,ui/designsystem/MindyMoodMath,ui/designsystem/MindyStrings,ui/screens/ProfileScreen}.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/logo/DynamicIconPolicyTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically across Phases 0–4 on branch `feat/dynamic-logo` (`build_icons.py` executed to generate Phase 2 assets; no Gradle build, lint, unit tests, or ADB/device execution performed by the agent per `AGENTS.md` §1.1 & §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug lintDebug testDebugUnitTest --console=plain` and manual launcher verification per `docs/QA_LOGO.md`).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `<activity-alias>` manifest exports, `DynamicIconAliases` fixed class mapping, `AndroidIconComponentSwitcher` component updates, `DataStoreDynamicIconStore` private storage & `IOException` handling, `MidnightResetWorker` delay bounds, `DynamicIconManager` mutex serialization, and localized UI resources.
+- Identified risks: none introduced; no new Android permissions, network calls, Room queries, or PII storage added (only enum band names, boolean toggle, ISO date, and timestamps persisted locally).
+- Remaining risks: Kotlin compilation, unit test results, DataStore/WorkManager runtime behavior, and OEM launcher caching/refresh delays remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+- Android launchers refresh component icons asynchronously and may delay or flicker on switch; documented in `docs/DECISIONS.md` (`D09`) and `docs/QA_LOGO.md`.

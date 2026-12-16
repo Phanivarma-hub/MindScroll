@@ -481,7 +481,7 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val recentDigests = repository.getRecentReelDigests(ActivityRecommender.MAX_SESSION_DIGESTS)
-                val samples = if (recentDigests.isNotEmpty()) {
+                val rawSamples = if (recentDigests.isNotEmpty()) {
                     val recentViews = repository.getRecentReelViews(30)
                     val paired = ActivityRecommender.pairSessionDigests(
                         views = recentViews,
@@ -498,6 +498,11 @@ class MindScrollViewModel(application: Application) : AndroidViewModel(applicati
                             )
                         }
                     }
+                } else {
+                    emptyList()
+                }
+                val samples = if (ActivityRecommender.aggregateSession(rawSamples).topTopics.isNotEmpty()) {
+                    rawSamples
                 } else {
                     sampleTestReels()
                 }

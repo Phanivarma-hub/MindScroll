@@ -82,6 +82,15 @@ class GuidanceCoordinator(
         val isTest: Boolean = false
     )
 
+    private class ReadyRecommendation(
+        val sessionId: Long,
+        val recommendation: Recommendation,
+        val reel: CurrentReel,
+        val activityReels: Int,
+        val rawRequest: String,
+        val rawResponse: String
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val startMutex = Mutex()
     private val stateLock = Any()
@@ -96,6 +105,9 @@ class GuidanceCoordinator(
 
     @Volatile
     private var active: ActiveCard? = null
+
+    @Volatile
+    private var readyRecommendation: ReadyRecommendation? = null
 
     private var currentPaceSessionId = 0L
     private val shownMomentsThisSession = HashSet<NudgeMoment>()
@@ -127,6 +139,7 @@ class GuidanceCoordinator(
                 if (facts.sessionId != currentPaceSessionId) {
                     currentPaceSessionId = facts.sessionId
                     shownMomentsThisSession.clear()
+                    readyRecommendation = null
                 }
             }
         }
@@ -243,6 +256,19 @@ class GuidanceCoordinator(
             DebugLog.d(TAG, "DIGEST_READY_SKIP reason=not-due reel=${reel.key}")
             return
         }
+        val existingReady = readyRecommendation
+        if (existingReady != null) {
+            if (existingReady.sessionId != currentPending.facts.sessionId) {
+                readyRecommendation = null
+            } else {
+                withContext(Dispatchers.Main.immediate) {
+                    if (readyRecommendation === existingReady) {
+                        tryAttachFromMain(existingReady)
+                    }
+                }
+                return
+            }
+        }
         if (active != null || card.isShowing) {
             publishDebug(
                 recommendationStatus = "Skipped: another card is visible",
@@ -329,6 +355,18 @@ class GuidanceCoordinator(
         persistNudge()
         publishDebug()
         DebugLog.i(TAG, "NUDGE_DISMISSED")
+        val ready = readyRecommendation ?: return
+        val currentSid = ReelTracker.stats.value.sessionId
+        if (currentSid != null && currentSid != ready.sessionId) {
+            readyRecommendation = null
+            return
+        }
+        if (ReelTracker.inReelsMode.value &&
+            ReelTracker.screenOn.value &&
+            AppPrefs.collectionEnabled.value
+        ) {
+            tryAttachFromMain(ready)
+        }
     }
 
     private fun logNudgeEvent(pending: Pending, atEpoch: Long) {
@@ -429,75 +467,47 @@ class GuidanceCoordinator(
                     activity.pickFallback(aggregated.topTopics.firstOrNull()?.topic)
                 }
 
-                var attachSkipReason: String? = null
-                val attached = withContext(Dispatchers.Main.immediate) {
-                    when {
-                        active != null || card.isShowing -> {
-                            attachSkipReason = "another card is visible"
-                            return@withContext false
-                        }
-                        !ReelTracker.inReelsMode.value -> {
-                            attachSkipReason = "left Reels mode before reply"
-                            return@withContext false
-                        }
-                    }
-                    val handle = ActiveCard(
-                        kind = CardKind.ACTIVITY,
-                        recommendation = finalRecommendation,
-                        reel = pending.reel
-                    )
-                    val statsSnap = ReelTracker.stats.value
-                    val shown = card.showActivity(
-                        recommendation = finalRecommendation,
-                        sessionReels = statsSnap.sessionCount.coerceAtLeast(pending.activityReels),
-                        sessionElapsedMs = statsSnap.sessionElapsedMs,
-                        onAction = { onCardAction(handle) },
-                        onNotNow = { onCardNotNow(handle) },
-                        onTimeout = { onCardTimeout(handle) },
-                        onBreakCompleted = { mins ->
-                            AppPrefs.addReclaimedMinutes(mins)
-                            AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
-                            pendingBackFromBreakMinutes = mins
-                        }
-                    )
-                    if (!shown) {
-                        attachSkipReason = "window attach failed"
-                        return@withContext false
-                    }
-                    active = handle
-                    true
+                val ready = ReadyRecommendation(
+                    sessionId = pending.facts.sessionId,
+                    recommendation = finalRecommendation,
+                    reel = pending.reel,
+                    activityReels = pending.activityReels,
+                    rawRequest = result.rawRequest,
+                    rawResponse = result.rawResponse.ifBlank { result.errorReason.orEmpty() }
+                )
+                val (attached, attachSkipReason) = withContext(Dispatchers.Main.immediate) {
+                    tryAttachActivityRecommendation(ready)
                 }
                 if (!attached) {
-                    publishDebug(
-                        recommendation = finalRecommendation,
-                        recommendationStatus = "Skipped: ${attachSkipReason ?: "attach failed"}",
-                        recommendationAttemptAt = System.currentTimeMillis(),
-                        llmRequest = result.rawRequest,
-                        llmResponse = result.rawResponse.ifBlank { result.errorReason.orEmpty() }
-                    )
-                    DebugLog.w(TAG, "ACTIVITY_SKIP reason=${attachSkipReason ?: "attach-failed"}")
+                    val deferrable = attachSkipReason == SKIP_LEFT_REELS ||
+                        attachSkipReason == SKIP_CARD_VISIBLE
+                    val currentSid = ReelTracker.stats.value.sessionId
+                    if (deferrable && (currentSid == null || currentSid == ready.sessionId)) {
+                        readyRecommendation = ready
+                        publishDebug(
+                            recommendation = finalRecommendation,
+                            recommendationStatus = "Pending: $attachSkipReason",
+                            recommendationAttemptAt = System.currentTimeMillis(),
+                            llmRequest = ready.rawRequest,
+                            llmResponse = ready.rawResponse
+                        )
+                        DebugLog.i(TAG, "ACTIVITY_DEFERRED reason=$attachSkipReason")
+                    } else {
+                        readyRecommendation = null
+                        publishDebug(
+                            recommendation = finalRecommendation,
+                            recommendationStatus = "Skipped: ${attachSkipReason ?: "attach failed"}",
+                            recommendationAttemptAt = System.currentTimeMillis(),
+                            llmRequest = ready.rawRequest,
+                            llmResponse = ready.rawResponse
+                        )
+                        DebugLog.w(TAG, "ACTIVITY_SKIP reason=${attachSkipReason ?: "attach-failed"}")
+                    }
                     return@launch
                 }
 
-                activity.markCardShown(System.currentTimeMillis())
-                persistActivity()
-                val shownStatus = if (finalRecommendation.isFallback) {
-                    "fallback"
-                } else {
-                    "Shown: ${finalRecommendation.activity}"
-                }
-                publishDebug(
-                    recommendation = finalRecommendation,
-                    recommendationStatus = shownStatus,
-                    recommendationAttemptAt = System.currentTimeMillis(),
-                    llmRequest = result.rawRequest,
-                    llmResponse = result.rawResponse.ifBlank { result.errorReason.orEmpty() }
-                )
-                DebugLog.i(
-                    TAG,
-                    "ACTIVITY_SHOWN type=${finalRecommendation.type.wireName} " +
-                        "fallback=${finalRecommendation.isFallback} reels=${pending.activityReels}"
-                )
+                readyRecommendation = null
+                finalizeAttachedActivityRecommendation(ready)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 publishDebug(
@@ -678,9 +688,87 @@ class GuidanceCoordinator(
         }
     }
 
+    private fun tryAttachActivityRecommendation(ready: ReadyRecommendation): Pair<Boolean, String?> {
+        when {
+            active != null || card.isShowing -> return false to SKIP_CARD_VISIBLE
+            !ReelTracker.inReelsMode.value ||
+                !ReelTracker.screenOn.value ||
+                !AppPrefs.collectionEnabled.value -> return false to SKIP_LEFT_REELS
+        }
+        val currentSid = ReelTracker.stats.value.sessionId
+        if (currentSid != null && currentSid != ready.sessionId) {
+            return false to "session changed"
+        }
+        val handle = ActiveCard(
+            kind = CardKind.ACTIVITY,
+            recommendation = ready.recommendation,
+            reel = ready.reel
+        )
+        val statsSnap = ReelTracker.stats.value
+        val shown = card.showActivity(
+            recommendation = ready.recommendation,
+            sessionReels = statsSnap.sessionCount.coerceAtLeast(ready.activityReels),
+            sessionElapsedMs = statsSnap.sessionElapsedMs,
+            onAction = { onCardAction(handle) },
+            onNotNow = { onCardNotNow(handle) },
+            onTimeout = { onCardTimeout(handle) },
+            onBreakCompleted = { mins ->
+                AppPrefs.addReclaimedMinutes(mins)
+                AppPrefs.enqueuePendingReward(kind = 0, value = mins, tier = 3)
+                pendingBackFromBreakMinutes = mins
+            }
+        )
+        if (!shown) {
+            return false to "window attach failed"
+        }
+        active = handle
+        return true to null
+    }
+
+    private fun finalizeAttachedActivityRecommendation(ready: ReadyRecommendation) {
+        activity.markCardShown(System.currentTimeMillis())
+        persistActivity()
+        val shownStatus = if (ready.recommendation.isFallback) {
+            "fallback"
+        } else {
+            "Shown: ${ready.recommendation.activity}"
+        }
+        publishDebug(
+            recommendation = ready.recommendation,
+            recommendationStatus = shownStatus,
+            recommendationAttemptAt = System.currentTimeMillis(),
+            llmRequest = ready.rawRequest,
+            llmResponse = ready.rawResponse
+        )
+        DebugLog.i(
+            TAG,
+            "ACTIVITY_SHOWN type=${ready.recommendation.type.wireName} " +
+                "fallback=${ready.recommendation.isFallback} reels=${ready.activityReels}"
+        )
+    }
+
+    private fun tryAttachFromMain(ready: ReadyRecommendation): Boolean {
+        readyRecommendation = null
+        val (attached, skipReason) = tryAttachActivityRecommendation(ready)
+        if (attached) {
+            finalizeAttachedActivityRecommendation(ready)
+            return true
+        }
+        val currentSid = ReelTracker.stats.value.sessionId
+        if ((skipReason == SKIP_LEFT_REELS || skipReason == SKIP_CARD_VISIBLE) &&
+            (currentSid == null || currentSid == ready.sessionId)
+        ) {
+            readyRecommendation = ready
+        } else {
+            DebugLog.w(TAG, "ACTIVITY_SKIP reason=${skipReason ?: "attach-failed"}")
+        }
+        return false
+    }
+
     fun shutdown() {
         if (activeInstance === this) activeInstance = null
         active = null
+        readyRecommendation = null
         card.detach()
         scope.cancel()
     }
@@ -689,6 +777,23 @@ class GuidanceCoordinator(
     // thread, before ReelTracker rolls into the next reel. The suspend steps read them back.
 
     override fun onReelStarted(reel: CurrentReel) {
+        val ready = readyRecommendation
+        if (ready != null) {
+            val currentSid = ReelTracker.stats.value.sessionId ?: reel.startEpoch
+            if (currentSid != ready.sessionId) {
+                readyRecommendation = null
+            } else if (!reel.isRevisit &&
+                WatchedApps.isWatched(reel.packageName) &&
+                !reel.commentsOpen &&
+                active == null &&
+                !card.isShowing &&
+                ReelTracker.inReelsMode.value &&
+                ReelTracker.screenOn.value &&
+                AppPrefs.collectionEnabled.value
+            ) {
+                if (tryAttachFromMain(ready)) return
+            }
+        }
         val pendingMinutes = pendingBackFromBreakMinutes ?: return
         if (active != null || card.isShowing) return
         val pace = NudgePace.fromPref(AppPrefs.reminderFrequency.value)
@@ -811,7 +916,7 @@ class GuidanceCoordinator(
         val targetMs = AppPrefs.dailyUsageTargetMinutes.value.coerceAtLeast(15) * 60_000L
         val usedMs = todayWatchedDurationMs(nowElapsed)
 
-        val chosenMoment: NudgeMoment? = when {
+        val chosenMoment: NudgeMoment = when {
             usedMs > targetMs &&
                 pace.allows(NudgeMoment.OVER_TARGET) &&
                 markMomentOnce(NudgeMoment.OVER_TARGET, perDay = true) -> NudgeMoment.OVER_TARGET
@@ -1002,6 +1107,8 @@ class GuidanceCoordinator(
         private const val MAX_PENDING_FACTS = 32
         private const val MIN_TOAST_GAP_MS = 12_000L
         private const val TODAY_USAGE_CACHE_MS = 15_000L
+        private const val SKIP_CARD_VISIBLE = "another card is visible"
+        private const val SKIP_LEFT_REELS = "left Reels mode before reply"
 
         @Volatile
         private var activeInstance: GuidanceCoordinator? = null
