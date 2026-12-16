@@ -20,3 +20,21 @@
 ## D05 — Translation & Localization Provenance (Phase 3 Pending Log)
 - All new user-facing copy for break cards, draggable break sheet cues, reward headlines, streak sheets, and tone previews in **English**, **Hinglish**, and **Hindi** live exclusively in `strings.xml` and [MindyStrings.kt](file:///c:/Users/phani/Desktop/MindScroll/app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt) (never baked into `.riv`), following `/ponytail` minimal lookup tables.
 - **Machine-written translations flagged for review:** All Hinglish (`English + Hinglish`) and Hindi (`\u092e\u093f\u0902\u0921\u0940...`) strings in `MindyStrings.kt` were AI-authored and should be reviewed by a native speaker before production launch.
+
+---
+
+# Architectural & Tooling Decisions Log — Dynamic Mood-Reactive Logo (`feat/dynamic-logo`)
+
+## D06 — Pre-Branch Baseline, Dependencies, Mood Source of Truth & Verification Policy (Pre-Phase 0 / User-Confirmed)
+- **Git isolation:** Committed pre-existing uncommitted `SoundEffects`, persistent daily pill mood, and reel fixes cleanly on `main` (`252b1d3`) before branching `feat/dynamic-logo`.
+- **Dependencies:** User explicitly approved adding `androidx.datastore:datastore-preferences` and `androidx.work:work-runtime-ktx` in `gradle/libs.versions.toml` and `app/build.gradle.kts` (`AGENTS.md` §9).
+- **Mood source of truth:** Reuse existing `MindyMoodMath.moodBandFor(computeContinuousMood(effectiveCount, skipRate))` (`MindyMoodBand`) unchanged so the dynamic launcher icon always matches Mindy's floating pill mood (`D06` supersedes creating a duplicate `MoodBand.kt` with divergent thresholds).
+- **Peak reset & foreground switch policy:** Completed breaks reset the daily icon peak to `CHILL` (subsequent sessions that day track a fresh post-break peak), and in-app alias changes defer until MindScroll leaves the foreground (`ProcessLifecycleOwner` / `onStop`) except when toggling the Profile switch OFF (which resets immediately to `CHILL`).
+- **Verification boundary (`AGENTS.md` §1.1 & §20):** Author all unit tests and `docs/QA_LOGO.md`, leaving `./gradlew assembleDebug`, lint, unit-test execution, and `adb`/emulator verification for the user to run.
+
+## D07 — Pure-White Background Matting & Nano Banana Quota Fallback Scope (Phase 1)
+- **Observation:** The `image-generator` subagent (`gemini-nano-banana-3`) outputs 1024×1024 opaque `.jpg` files rather than alpha-transparent PNGs, and `rembg`/`magick` are not installed locally; additionally, `gemini-nano-banana-3` hit `HTTP 429 ResourceExhausted` (4h51m reset) after generating all 5 winning mood images (`chill` ×3+, `aware` ×3, `wobbly` ×2, `tired` ×1, `overwhelmed` ×1).
+- **Decision:**
+  1. Generate on flat pure-white (`#FFFFFF`) and remove background deterministically in Python (`cv2` border-connected flood-fill + 3px un-premultiplied color decontamination against `#FFFFFF` + safe-zone scaling into `<= 60%` diameter), preserving all interior whites (eye sclera/highlights) and guaranteeing `alpha == 0` corners with zero halo on `#10110F`.
+  2. Use the generated `gemini-nano-banana-3` images as the winning master (`assets/logo/master/<mood>.png`) for **all 5 moods** (`chill_v2`, `aware_v3`, `wobbly_v2`, `tired_v1`, `overwhelmed_v1`), and compose `svg-fallback` candidates from `assets/svg/mindy/` via `resvg_py` solely to fill the remaining `_v2`/`_v3` candidate slots blocked by HTTP 429 (`wobbly_v3`, `tired_v2`, `tired_v3`, `overwhelmed_v2`, `overwhelmed_v3`).
+
