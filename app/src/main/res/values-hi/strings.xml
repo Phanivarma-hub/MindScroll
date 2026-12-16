@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dynamic_icon_title_en">डायनामिक ऐप आइकन</string>
+    <string name="dynamic_icon_helper_en">रील्स सेशन के बाद मिंडी का आइकन उसके मूड के साथ बदलता है। आपकी होम स्क्रीन देखने वाला कोई भी इसे देख सकता है।</string>
+    <string name="dynamic_icon_preview_title_en">होम स्क्रीन मूड</string>
+    <string name="dynamic_icon_mood_chill_en">शांत</string>
+    <string name="dynamic_icon_mood_aware_en">सचेत</string>
+    <string name="dynamic_icon_mood_wobbly_en">डगमग</string>
+    <string name="dynamic_icon_mood_tired_en">थकी</string>
+    <string name="dynamic_icon_mood_overwhelmed_en">परेशान</string>
+</resources>

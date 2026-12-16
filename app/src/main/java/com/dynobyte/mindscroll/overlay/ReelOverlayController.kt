@@ -69,6 +69,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dynobyte.mindscroll.data.WatchedApps
 import com.dynobyte.mindscroll.debug.DebugLog
 import com.dynobyte.mindscroll.debug.HealthState
+import com.dynobyte.mindscroll.logo.DynamicIconManager
 import com.dynobyte.mindscroll.reels.ReelStats
 import com.dynobyte.mindscroll.reels.ReelTracker
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollDurations
@@ -334,6 +335,7 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
 
     private fun removeOverlay(reason: String) {
         val view = rootView ?: return
+        val lastState = overlayUiState.value
         val owner = lifecycleOwner
         rootView = null
         lifecycleOwner = null
@@ -347,6 +349,9 @@ class ReelOverlayController(private val serviceContext: AccessibilityService) {
             // Detached by system.
         } finally {
             owner?.onDetach()
+        }
+        if (lastState.dailyCount > 0) {
+            DynamicIconManager.onReelsSessionEndedFromStats(ReelTracker.stats.value)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.dynobyte.mindscroll.overlay
 
+import com.dynobyte.mindscroll.logo.DynamicIconManager
 import com.dynobyte.mindscroll.util.AppPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,11 +21,12 @@ object MindyOverlayBus {
         _fastSkipBurstCount.value = _fastSkipBurstCount.value + 1
     }
 
-    /** Called when user completes an offline break so pill Mindy returns to chill. */
+    /** Called when user completes an offline break so pill Mindy and launcher icon return to chill. */
     fun emitBreakCompletedAt(dailyCount: Int) {
         val clamped = dailyCount.coerceAtLeast(0)
         _breakMoodResetCount.value = clamped
         AppPrefs.setDailyBreakBaseline(clamped)
+        DynamicIconManager.onBreakCompleted()
     }
 
     fun resetSessionBaseline() {

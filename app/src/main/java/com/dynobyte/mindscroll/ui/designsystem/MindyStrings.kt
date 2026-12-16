@@ -1,5 +1,8 @@
 package com.dynobyte.mindscroll.ui.designsystem
 
+import androidx.annotation.StringRes
+import com.dynobyte.mindscroll.R
+
 /**
  * Tone- and language-aware UI copy for break cards, reward screens, and persona previews
  * across English, English + Hinglish, Hindi, and Telugu (Tenglish). Never baked into `.riv` binaries.
@@ -348,5 +351,61 @@ object MindyStrings {
         Lang.HINGLISH -> if (expanded) "Chhota karne ke liye neeche kheenchein" else "Poora dekhne ke liye upar drag karein"
         Lang.HI -> if (expanded) "\u091b\u094b\u091f\u093e \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0928\u0940\u091a\u0947 \u0916\u0940\u0902\u091a\u0947\u0902" else "\u092a\u0942\u0930\u093e \u0926\u0947\u0916\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u090a\u092a\u0930 \u0921\u094d\u0930\u0948\u0917 \u0915\u0930\u0947\u0902"
         Lang.TE -> if (expanded) "Chinnaga cheyataniki kindaki drag chey" else "Full view kosam paiki drag chey \u00b7 Close cheyataniki kindaki"
+    }
+
+    @StringRes
+    fun dynamicIconTitleRes(lang: String): Int = when (langOf(lang)) {
+        Lang.EN -> R.string.dynamic_icon_title_en
+        Lang.HINGLISH -> R.string.dynamic_icon_title_hinglish
+        Lang.HI -> R.string.dynamic_icon_title_hi
+        Lang.TE -> R.string.dynamic_icon_title_te
+    }
+
+    @StringRes
+    fun dynamicIconHelperRes(lang: String): Int = when (langOf(lang)) {
+        Lang.EN -> R.string.dynamic_icon_helper_en
+        Lang.HINGLISH -> R.string.dynamic_icon_helper_hinglish
+        Lang.HI -> R.string.dynamic_icon_helper_hi
+        Lang.TE -> R.string.dynamic_icon_helper_te
+    }
+
+    @StringRes
+    fun dynamicIconPreviewTitleRes(lang: String): Int = when (langOf(lang)) {
+        Lang.EN -> R.string.dynamic_icon_preview_title_en
+        Lang.HINGLISH -> R.string.dynamic_icon_preview_title_hinglish
+        Lang.HI -> R.string.dynamic_icon_preview_title_hi
+        Lang.TE -> R.string.dynamic_icon_preview_title_te
+    }
+
+    @StringRes
+    fun dynamicIconMoodLabelRes(band: MindyMoodBand, lang: String): Int = when (langOf(lang)) {
+        Lang.EN -> when (band) {
+            MindyMoodBand.CHILL -> R.string.dynamic_icon_mood_chill_en
+            MindyMoodBand.AWARE -> R.string.dynamic_icon_mood_aware_en
+            MindyMoodBand.WOBBLY -> R.string.dynamic_icon_mood_wobbly_en
+            MindyMoodBand.TIRED -> R.string.dynamic_icon_mood_tired_en
+            MindyMoodBand.OVERWHELMED -> R.string.dynamic_icon_mood_overwhelmed_en
+        }
+        Lang.HINGLISH -> when (band) {
+            MindyMoodBand.CHILL -> R.string.dynamic_icon_mood_chill_hinglish
+            MindyMoodBand.AWARE -> R.string.dynamic_icon_mood_aware_hinglish
+            MindyMoodBand.WOBBLY -> R.string.dynamic_icon_mood_wobbly_hinglish
+            MindyMoodBand.TIRED -> R.string.dynamic_icon_mood_tired_hinglish
+            MindyMoodBand.OVERWHELMED -> R.string.dynamic_icon_mood_overwhelmed_hinglish
+        }
+        Lang.HI -> when (band) {
+            MindyMoodBand.CHILL -> R.string.dynamic_icon_mood_chill_hi
+            MindyMoodBand.AWARE -> R.string.dynamic_icon_mood_aware_hi
+            MindyMoodBand.WOBBLY -> R.string.dynamic_icon_mood_wobbly_hi
+            MindyMoodBand.TIRED -> R.string.dynamic_icon_mood_tired_hi
+            MindyMoodBand.OVERWHELMED -> R.string.dynamic_icon_mood_overwhelmed_hi
+        }
+        Lang.TE -> when (band) {
+            MindyMoodBand.CHILL -> R.string.dynamic_icon_mood_chill_te
+            MindyMoodBand.AWARE -> R.string.dynamic_icon_mood_aware_te
+            MindyMoodBand.WOBBLY -> R.string.dynamic_icon_mood_wobbly_te
+            MindyMoodBand.TIRED -> R.string.dynamic_icon_mood_tired_te
+            MindyMoodBand.OVERWHELMED -> R.string.dynamic_icon_mood_overwhelmed_te
+        }
     }
 }

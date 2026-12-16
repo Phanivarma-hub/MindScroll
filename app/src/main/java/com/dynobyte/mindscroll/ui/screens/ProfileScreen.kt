@@ -57,13 +57,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dynobyte.mindscroll.BuildConfig
 import com.dynobyte.mindscroll.ui.MindScrollViewModel
@@ -77,7 +84,9 @@ import com.dynobyte.mindscroll.ui.designsystem.MindScrollSecondaryButton
 import com.dynobyte.mindscroll.ui.designsystem.MindScrollSegmentedPill
 import com.dynobyte.mindscroll.ui.designsystem.MindyCoreView
 import com.dynobyte.mindscroll.ui.designsystem.MindyExpression
+import com.dynobyte.mindscroll.ui.designsystem.MindyLogo
 import com.dynobyte.mindscroll.ui.designsystem.MindyMascot
+import com.dynobyte.mindscroll.ui.designsystem.MindyMoodBand
 import com.dynobyte.mindscroll.ui.designsystem.MindyReactions
 import com.dynobyte.mindscroll.ui.designsystem.MindyStrings
 import com.dynobyte.mindscroll.ui.designsystem.isMinimalTone
@@ -192,6 +201,8 @@ fun ProfileScreen(
     val overlayEnabled by viewModel.overlayEnabled.collectAsStateWithLifecycle()
     val takeHomeOnBreak by viewModel.takeHomeOnBreakStart.collectAsStateWithLifecycle()
     val soundEffectsEnabled by viewModel.soundEffectsEnabled.collectAsStateWithLifecycle()
+    val dynamicIconEnabled by viewModel.dynamicIconEnabled.collectAsStateWithLifecycle()
+    val dynamicIconBand by viewModel.dynamicIconBand.collectAsStateWithLifecycle()
     val personalBaseline by viewModel.personalBaseline.collectAsStateWithLifecycle()
     val logoutBusy by viewModel.logoutInProgress.collectAsStateWithLifecycle()
     val dashboard by viewModel.todayDashboard.collectAsStateWithLifecycle()
@@ -614,6 +625,18 @@ fun ProfileScreen(
                                     viewModel.setSoundEffectsEnabled(enabled)
                                     if (enabled) SoundEffects.playSoundSettingChanged(true)
                                 }
+                            )
+                            HorizontalDivider(color = MindScrollBorderSubtle, thickness = 1.dp)
+                            ProfileSwitchRow(
+                                title = stringResource(MindyStrings.dynamicIconTitleRes(language)),
+                                subtitle = stringResource(MindyStrings.dynamicIconHelperRes(language)),
+                                checked = dynamicIconEnabled,
+                                onCheckedChange = viewModel::setDynamicIconEnabled
+                            )
+                            DynamicIconPreviewRow(
+                                activeBand = if (dynamicIconEnabled) dynamicIconBand else MindyMoodBand.CHILL,
+                                dynamicEnabled = dynamicIconEnabled,
+                                language = language
                             )
                         }
                     }
@@ -1247,5 +1270,91 @@ private fun ProfileSwitchRow(
                 uncheckedBorderColor = MindScrollBorder
             )
         )
+    }
+}
+
+@Composable
+private fun DynamicIconPreviewRow(
+    activeBand: MindyMoodBand,
+    dynamicEnabled: Boolean,
+    language: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = MindScrollSpacing.md,
+                end = MindScrollSpacing.md,
+                bottom = MindScrollSpacing.md
+            ),
+        verticalArrangement = Arrangement.spacedBy(MindScrollSpacing.xs)
+    ) {
+        Text(
+            text = stringResource(MindyStrings.dynamicIconPreviewTitleRes(language)),
+            style = MaterialTheme.typography.labelSmall,
+            color = MindScrollTextSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MindyMoodBand.entries.forEach { band ->
+                val isSelected = band == activeBand
+                val accent = when (band) {
+                    MindyMoodBand.CHILL -> MindScrollLime
+                    MindyMoodBand.AWARE -> MindScrollAmber
+                    MindyMoodBand.WOBBLY -> Color(0xFFF2A283)
+                    MindyMoodBand.TIRED -> MindScrollTextSecondary
+                    MindyMoodBand.OVERWHELMED -> MindScrollCoral
+                }
+                val label = stringResource(MindyStrings.dynamicIconMoodLabelRes(band, language))
+                val tileAlpha = if (dynamicEnabled || band == MindyMoodBand.CHILL) 1f else 0.55f
+                Surface(
+                    shape = RoundedCornerShape(MindScrollRadii.md),
+                    color = if (isSelected) accent.copy(alpha = 0.14f) else MindScrollSurfaceElevated,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) accent else MindScrollBorderSubtle
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(tileAlpha)
+                        .semantics(mergeDescendants = true) {
+                            selected = isSelected
+                            contentDescription = if (isSelected) "$label, active" else label
+                        }
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MindScrollBackground),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MindyLogo(
+                                band = band,
+                                size = 30.dp,
+                                contentDescription = null
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MindScrollTextPrimary else MindScrollTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
     }
 }

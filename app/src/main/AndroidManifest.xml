@@ -43,12 +43,77 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.MindScroll.Starting">
+            android:theme="@style/Theme.MindScroll.Starting" />
+
+        <activity-alias
+            android:name=".icon.Chill"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_chill"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_chill_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Aware"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_aware"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_aware_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Wobbly"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_wobbly"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_wobbly_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Tired"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_tired"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_tired_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.Overwhelmed"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_overwhelmed"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_overwhelmed_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".collectors.ScrollWatcherService"

@@ -33,6 +33,7 @@ import com.dynobyte.mindscroll.decide.LlmClient
 import com.dynobyte.mindscroll.decide.NudgeDetector
 import com.dynobyte.mindscroll.learn.MaintenanceRuntime
 import com.dynobyte.mindscroll.learn.ModelTrainer
+import com.dynobyte.mindscroll.logo.DynamicIconManager
 import com.dynobyte.mindscroll.overlay.GuidanceCardController
 import com.dynobyte.mindscroll.overlay.ReelOverlayController
 import com.dynobyte.mindscroll.reels.CurrentReel
@@ -87,6 +88,7 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     private var serviceScope: CoroutineScope? = null
     private var scopeSyncJob: Job? = null
     private var watchdogSyncJob: Job? = null
+    private var dynamicIconSyncJob: Job? = null
     private var intelligenceScope: CoroutineScope? = null
     private var modelTrainer: ModelTrainer? = null
     private var guidanceCardController: GuidanceCardController? = null
@@ -172,12 +174,16 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
     }
 
     private fun teardown() {
+        val wasInReels = ReelTracker.inReelsMode.value
+        val statsSnapshot = ReelTracker.stats.value
         handler.removeCallbacksAndMessages(null)
         watchdogRunning = false
         scopeSyncJob?.cancel()
         scopeSyncJob = null
         watchdogSyncJob?.cancel()
         watchdogSyncJob = null
+        dynamicIconSyncJob?.cancel()
+        dynamicIconSyncJob = null
         serviceScope?.cancel()
         serviceScope = null
         unregisterScreenReceiver()
@@ -187,6 +193,9 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
         stopIntelligence()
         ReelTracker.unregisterObserver(this)
         ReelTracker.detach()
+        if (wasInReels) {
+            DynamicIconManager.onReelsSessionEndedFromStats(statsSnapshot)
+        }
     }
 
     /**
@@ -690,6 +699,20 @@ class ScrollWatcherService : AccessibilityService(), ReelLifecycleObserver {
                     ReelTracker.screenOn.value
             }.collect { shouldRun ->
                 if (shouldRun) startWatchdog() else stopWatchdog()
+            }
+        }
+        dynamicIconSyncJob?.cancel()
+        dynamicIconSyncJob = scope.launch {
+            var wasInReels = false
+            var lastStats = ReelStats()
+            ReelTracker.stats.collect { stats ->
+                if (wasInReels && !stats.inReelsMode) {
+                    DynamicIconManager.onReelsSessionEndedFromStats(lastStats)
+                }
+                wasInReels = stats.inReelsMode
+                if (stats.inReelsMode) {
+                    lastStats = stats
+                }
             }
         }
     }

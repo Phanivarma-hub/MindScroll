@@ -37,6 +37,13 @@ fun moodBandFor(mood: Float): MindyMoodBand = when {
 }
 
 /**
+ * Single source of truth mapping effective daily reel count and session skip rate
+ * to Mindy's discrete mood band (shared by the floating pill and the dynamic launcher icon).
+ */
+fun computeMoodBand(effectiveReelCount: Int, skipRate: Float = 0f): MindyMoodBand =
+    moodBandFor(computeContinuousMood(effectiveReelCount, skipRate))
+
+/**
  * Progress (0f..1f) toward the next multiple-of-10 reel break threshold.
  * Returns 1f on exact multiples >= 10 so the pill ring fills completely on handoff.
  */

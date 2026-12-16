@@ -429,21 +429,29 @@ fun MindyCoreView(
                 }
             },
             fallbackContent = {
-                MindyVectorFallback(
-                    mood = mood,
-                    size = size * 0.9f,
-                    persona = persona,
-                    waiting = waiting,
-                    dizzyOverride = pose == 4,
-                    sleepyOverride = pose == 5,
-                    proudOverride = pose == 1,
-                    determinedOverride = pose == 2,
-                    relaxedOverride = pose == 3,
-                    nightcap = nightcap,
-                    gigglePulse = totalGiggle,
-                    bobPulse = totalTap,
-                    reducedMotion = effectiveReduced
-                )
+                if (pose == 0 && !waiting && !nightcap) {
+                    MindyLogo(
+                        band = moodBandFor(mood),
+                        size = size * 0.9f,
+                        contentDescription = contentDescription
+                    )
+                } else {
+                    MindyVectorFallback(
+                        mood = mood,
+                        size = size * 0.9f,
+                        persona = persona,
+                        waiting = waiting,
+                        dizzyOverride = pose == 4,
+                        sleepyOverride = pose == 5,
+                        proudOverride = pose == 1,
+                        determinedOverride = pose == 2,
+                        relaxedOverride = pose == 3,
+                        nightcap = nightcap,
+                        gigglePulse = totalGiggle,
+                        bobPulse = totalTap,
+                        reducedMotion = effectiveReduced
+                    )
+                }
             }
         )
     }

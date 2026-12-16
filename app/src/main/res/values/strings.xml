@@ -32,4 +32,44 @@
     <string name="widget_reel_pill">Reels &amp; Shorts</string>
     <string name="widget_overview_label">Daily Overview</string>
     <string name="widget_overview_description">Shows Mindy\'s daily summary, screen time goal, MSS gauge, most-used app, and 7-day rhythm.</string>
+
+    <!-- Dynamic App Icon (English, Hinglish, Hindi, Tenglish) -->
+    <string name="dynamic_icon_title_en">Dynamic app icon</string>
+    <string name="dynamic_icon_title_hinglish">Dynamic app icon</string>
+    <string name="dynamic_icon_title_hi">डायनामिक ऐप आइकन</string>
+    <string name="dynamic_icon_title_te">Dynamic app icon</string>
+
+    <string name="dynamic_icon_helper_en">Mindy\'s icon changes with her mood after a Reels session. Anyone who sees your home screen can see it.</string>
+    <string name="dynamic_icon_helper_hinglish">Reels session ke baad Mindy ka icon uske mood ke saath badalta hai. Jo bhi aapki home screen dekhega, woh ise dekh sakta hai.</string>
+    <string name="dynamic_icon_helper_hi">रील्स सेशन के बाद मिंडी का आइकन उसके मूड के साथ बदलता है। आपकी होम स्क्रीन देखने वाला कोई भी इसे देख सकता है।</string>
+    <string name="dynamic_icon_helper_te">Reels session tarvata Mindy icon tana mood tho maarutundi. Mee home screen chuse evaraina daanini choodochu.</string>
+
+    <string name="dynamic_icon_preview_title_en">Home screen moods</string>
+    <string name="dynamic_icon_preview_title_hinglish">Home screen moods</string>
+    <string name="dynamic_icon_preview_title_hi">होम स्क्रीन मूड</string>
+    <string name="dynamic_icon_preview_title_te">Home screen moods</string>
+
+    <string name="dynamic_icon_mood_chill_en">Chill</string>
+    <string name="dynamic_icon_mood_aware_en">Aware</string>
+    <string name="dynamic_icon_mood_wobbly_en">Wobbly</string>
+    <string name="dynamic_icon_mood_tired_en">Tired</string>
+    <string name="dynamic_icon_mood_overwhelmed_en">Overwhelmed</string>
+
+    <string name="dynamic_icon_mood_chill_hinglish">Chill</string>
+    <string name="dynamic_icon_mood_aware_hinglish">Aware</string>
+    <string name="dynamic_icon_mood_wobbly_hinglish">Wobbly</string>
+    <string name="dynamic_icon_mood_tired_hinglish">Tired</string>
+    <string name="dynamic_icon_mood_overwhelmed_hinglish">Overwhelmed</string>
+
+    <string name="dynamic_icon_mood_chill_hi">शांत</string>
+    <string name="dynamic_icon_mood_aware_hi">सचेत</string>
+    <string name="dynamic_icon_mood_wobbly_hi">डगमग</string>
+    <string name="dynamic_icon_mood_tired_hi">थकी</string>
+    <string name="dynamic_icon_mood_overwhelmed_hi">परेशान</string>
+
+    <string name="dynamic_icon_mood_chill_te">Chill</string>
+    <string name="dynamic_icon_mood_aware_te">Aware</string>
+    <string name="dynamic_icon_mood_wobbly_te">Wobbly</string>
+    <string name="dynamic_icon_mood_tired_te">Tired</string>
+    <string name="dynamic_icon_mood_overwhelmed_te">Overwhelmed</string>
 </resources>
