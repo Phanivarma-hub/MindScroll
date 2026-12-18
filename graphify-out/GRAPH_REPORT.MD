@@ -5885,3 +5885,37 @@ No permissions, network calls, data storage, or user input handling changed. Thi
 
 ### Notes
 The countdown ring, numeric seconds display, and accessibility text derive from `NUDGE_WAIT_SECONDS` and `NUDGE_WAIT_DURATION_MS`, so they follow the new 10-second value. Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+
+---
+
+## Execution — 2026-12-18 16:54
+
+### Type
+UPDATE / MODIFICATION
+
+### Change
+Removed regional-language translations for clickable buttons and adjacent Break/Reward UI action prompts and chrome in `MindyStrings.kt` so they always render in English regardless of the user's selected language:
+
+- Updated `breakDoIt` (`"Do it"`), `breakNotNow` (`"Not now"`), `breakIDidIt` (`"I did it"`), `rewardContinue` (`"Continue"`), `rewardTapToSkip` (`"Tap anywhere to continue"`), `breakExpandAction` (`"Collapse"` / `"Full screen"`), `breakSessionLabel` (`"THIS SESSION"`), and `breakDragCue` (`"Drag down to collapse"` / `"Drag up for full view · Down to dismiss"`) to return English directly while preserving method signatures (`@Suppress("UNUSED_PARAMETER")`).
+- Preserved all non-button copy in `MindyStrings.kt` (`breakEyebrow`, `breakTimerTitle`, `breakReason`, `rewardHeadline`, `brokenStreakMessage`, `tonePreviewSample`, reward chips, and dynamic-icon settings strings) and all nudge/home/activity copy in `MindyCopyCatalog.kt` so app behavior and regional copy for nudges and activities remain unchanged.
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Completed statically. No Gradle build, lint, unit test, or on-device execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed. Testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual UI verification across Telugu, Hindi, and English + Hinglish).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `MindyStrings.kt` and its call sites in `GuidanceCardController.kt`, `RewardScreen.kt`, `StreakWeekSheet.kt`, and `WeeklyRecapSheet.kt`.
+- Identified risks: none introduced; no permissions, network calls, Room queries, storage, intents, or user-input handling changed—only static English string literals are returned.
+- Mitigations applied: method signatures preserved to avoid unintended downstream signature churn.
+- Remaining risks: Kotlin compilation and on-device UI layout remain unverified because execution/testing is user-owned.
+
+### Notes
+- Prior `GRAPH_REPORT.MD` entries were preserved unchanged.

@@ -48,26 +48,15 @@ object MindyStrings {
         }
     }
 
-    fun breakDoIt(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "Do it"
-        Lang.HINGLISH -> "Chalo karte hain"
-        Lang.HI -> "\u091a\u0932\u094b \u0915\u0930\u0947\u0902"
-        Lang.TE -> "Cheddaam"
-    }
+    // Buttons and UI action chrome stay in English regardless of the selected language.
+    @Suppress("UNUSED_PARAMETER")
+    fun breakDoIt(lang: String): String = "Do it"
 
-    fun breakNotNow(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "Not now"
-        Lang.HINGLISH -> "Abhi nahi"
-        Lang.HI -> "\u0905\u092d\u0940 \u0928\u0939\u0940\u0902"
-        Lang.TE -> "Ippudu kaadu"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun breakNotNow(lang: String): String = "Not now"
 
-    fun breakIDidIt(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "I did it"
-        Lang.HINGLISH -> "Ho gaya!"
-        Lang.HI -> "\u0939\u094b \u0917\u092f\u093e"
-        Lang.TE -> "Chesesa!"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun breakIDidIt(lang: String): String = "I did it"
 
     fun breakTimerTitle(lang: String, tone: String): String = when (langOf(lang)) {
         Lang.EN -> when (toneOf(tone)) {
@@ -268,19 +257,11 @@ object MindyStrings {
         }
     }
 
-    fun rewardContinue(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "Continue"
-        Lang.HINGLISH -> "Aage badho"
-        Lang.HI -> "\u0906\u0917\u0947 \u092c\u0922\u093c\u0947\u0902"
-        Lang.TE -> "Mundu ki vellu"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun rewardContinue(lang: String): String = "Continue"
 
-    fun rewardTapToSkip(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "Tap anywhere to continue"
-        Lang.HINGLISH -> "Skip karne ke liye tap karein"
-        Lang.HI -> "\u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u091f\u0948\u092a \u0915\u0930\u0947\u0902"
-        Lang.TE -> "Mundu ki vellataniki tap chey"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun rewardTapToSkip(lang: String): String = "Tap anywhere to continue"
 
     fun rewardSparkChip(lang: String): String = when (langOf(lang)) {
         Lang.EN -> "+1 Spark"
@@ -332,26 +313,16 @@ object MindyStrings {
         }
     }
 
-    fun breakExpandAction(expanded: Boolean, lang: String): String = when (langOf(lang)) {
-        Lang.EN -> if (expanded) "Collapse" else "Full screen"
-        Lang.HINGLISH -> if (expanded) "Chhota karo" else "Poora kholo"
-        Lang.HI -> if (expanded) "\u091b\u094b\u091f\u093e \u0915\u0930\u0947\u0902" else "\u092a\u0942\u0930\u093e \u0916\u094b\u0932\u0947\u0902"
-        Lang.TE -> if (expanded) "Chinnaga chey" else "Full screen"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun breakExpandAction(expanded: Boolean, lang: String): String =
+        if (expanded) "Collapse" else "Full screen"
 
-    fun breakSessionLabel(lang: String): String = when (langOf(lang)) {
-        Lang.EN -> "THIS SESSION"
-        Lang.HINGLISH -> "IS SESSION MEIN"
-        Lang.HI -> "\u0907\u0938 \u0938\u0947\u0936\u0928 \u092e\u0947\u0902"
-        Lang.TE -> "EE SESSION LO"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun breakSessionLabel(lang: String): String = "THIS SESSION"
 
-    fun breakDragCue(expanded: Boolean, lang: String): String = when (langOf(lang)) {
-        Lang.EN -> if (expanded) "Drag down to collapse" else "Drag up for full view \u00b7 Down to dismiss"
-        Lang.HINGLISH -> if (expanded) "Chhota karne ke liye neeche kheenchein" else "Poora dekhne ke liye upar drag karein"
-        Lang.HI -> if (expanded) "\u091b\u094b\u091f\u093e \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0928\u0940\u091a\u0947 \u0916\u0940\u0902\u091a\u0947\u0902" else "\u092a\u0942\u0930\u093e \u0926\u0947\u0916\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u090a\u092a\u0930 \u0921\u094d\u0930\u0948\u0917 \u0915\u0930\u0947\u0902"
-        Lang.TE -> if (expanded) "Chinnaga cheyataniki kindaki drag chey" else "Full view kosam paiki drag chey \u00b7 Close cheyataniki kindaki"
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun breakDragCue(expanded: Boolean, lang: String): String =
+        if (expanded) "Drag down to collapse" else "Drag up for full view \u00b7 Down to dismiss"
 
     @StringRes
     fun dynamicIconTitleRes(lang: String): Int = when (langOf(lang)) {
