@@ -569,7 +569,8 @@ class GuidanceCoordinator(
                 val shown = card.showActivity(
                     recommendation = recommendation,
                     onAction = { onCardAction(handle) },
-                    onNotNow = { onCardNotNow(handle) },
+                    onCantDoNow = { onCardNotNow(handle, permanent = false) },
+                    onNotNow = { onCardNotNow(handle, permanent = true) },
                     onTimeout = { onCardTimeout(handle) }
                 )
                 if (!shown) return@withContext false
@@ -627,19 +628,23 @@ class GuidanceCoordinator(
         }
     }
 
-    private fun onCardNotNow(handle: ActiveCard) {
+    private fun onCardNotNow(handle: ActiveCard, permanent: Boolean) {
         if (active !== handle) return
         active = null
         if (!handle.isTest) {
             val recommendation = handle.recommendation
             val now = System.currentTimeMillis()
             if (recommendation != null) {
-                activity.recordOutcome(
-                    activity = recommendation.activity,
-                    topic = recommendation.topic,
-                    outcome = ActivityOutcome.NOT_NOW,
-                    epoch = now
-                )
+                if (permanent) {
+                    activity.recordOutcome(
+                        activity = recommendation.activity,
+                        topic = recommendation.topic,
+                        outcome = ActivityOutcome.NOT_NOW,
+                        epoch = now
+                    )
+                } else {
+                    activity.recordSessionSkip(recommendation.activity)
+                }
             }
             val pace = NudgePace.fromPref(AppPrefs.reminderFrequency.value)
             // The counter resets here with the active pace's "Not now" backoff (20/10/5 reels).
@@ -710,7 +715,8 @@ class GuidanceCoordinator(
             sessionReels = statsSnap.sessionCount.coerceAtLeast(ready.activityReels),
             sessionElapsedMs = statsSnap.sessionElapsedMs,
             onAction = { onCardAction(handle) },
-            onNotNow = { onCardNotNow(handle) },
+            onCantDoNow = { onCardNotNow(handle, permanent = false) },
+            onNotNow = { onCardNotNow(handle, permanent = true) },
             onTimeout = { onCardTimeout(handle) },
             onBreakCompleted = { mins ->
                 AppPrefs.addReclaimedMinutes(mins)

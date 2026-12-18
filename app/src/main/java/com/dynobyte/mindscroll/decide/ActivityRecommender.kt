@@ -73,7 +73,8 @@ class ActivityRecommender(
         val topTopics: List<TopicSummary>,
         val place: String?,
         val pastDone: List<String>?,
-        val pastIgnored: List<String>?
+        val pastIgnored: List<String>?,
+        val skippedThisSession: List<String>?
     )
 
     private val gson = Gson()
@@ -85,6 +86,7 @@ class ActivityRecommender(
     private var lastDismissEpoch: Long? = null
     private var nextThresholdReels: Int? = null
     private val history = ArrayList<ActivityHistoryEntry>()
+    private val skippedThisSession = ArrayList<String>()
 
     val modelVersion: Int get() = MODEL_VERSION
     val shownThisSession: Int get() = synchronized(lock) { showsThisSession }
@@ -106,6 +108,7 @@ class ActivityRecommender(
             showsThisSession = 0
             lastDismissEpoch = null
             nextThresholdReels = null
+            skippedThisSession.clear()
         }
 
         val watched = dwellMs >= WATCH_MS
@@ -202,6 +205,7 @@ class ActivityRecommender(
         val aggregated = aggregateSession(context.samples)
         val done = pastDone()
         val ignored = pastIgnored()
+        val skipped = skippedThisSession()
         val daypartClean = sanitizeField(context.daypart).lowercase(Locale.ROOT)
             .takeIf { it in ALLOWED_DAYPARTS } ?: "evening"
 
@@ -212,7 +216,8 @@ class ActivityRecommender(
             topTopics = aggregated.topTopics,
             place = aggregated.place,
             pastDone = done.takeIf { it.isNotEmpty() },
-            pastIgnored = ignored.takeIf { it.isNotEmpty() }
+            pastIgnored = ignored.takeIf { it.isNotEmpty() },
+            skippedThisSession = skipped.takeIf { it.isNotEmpty() }
         )
         return gson.toJson(payload)
     }
@@ -331,8 +336,28 @@ class ActivityRecommender(
             .takeLast(MAX_HISTORY_SENT)
     }
 
+    fun recordSessionSkip(activity: String) {
+        val cleanActivity = sanitizeField(activity)
+        if (cleanActivity.isEmpty()) return
+        synchronized(lock) {
+            if (skippedThisSession.any { it.equals(cleanActivity, ignoreCase = true) }) return
+            skippedThisSession.add(cleanActivity)
+            while (skippedThisSession.size > MAX_HISTORY_SENT) {
+                skippedThisSession.removeAt(0)
+            }
+        }
+    }
+
+    fun skippedThisSession(): List<String> = synchronized(lock) {
+        skippedThisSession.asSequence()
+            .map(::sanitizeField)
+            .filter { it.isNotEmpty() }
+            .toList()
+            .takeLast(MAX_HISTORY_SENT)
+    }
+
     fun pickFallback(topTopic: String?): Recommendation =
-        pickFallbackRecommendation(topTopic, pastIgnored())
+        pickFallbackRecommendation(topTopic, pastIgnored() + skippedThisSession())
 
     private fun guardsPass(facts: NudgeFacts, endEpoch: Long): Boolean {
         if (!facts.watchedApp) return false
@@ -369,7 +394,8 @@ class ActivityRecommender(
             lastSessionId = lastSessionId,
             lastDismissEpoch = lastDismissEpoch,
             nextThresholdReels = nextThresholdReels,
-            history = history.toList()
+            history = history.toList(),
+            skippedThisSession = skippedThisSession.toList()
         )
     }
 
@@ -417,6 +443,15 @@ class ActivityRecommender(
             .filter { it.activity.isNotEmpty() }
             .takeLast(MAX_HISTORY_STORED)
 
+        // Same Gson Unsafe guard for snapshots saved before `skippedThisSession` existed.
+        @Suppress("USELESS_ELVIS", "UNNECESSARY_SAFE_CALL")
+        val restoredSkipped = (snapshot.skippedThisSession ?: emptyList())
+            .filterNotNull()
+            .map(::sanitizeField)
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .takeLast(MAX_HISTORY_SENT)
+
         synchronized(lock) {
             reelsSinceLast = snapshot.reelsSinceLast.coerceAtLeast(0)
             showsThisSession = snapshot.showsThisSession.coerceAtLeast(0)
@@ -425,6 +460,8 @@ class ActivityRecommender(
             nextThresholdReels = snapshot.nextThresholdReels?.coerceAtLeast(1)
             history.clear()
             history.addAll(restoredHistory)
+            skippedThisSession.clear()
+            skippedThisSession.addAll(restoredSkipped)
         }
     }
 
@@ -459,7 +496,8 @@ class ActivityRecommender(
         val lastSessionId: Long = 0L,
         val lastDismissEpoch: Long? = null,
         val nextThresholdReels: Int? = null,
-        val history: List<ActivityHistoryEntry> = emptyList()
+        val history: List<ActivityHistoryEntry> = emptyList(),
+        val skippedThisSession: List<String> = emptyList()
     )
 
     companion object {
@@ -488,7 +526,7 @@ class ActivityRecommender(
         private val ALLOWED_DAYPARTS = setOf("morning", "afternoon", "evening", "night")
 
         val SYSTEM_PROMPT: String =
-            "You are a friendly habit coach inside a screen-time app. The user has been scrolling short videos. Use topTopics (higher watchSec = real interest) to suggest ONE real-life activity they can start now, away from the phone, doable in under 30 minutes at home or nearby. Match their top interest and fit the daypart. If topTopics is empty, still pick one concrete offline activity suited to the daypart and set topic to 'general'. Never ask the user what they like, never leave message, activity, or topic empty, and always set durationMin between 5 and 30 (never 0). Never repeat or closely resemble anything in pastIgnored. You may build on pastDone. Message must be under 20 words, friendly, no lecturing. Use action.type 'maps' only if the activity needs a nearby place, 'youtube' only if learning a skill needs a tutorial, otherwise 'none'. Reply ONLY with JSON matching the schema."
+            "You are a friendly habit coach inside a screen-time app. The user has been scrolling short videos. Use topTopics (higher watchSec = real interest) to suggest ONE real-life activity they can start now, away from the phone, doable in under 30 minutes at home or nearby. Match their top interest and fit the daypart. If topTopics is empty, still pick one concrete offline activity suited to the daypart and set topic to 'general'. Never ask the user what they like, never leave message, activity, or topic empty, and always set durationMin between 5 and 30 (never 0). Never repeat or closely resemble anything in pastIgnored (permanently rejected) or skippedThisSession (unavailable right now, ok in future sessions). You may build on pastDone. Message must be under 20 words, friendly, no lecturing. Use action.type 'maps' only if the activity needs a nearby place, 'youtube' only if learning a skill needs a tutorial, otherwise 'none'. Reply ONLY with JSON matching the schema."
 
         private data class FallbackItem(
             val message: String,

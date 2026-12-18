@@ -285,6 +285,72 @@ class ActivityRecommenderTest {
     }
 
     @Test
+    fun skippedThisSession_staysSessionScopedAndSeparateFromPastIgnored() {
+        val recommender = ActivityRecommender()
+        // Populate session 1
+        recommender.ingest(
+            NudgeFacts(sessionId = 10L, sessionReelCount = 1, sessionAgeMs = 10_000L, commentsOpen = false, watchedApp = true),
+            dwellMs = 6_000L,
+            endEpoch = 100L
+        )
+        // Fresh prompt omits skippedThisSession
+        val emptyObj = JsonParser.parseString(
+            recommender.buildLLMPrompt(RecommendationContext("morning", 1, 1, emptyList()))
+        ).asJsonObject
+        assertFalse(emptyObj.has("skippedThisSession"))
+
+        // Permanent history stays untouched by session skips
+        recommender.recordOutcome("Permanent Ignore", "fitness", ActivityOutcome.NOT_NOW, 1L)
+        for (i in 1..6) {
+            recommender.recordSessionSkip("Temp Skip $i")
+        }
+        recommender.recordSessionSkip("temp skip 6") // case-insensitive dup
+
+        val promptObj = JsonParser.parseString(
+            recommender.buildLLMPrompt(RecommendationContext("evening", 5, 4, emptyList()))
+        ).asJsonObject
+        val skipped = promptObj.getAsJsonArray("skippedThisSession")
+        assertEquals(5, skipped.size())
+        assertEquals("Temp Skip 2", skipped[0].asString)
+        assertEquals("Temp Skip 6", skipped[4].asString)
+        assertEquals(1, promptObj.getAsJsonArray("pastIgnored").size())
+        assertEquals(1, recommender.snapshot().history.size)
+
+        // Fallback skips both pastIgnored and skippedThisSession in the same session
+        val firstCooking = recommender.pickFallback("cooking")
+        recommender.recordSessionSkip(firstCooking.activity)
+        val secondCooking = recommender.pickFallback("cooking")
+        assertNotEquals(firstCooking.activity, secondCooking.activity)
+
+        // Snapshot round-trip preserves skippedThisSession
+        val restored = ActivityRecommender()
+        restored.restore(recommender.toJson())
+        assertTrue(restored.skippedThisSession().contains(firstCooking.activity))
+
+        // Legacy snapshot without skippedThisSession restores without NPE
+        val legacy = ActivityRecommender()
+        legacy.restore("""{"version":3,"reelsSinceLast":2,"showsThisSession":1,"lastSessionId":10,"history":[]}""")
+        assertTrue(legacy.skippedThisSession().isEmpty())
+
+        // New session clears skippedThisSession while keeping pastIgnored
+        recommender.ingest(
+            NudgeFacts(sessionId = 20L, sessionReelCount = 1, sessionAgeMs = 10_000L, commentsOpen = false, watchedApp = true),
+            dwellMs = 6_000L,
+            endEpoch = 200L
+        )
+        assertTrue(recommender.skippedThisSession().isEmpty())
+        assertEquals(listOf("Permanent Ignore"), recommender.pastIgnored())
+        assertEquals(firstCooking.activity, recommender.pickFallback("cooking").activity)
+
+        val nextObj = JsonParser.parseString(
+            recommender.buildLLMPrompt(RecommendationContext("evening", 1, 1, emptyList()))
+        ).asJsonObject
+        assertFalse(nextObj.has("skippedThisSession"))
+        assertTrue(ActivityRecommender.SYSTEM_PROMPT.contains("pastIgnored"))
+        assertTrue(ActivityRecommender.SYSTEM_PROMPT.contains("skippedThisSession"))
+    }
+
+    @Test
     fun constantsAndDaypart_matchSpec() {
         assertEquals(35_000L, OcrCheckpointScheduler.CHECKPOINT_3_MS)
         assertEquals(60_000L, OcrCheckpointScheduler.CHECKPOINT_4_MS)

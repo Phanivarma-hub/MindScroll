@@ -5886,7 +5886,6 @@ No permissions, network calls, data storage, or user input handling changed. Thi
 ### Notes
 The countdown ring, numeric seconds display, and accessibility text derive from `NUDGE_WAIT_SECONDS` and `NUDGE_WAIT_DURATION_MS`, so they follow the new 10-second value. Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
 
-
 ---
 
 ## Execution — 2026-12-18 16:54
@@ -5919,3 +5918,40 @@ Dedicated security reasoning pass completed:
 
 ### Notes
 - Prior `GRAPH_REPORT.MD` entries were preserved unchanged.
+
+---
+
+## Execution — 2026-12-18
+
+### Type
+FEATURE ADDITION / UPDATE
+
+### Change
+Added a third action (**"Can't do right now"**) to the break activity recommendation overlay alongside **Do it** (Accept) and **Not interested**, separating temporary session-scoped skips (`skippedThisSession`) from permanent rejections (`pastIgnored`):
+
+- **`decide/ActivityRecommender.kt`**: Added `skippedThisSession: ArrayList<String>` (cleared when `facts.sessionId != lastSessionId` in `ingest`), `recordSessionSkip()`, `skippedThisSession()`, and `LlmInputPayload.skippedThisSession` (omitted when empty). Kept `ActivityOutcome.NOT_NOW` intact for backwards compatibility with persisted snapshots. Added defaulted `skippedThisSession: List<String> = emptyList()` to `Snapshot` with a Gson Unsafe null-guard, sanitization, deduplication, and `MAX_HISTORY_SENT` (5) cap on restore (`MODEL_VERSION` remains `3`). Updated `SYSTEM_PROMPT` to distinguish permanent `pastIgnored` from session-only `skippedThisSession`, and passed `pastIgnored() + skippedThisSession()` to `pickFallbackRecommendation()` in `pickFallback()`.
+- **`decide/GuidanceCoordinator.kt`**: Updated `onCardNotNow(handle, permanent)` to record `ActivityOutcome.NOT_NOW` when `permanent = true` and `activity.recordSessionSkip(...)` when `permanent = false`, reusing the shared pace backoff (`pace.notNowBackoffReels`) and optional `NOT_NOW_TAPPED` toast. Wired `onCantDoNow` and `onNotNow` at both `card.showActivity(...)` call sites (`testRecommendation` and `tryAttachActivityRecommendation`).
+- **`ui/designsystem/MindyStrings.kt`**: Added `breakCantDoNow(lang)` (`"Can't do right now"`) and `breakNotInterested(lang)` (`"Not interested"`) as English-only button labels with `@Suppress("UNUSED_PARAMETER")`, matching commit `625a3b4`.
+- **`overlay/GuidanceCardController.kt`**: Added `pendingCantDoNow` lifecycle cleanup (in `detach`, `hideNow`, `onAcceptStarted`, auto-dismiss, and window-add failure), forwarded `onCantDoNow` / `onCantDoNowFinished`, changed `declineAndClose(permanent: Boolean = false)` so passive dismissals (swipe down, scrim tap, Back) default to session-only skip, and replaced the single secondary `TextButton` with a two-column `Row` for **"Can't do right now"** and **"Not interested"**.
+- **`test/.../decide/ActivityRecommenderTest.kt`**: Added `skippedThisSession_staysSessionScopedAndSeparateFromPastIgnored` (written statically, not executed).
+
+### Scope
+- `app/src/main/java/com/dynobyte/mindscroll/decide/ActivityRecommender.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/decide/GuidanceCoordinator.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/overlay/GuidanceCardController.kt`
+- `app/src/main/java/com/dynobyte/mindscroll/ui/designsystem/MindyStrings.kt`
+- `app/src/test/java/com/dynobyte/mindscroll/decide/ActivityRecommenderTest.kt`
+- `graphify-out/GRAPH_REPORT.MD` (appended this entry)
+
+### Status
+Implementation completed statically. No Gradle build, lint, unit test, or on-device runtime execution was performed by the agent (`AGENTS.md` §1.1, §20).
+
+### Testing
+Not performed; testing is the user's responsibility (`.\gradlew.bat assembleDebug testDebugUnitTest --console=plain` and manual overlay/LLM verification across EN, Hinglish, HI, and TE).
+
+### Security
+Dedicated security reasoning pass completed:
+- Reviewed: `ActivityRecommender` (`sanitizeField` control-char stripping & 100-char cap, `MAX_HISTORY_SENT` bound, Gson Unsafe null-guard on restore, `SYSTEM_PROMPT` & `LlmInputPayload`), `GuidanceCoordinator` (`onCardNotNow` test-card guard), `GuidanceCardController` (`pendingCantDoNow` cleanup, `UrlSafety.isAllowedLaunchUri` gate unchanged), and `MindyStrings` static copy.
+- Identified risks: none introduced; no new permissions, Room schema/query changes, network endpoints, secrets, or sensitive user content are added to the LLM payload.
+- Mitigations applied: session-skipped activity strings pass through `sanitizeField()`, deduplicate case-insensitively, and cap at 5 entries; `testRecommendation` cards keep `isTest = true` so they never mutate `skippedThisSession` or `history`.
+- Remaining risks: LLM adherence to `skippedThisSession` (same prompt-level limitation as `pastIgnored`), Kotlin compilation, unit test results, and narrow-screen button wrapping remain unverified because execution/testing is user-owned.

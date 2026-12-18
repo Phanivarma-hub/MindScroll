@@ -189,6 +189,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
     private var nudgeTicker: Runnable? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var pendingDismiss: (() -> Unit)? = null
+    private var pendingCantDoNow: (() -> Unit)? = null
     private var pendingNotNow: (() -> Unit)? = null
     private var pendingTimeout: (() -> Unit)? = null
     @Volatile
@@ -258,6 +259,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         sessionReels: Int = ReelTracker.stats.value.sessionCount,
         sessionElapsedMs: Long = ReelTracker.stats.value.sessionElapsedMs,
         onAction: () -> Unit,
+        onCantDoNow: () -> Unit,
         onNotNow: () -> Unit,
         onTimeout: () -> Unit,
         onBreakCompleted: (durationMin: Int) -> Unit = {}
@@ -273,6 +275,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                 sessionReels = sessionReels,
                 sessionElapsedMs = sessionElapsedMs,
                 onAction = onAction,
+                onCantDoNow = onCantDoNow,
                 onNotNow = onNotNow,
                 onTimeout = onTimeout,
                 onBreakCompleted = onBreakCompleted
@@ -285,6 +288,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                     sessionReels = sessionReels,
                     sessionElapsedMs = sessionElapsedMs,
                     onAction = onAction,
+                    onCantDoNow = onCantDoNow,
                     onNotNow = onNotNow,
                     onTimeout = onTimeout,
                     onBreakCompleted = onBreakCompleted
@@ -307,6 +311,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         nudgeTicker = null
         toastAutoDismiss = null
         pendingDismiss = null
+        pendingCantDoNow = null
         pendingNotNow = null
         pendingTimeout = null
         abandonNudgeAudioFocus()
@@ -540,11 +545,13 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         sessionReels: Int,
         sessionElapsedMs: Long,
         onAction: () -> Unit,
+        onCantDoNow: () -> Unit,
         onNotNow: () -> Unit,
         onTimeout: () -> Unit,
         onBreakCompleted: (durationMin: Int) -> Unit
     ): Boolean {
         hideNow("replace")
+        pendingCantDoNow = onCantDoNow
         pendingNotNow = onNotNow
         pendingTimeout = onTimeout
         currentType = CardType.ACTIVITY
@@ -586,6 +593,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                         // Keep card mounted for countdown timer; cancel auto-dismiss
                         cancelActivityAutoDismiss()
                         pendingTimeout = null
+                        pendingCantDoNow = null
                         pendingNotNow = null
                         onAction()
                         if (AppPrefs.takeHomeOnBreakStart.value) {
@@ -594,6 +602,11 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                             } catch (_: Throwable) {
                             }
                         }
+                    },
+                    onCantDoNowFinished = {
+                        val cb = pendingCantDoNow
+                        hideNow("cant-do-now")
+                        cb?.invoke()
                     },
                     onDeclineFinished = {
                         val cb = pendingNotNow
@@ -627,6 +640,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             val runnable = Runnable {
                 autoDismiss = null
                 val timeout = pendingTimeout
+                pendingCantDoNow = null
                 pendingNotNow = null
                 pendingTimeout = null
                 hideNow("auto-dismiss")
@@ -640,6 +654,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             owner.onDetach()
             rootView = null
             activityLifecycleOwner = null
+            pendingCantDoNow = null
             pendingNotNow = null
             pendingTimeout = null
             DebugLog.e(TAG, "ACTIVITY_CARD_HIDDEN reason=add-failed", t)
@@ -685,6 +700,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         nudgeTicker?.let { handler.removeCallbacks(it) }
         nudgeTicker = null
         pendingDismiss = null
+        pendingCantDoNow = null
         pendingNotNow = null
         pendingTimeout = null
         abandonNudgeAudioFocus()
@@ -964,6 +980,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
         registerBackHandler: ((() -> Boolean) -> Unit),
         onUserInteracted: () -> Unit,
         onAcceptStarted: () -> Unit,
+        onCantDoNowFinished: () -> Unit,
         onDeclineFinished: () -> Unit,
         onBreakFinished: (durationMin: Int) -> Unit
     ) {
@@ -1043,7 +1060,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
             }
         }
 
-        fun declineAndClose() {
+        fun declineAndClose(permanent: Boolean = false) {
             if (dismissed) return
             dismissed = true
             SoundEffects.play(SoundCue.BACK)
@@ -1055,7 +1072,7 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                     targetValue = 0f,
                     animationSpec = tween(if (reducedMotion) 120 else 220, easing = MindScrollEasings.Standard)
                 )
-                onDeclineFinished()
+                if (permanent) onDeclineFinished() else onCantDoNowFinished()
             }
         }
 
@@ -1696,18 +1713,44 @@ class GuidanceCardController(private val serviceContext: AccessibilityService) {
                                 )
                             }
 
-                            TextButton(
-                                onClick = { declineAndClose() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = MindyStrings.breakNotNow(language),
-                                    color = sheetInk,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                TextButton(
+                                    onClick = { declineAndClose(permanent = false) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(
+                                        text = MindyStrings.breakCantDoNow(language),
+                                        color = sheetInk,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { declineAndClose(permanent = true) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(
+                                        text = MindyStrings.breakNotInterested(language),
+                                        color = sheetMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
+                                }
                             }
                         } else {
                             Button(

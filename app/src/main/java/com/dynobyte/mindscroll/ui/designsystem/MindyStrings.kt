@@ -56,6 +56,12 @@ object MindyStrings {
     fun breakNotNow(lang: String): String = "Not now"
 
     @Suppress("UNUSED_PARAMETER")
+    fun breakCantDoNow(lang: String): String = "Can't do right now"
+
+    @Suppress("UNUSED_PARAMETER")
+    fun breakNotInterested(lang: String): String = "Not interested"
+
+    @Suppress("UNUSED_PARAMETER")
     fun breakIDidIt(lang: String): String = "I did it"
 
     fun breakTimerTitle(lang: String, tone: String): String = when (langOf(lang)) {
